@@ -565,6 +565,8 @@ export class UI {
     this.updateTitleCard();
     const rn = document.querySelector('#rank-card .rank-name');
     if (rn && rn.dataset.cs !== a.name) this.renderProgress();
+    // keep the lobby's friend list fresh as friends and their online state load
+    if (this.tab === 'lobby' && !this.menu.classList.contains('hidden') && this.game.net.room) this.renderOnline();
     const info = this.game.profile.info;
     $('acc-card').textContent = `${a.name || 'Unnamed'} · Level ${info.level} · ${this.game.profile.data.kills} kills · ${this.game.profile.data.wins} wins`;
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -742,7 +744,8 @@ export class UI {
       const btn = document.createElement('button');
       btn.className = 'ghost-btn small';
       if (rc === net.code) { btn.textContent = 'HERE'; btn.disabled = true; }
-      else { btn.textContent = 'INVITE'; btn.disabled = !on; btn.addEventListener('click', () => { this.click(); a.invite(uid, net.code); btn.textContent = 'SENT'; btn.disabled = true; }); }
+      else if (!on) { btn.textContent = 'OFFLINE'; btn.disabled = true; }
+      else { btn.textContent = 'INVITE'; btn.addEventListener('click', () => { this.click(); a.invite(uid, net.code); btn.textContent = 'SENT'; btn.disabled = true; }); }
       row.appendChild(btn);
       fl.appendChild(row);
     }

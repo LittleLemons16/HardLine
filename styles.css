@@ -704,3 +704,5 @@ body.no-killfeed #killfeed { display: none; }
 @media (max-width: 640px) { .ts-logo { font-size: 42px; letter-spacing: 9px; padding-left: 9px; } .ts-btn b { font-size: 18px; } }
 #menu[data-sec="multi"] .mfoot, #menu[data-sec="settings"] .mfoot { display: none; }
 #menu[data-sec="multi"] .menu-inner, #menu[data-sec="settings"] .menu-inner { padding-bottom: 40px; }
+input, textarea, select { -webkit-user-select: text; user-select: text; }
+#on-chat-in { text-transform: none; letter-spacing: 1px; font-size: 15px; }

@@ -74,14 +74,24 @@ export class Net {
   get active() { return !!this.room; }
   get online() { return this.inMatch && !!this.room; }
 
-  async connect() {
-    if (this.root || this.mode !== 'none') return this.mode;
+  // one connection attempt at a time; a failed attempt on the shared page can be retried later
+  connect() {
+    if (this.root || (this.mode !== 'none' && !this.retry)) return Promise.resolve(this.mode);
+    if (!this.connecting) this.connecting = this.doConnect().finally(() => { this.connecting = null; });
+    return this.connecting;
+  }
+
+  async doConnect() {
     this.status = 'Connecting…';
     let root = null;
     let kind = 'artifact';
+    this.retry = false;
     try {
       if (window.claude && window.claude.use) {
-        root = await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 5000))]);
+        // the account system may already hold the room connection
+        const acc = this.game.account;
+        root = (acc && acc.lobby) || await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 10000))]);
+        if (!root) this.retry = true;
       } else {
         const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]);
         if (be) { root = be.room; kind = 'firebase'; }
@@ -165,7 +175,7 @@ export class Net {
     const s = this.game.settings;
     const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty };
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
-    this.room.emit('start', cfg);
+    try { this.room.emit('start', cfg); } catch (e) { /* players already in the lobby will see the live room */ }
     this.game.startOnline(cfg);
   }
   // ----- lobby helpers
