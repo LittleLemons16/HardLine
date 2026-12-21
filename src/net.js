@@ -1,0 +1,286 @@
+// Online play. Transport is the artifact `room` capability when the page runs
+// inside the artifact host (friends who have the page open), otherwise a
+// same-device BroadcastChannel room (two tabs). All state travels as presence.
+import { GUNS } from './weapondata.js';
+
+const SEND_HZ = 12;
+const TOPICS = ['start', 'hit', 'kill'];
+
+class LocalRoom {
+  constructor(name) {
+    this.name = name;
+    this.id = 'l' + Math.random().toString(36).slice(2, 8);
+    this.mine = {};
+    this.seen = new Map();
+    this.handlers = new Map();
+    this.peerFns = [];
+    this.ch = new BroadcastChannel('hardline-' + name);
+    this.ch.onmessage = (e) => this.recv(e.data);
+    this.post({ t: 'hello' });
+    this.timer = setInterval(() => { this.post({ t: 'p', d: this.mine }); this.prune(); }, 1000);
+  }
+  post(m) { m.id = this.id; try { this.ch.postMessage(m); } catch (e) { /* closed */ } }
+  recv(m) {
+    if (!m || m.id === this.id) return;
+    if (m.t === 'hello') this.post({ t: 'p', d: this.mine });
+    else if (m.t === 'p') { this.seen.set(m.id, { d: m.d, at: performance.now() }); this.notify(); }
+    else if (m.t === 'bye') { this.seen.delete(m.id); this.notify(); }
+    else if (m.t === 'e') { const fs = this.handlers.get(m.topic); if (fs) for (const f of fs) f(m.data, m.id); }
+  }
+  prune() {
+    const now = performance.now();
+    let ch = false;
+    for (const [k, v] of this.seen) if (now - v.at > 4000) { this.seen.delete(k); ch = true; }
+    if (ch) this.notify();
+  }
+  peers() {
+    const list = [{ peer: this.id, isMe: true, presence: this.mine }];
+    for (const [k, v] of this.seen) list.push({ peer: k, isMe: false, presence: v.d });
+    return list;
+  }
+  notify() { const l = this.peers(); for (const f of this.peerFns) f(l); }
+  presence(p) { Object.assign(this.mine, p); this.post({ t: 'p', d: this.mine }); this.notify(); }
+  emit(topic, data) { this.post({ t: 'e', topic, data }); }
+  on(topic, fn) { if (!this.handlers.has(topic)) this.handlers.set(topic, []); this.handlers.get(topic).push(fn); }
+  onPeers(fn) { this.peerFns.push(fn); }
+  leave() { this.post({ t: 'bye' }); clearInterval(this.timer); this.ch.close(); }
+}
+
+const r1 = (v) => Math.round(v * 10) / 10;
+
+export class Net {
+  constructor(game) {
+    this.game = game;
+    this.root = null;
+    this.room = null;
+    this.mode = 'none'; // 'artifact' | 'local'
+    this.code = '';
+    this.name = '';
+    this.myId = '';
+    this.peers = [];
+    this.inMatch = false;
+    this.isHost = false;
+    this.sendT = 0;
+    this.shots = 0;
+    this.myK = 0; this.myD = 0;
+    this.pendingHits = new Map();
+    this.hitT = 0;
+    this.remotes = new Map();
+    this.lastAttacker = null;
+    this.onChange = null;
+    this.status = '';
+  }
+
+  get active() { return !!this.room; }
+  get online() { return this.inMatch && !!this.room; }
+
+  async connect() {
+    if (this.root || this.mode !== 'none') return this.mode;
+    this.status = 'Connecting…';
+    let root = null;
+    try {
+      if (window.claude && window.claude.use) {
+        root = await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 5000))]);
+      }
+    } catch (e) { root = null; }
+    if (root) { this.root = root; this.mode = 'artifact'; } else this.mode = 'local';
+    this.status = this.mode === 'artifact' ? 'Online' : 'Same-device mode';
+    return this.mode;
+  }
+
+  static makeCode() {
+    const a = 'abcdefghjkmnpqrstuvwxyz';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += a[(Math.random() * a.length) | 0];
+    return s;
+  }
+
+  async join(code, name, host) {
+    await this.connect();
+    this.leave(true);
+    this.code = code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+    this.name = (name || 'Player').slice(0, 14);
+    const rn = 'hl-' + this.code;
+    this.room = this.mode === 'artifact' ? this.root.join(rn) : new LocalRoom(rn);
+    this.myId = this.mode === 'artifact' ? '' : this.room.id;
+    this.isHost = !!host;
+    this.myK = 0; this.myD = 0;
+    this.room.onPeers((l) => this.onPeers(l));
+    this.room.on('start', (d, from) => this.onStart(d));
+    this.room.on('hit', (d) => this.onHit(d));
+    this.room.on('kill', (d) => this.onKill(d));
+    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0 };
+    this.room.presence(this.mine);
+    this.onPeers(this.room.peers());
+  }
+
+  leave(quiet) {
+    if (this.room) { try { this.room.leave(); } catch (e) { /* ignore */ } }
+    this.room = null;
+    this.peers = [];
+    this.clearRemotes();
+    const was = this.inMatch;
+    this.inMatch = false;
+    if (was && !quiet) this.game.leaveOnline();
+    if (this.onChange) this.onChange();
+  }
+
+  setPresence(p) { Object.assign(this.mine, p); if (this.room) this.room.presence(p); }
+
+  me() { return this.peers.find((p) => p.isMe); }
+  host() { return this.peers.find((p) => p.presence && p.presence.host); }
+  roster() { return this.peers.filter((p) => p.presence && p.presence.n); }
+
+  onPeers(list) {
+    this.peers = Array.from(list);
+    const me = this.me();
+    if (me) this.myId = me.peer;
+    if (this.inMatch) this.syncRemotes();
+    else {
+      const h = this.host();
+      if (this.lobbyOpen && h && h.presence.live && !h.isMe && !this.joining) {
+        this.joining = true;
+        this.game.startOnline({ map: h.presence.map, limit: h.presence.limit || 20, late: true });
+        this.joining = false;
+      }
+    }
+    if (this.onChange) this.onChange();
+  }
+
+  // ----- host actions
+  hostStart() {
+    if (!this.room || !this.isHost) return;
+    const s = this.game.settings;
+    const cfg = { map: s.map, limit: s.scoreLimit };
+    this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
+    this.room.emit('start', cfg);
+    this.game.startOnline(cfg);
+  }
+  onStart(d) {
+    if (!d || this.inMatch) return;
+    this.game.startOnline({ map: d.map, limit: d.limit || 20 });
+  }
+
+  // ----- match lifecycle
+  beginMatch(cfg) {
+    this.inMatch = true;
+    this.cfg = cfg;
+    this.myK = 0; this.myD = 0;
+    this.shots = 0;
+    this.setPresence({ k: 0, d: 0, a: 1 });
+    this.syncRemotes();
+  }
+  endMatchNet() {
+    this.inMatch = false;
+    this.clearRemotes();
+    if (this.isHost) this.setPresence({ live: 0 });
+    this.setPresence({ a: 0 });
+  }
+
+  mySide() { const me = this.me(); return me ? this.sideOf(me) : 0; }
+  sideOf(peer) { return (peer.presence && peer.presence.t) | 0; }
+
+  syncRemotes() {
+    const me = this.me();
+    if (!me) return;
+    const ai = this.game.ai;
+    const mySide = this.sideOf(me);
+    const ids = new Set();
+    for (const p of this.peers) {
+      if (p.isMe || !p.presence || !p.presence.n) continue;
+      ids.add(p.peer);
+      let b = this.remotes.get(p.peer);
+      const team = this.sideOf(p) === mySide ? 'blue' : 'red';
+      if (b && b.team !== team) { ai.removeRemote(b); this.remotes.delete(p.peer); b = null; }
+      if (!b) { b = ai.addRemote(p.peer, p.presence.n, team, p.presence.g || 'm4'); this.remotes.set(p.peer, b); }
+      b.netUpdate(p.presence);
+    }
+    for (const [id, b] of this.remotes) if (!ids.has(id)) { ai.removeRemote(b); this.remotes.delete(id); }
+  }
+  clearRemotes() {
+    if (this.game.ai) for (const b of this.remotes.values()) this.game.ai.removeRemote(b);
+    this.remotes.clear();
+  }
+
+  totals() {
+    const me = this.me();
+    if (!me) return [0, 0];
+    const side = this.sideOf(me);
+    let mine = 0, theirs = 0;
+    for (const p of this.peers) {
+      const k = p.isMe ? this.myK : (p.presence && p.presence.k) | 0;
+      if (this.sideOf(p) === side) mine += k; else theirs += k;
+    }
+    return [mine, theirs];
+  }
+
+  // ----- per-frame
+  update(dt) {
+    if (!this.room || !this.inMatch) return;
+    this.sendT -= dt;
+    const g = this.game, p = g.player;
+    if (this.sendT <= 0) {
+      this.sendT = 1 / SEND_HZ;
+      this.room.presence({
+        x: r1(p.pos.x), y: r1(p.pos.y), z: r1(p.pos.z), yw: Math.round(p.yaw * 100) / 100, p: Math.round(p.pitch * 100) / 100,
+        g: g.weapons.def.id, a: p.alive ? 1 : 0, sc: this.shots, k: this.myK, d: this.myD,
+        c: p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z))
+      });
+    }
+    this.hitT -= dt;
+    if (this.hitT <= 0 && this.pendingHits.size) {
+      this.hitT = 0.08;
+      for (const [to, h] of this.pendingHits) this.room.emit('hit', { to, f: this.myId, dmg: Math.round(h.dmg), hs: h.hs, w: h.w, n: this.name });
+      this.pendingHits.clear();
+    }
+    // remote bots follow presence between peer updates
+    const [a, b] = this.totals();
+    g.teamScore = a; g.enemyScore = b;
+    g.hud.setScore(a, b, this.cfg.limit);
+    if ((a >= this.cfg.limit || b >= this.cfg.limit) && g.endTimer <= 0) g.endTimer = 1.4;
+  }
+
+  onShot() { this.shots = (this.shots + 1) % 100000; }
+
+  sendHit(bot, dmg, hs, weapon) {
+    if (!this.room || !bot.peerId) return;
+    const h = this.pendingHits.get(bot.peerId) || { dmg: 0, hs: false, w: weapon };
+    h.dmg += dmg; h.hs = h.hs || hs; h.w = weapon;
+    this.pendingHits.set(bot.peerId, h);
+  }
+
+  onHit(d) {
+    if (!this.inMatch || !d || d.to !== this.myId) return;
+    const g = this.game, from = this.remotes.get(d.f);
+    if (!from || from.team === 'blue') return; // no friendly fire
+    const dmg = Math.max(0, Math.min(250, +d.dmg || 0));
+    this.lastAttacker = { id: d.f, name: from.name, w: from.netGun || d.w, hs: !!d.hs };
+    if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name);
+  }
+
+  // called by Game.onPlayerKilled
+  onLocalDeath(attackerName) {
+    if (!this.room) return;
+    this.myD++;
+    const a = this.lastAttacker;
+    const gun = a ? a.w : '';
+    this.room.emit('kill', { k: a ? a.id : '', v: this.myId, kn: a ? a.name : attackerName, vn: this.name, w: gun, hs: a ? a.hs : false });
+    this.lastAttacker = null;
+  }
+
+  onKill(d) {
+    if (!this.inMatch || !d) return;
+    const g = this.game;
+    const victim = this.remotes.get(d.v);
+    if (victim && victim.alive) victim.netDie();
+    const gunName = GUNS[d.w] ? GUNS[d.w].name : 'Rifle';
+    if (d.k === this.myId) {
+      this.myK++;
+      if (victim) g.onBotKilled(victim, { headshot: !!d.hs, weapon: gunName, distance: g.player.pos.distanceTo(victim.pos) });
+    } else if (d.v !== this.myId) {
+      const killer = this.remotes.get(d.k);
+      const cls = killer && killer.team === 'blue' ? 'ally' : 'enemy';
+      g.hud.feed(d.kn || '?', d.vn || '?', gunName, !!d.hs, cls);
+    }
+  }
+}

@@ -1,1 +1,58 @@
-# HardLine
+# HARDLINE — Tactical Arena
+
+A browser FPS built with Three.js, custom AABB/raycast physics and procedural Web Audio.
+It uses no external assets: every mesh, texture and sound is generated at runtime.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+Open the printed URL (default http://localhost:5173). `--host` is enabled, so phones on the
+same network can open the "Network" URL. Production build: `npm run build && npm run preview`.
+
+## Modules
+
+| File | Purpose |
+|------|---------|
+| `src/main.js` | Renderer, scenes, lighting, game loop, match state, scoring, killstreaks, explosions |
+| `src/player.js` | FPS controller: sprint / tac sprint / slide / crouch / jump, bob, ADS FOV, recoil, flinch, regen |
+| `src/weapons.js` | Weapon manager: hitscan + pellets, recoil/bloom, ADS/scopes, mag/shell reloads, pump/bolt cycling |
+| `src/weapondata.js` | 51 guns, 7 attachment slots (max 5 equipped), stat math, camos |
+| `src/progression.js` | XP and 55 levels, unlock tables (weapons, attachments, camos, maps), 14 perks and their effects |
+| `src/gunparts.js` | Bevelled primitives, procedural metal/polymer/wood textures, hands, optics, muzzles, grips, magazines |
+| `src/soldier.js` | Bot bodies: merged low-poly soldiers carrying real gun models |
+| `src/gunmodel.js` | Parametric viewmodels assembled from a gun + its attachment build |
+| `src/gunsmith.js` | Gunsmith screen: 3D preview, attachment picker, stat deltas |
+| `src/controls.js` | Pointer Lock + keyboard/mouse, floating joystick, drag-look, multi-touch buttons |
+| `src/mapkit.js` | Map builder kit: walls with doors/windows, rooms, ramps, containers, props, sky, weather |
+| `src/maps.js` | Maps: Dry Dock, Outpost (desert village), Killhouse (CQB), Whiteout (snowy rail depot) |
+| `src/ai.js` | Bots: nav-grid A*, vision/hearing, Patrol / Chase / Engage (strafe & shoot) / Cover |
+| `src/audio.js` | Procedural synth: gunshots, suppressed shots, reloads, footsteps, hitmarkers, explosions |
+| `src/physics.js` | AABB + ramp colliders, character movement with step-up, ray casts, line of sight |
+| `src/effects.js` | Pooled tracers, GPU particles, decals, flash light |
+| `src/hud.js`, `src/ui.js` | HUD, minimap/UAV, killfeed, damage numbers; menus and settings |
+
+## Match setup
+
+- **Team Size** (1v1 to 8v8): the enemy team always matches your team's size, so 4v4 means you and 3 bot allies against 4 enemies.
+- **Map**: pick one of the four maps from the Loadout panel.
+- **Gunsmith**: tap either loadout card to pick from 51 weapons. Each gun has optic, muzzle, barrel, underbarrel, magazine, stock and ammo slots (up to 5 attachments), plus camos.
+- **Weapon Size** (Settings): shrinks the weapon on screen. Sprinting lowers the gun out of the way, and you can reload while sprinting.
+
+## Progression
+
+- Earn XP from kills, headshots, long shots, multi-kills and a bonus when the match ends. Levels 1 to 55 unlock weapons, attachments, camos, maps and perks. Progress is saved in the browser.
+- Equip one perk per tier: Gear, Movement and Tactics. Fourteen perks include Scavenger, Flak Jacket, Fast Hands, Dead Silence, Hardline, Ghost and Adrenaline.
+- The **Unlock Roadmap** on the menu lists everything and when it unlocks. **Settings > Unlock Everything** turns every lock off.
+
+## Online play
+`src/net.js` runs team deathmatch between humans. In the artifact host it uses the `room` capability (friends need Contributor access to the artifact); elsewhere it falls back to a same-device BroadcastChannel room (two tabs). Open **ONLINE**, host a room or join by code, pick teams, and the host starts the match. Positions travel as presence (~12 Hz); hits and kills are events (`start`, `hit`, `kill`). The victim applies damage, so hits are client-trusted.
+
+## Modes, large maps, accounts
+- **Modes** (`src/modes.js`): Team Deathmatch, Hardpoint (moving zone), Kill Confirmed (dog tags), Gun Game (12-gun ladder), Snipers Only, Shotguns Only.
+- **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).
+- **Accounts** (`src/account.js`): callsign, optional cloud save and friends list/invites. Cloud features use the artifact `db`, `user` and `room` capabilities and fall back to device-only saving.
+- More optics (reflex, micro dot, hybrid, 6x), more muzzles/grips/barrels/stocks/ammo, and 20 new camos.

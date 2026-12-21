@@ -1,0 +1,198 @@
+// Game modes layered on the team-deathmatch core. Each mode decides what the
+// score means, which weapons are allowed and what extra objects exist.
+import * as THREE from 'three';
+import { GUNS } from './weapondata.js';
+
+export const MODES = {
+  tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
+  hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
+  kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
+  gungame: { name: 'Gun Game', short: 'GG', desc: 'Every kill upgrades your weapon. Finish the ladder first.' },
+  snipers: { name: 'Snipers Only', short: 'SNP', desc: 'Bolt-action and marksman rifles only.', lockCats: ['sniper'], botKey: 'marksman' },
+  shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
+};
+export const MODE_ORDER = ['tdm', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+
+export const GUN_LADDER = ['mp5', 'uzi', 'mp7', 'm4', 'ak47', 'g36', 'fal', 'spas12', 'm249', 'svd', 'kar98', 'ax50'];
+
+const ZONE_R = 7.5;
+const TAG_LIFE = 9;
+
+export class ModeSystem {
+  constructor(game) {
+    this.game = game;
+    this.id = 'tdm';
+    this.zone = null;
+    this.tags = [];
+    this.ladder = 0;
+    this.group = new THREE.Group();
+    game.scene.add(this.group);
+    const tagGeo = new THREE.BoxGeometry(0.34, 0.5, 0.05);
+    this.tagMats = {
+      enemy: new THREE.MeshBasicMaterial({ color: 0xff4a3a }),
+      friend: new THREE.MeshBasicMaterial({ color: 0x4aa8ff })
+    };
+    this.tagGeo = tagGeo;
+    const ringGeo = new THREE.RingGeometry(ZONE_R - 0.35, ZONE_R, 64);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.ringMat = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+    this.ring = new THREE.Mesh(ringGeo, this.ringMat);
+    this.disc = new THREE.Mesh(new THREE.CircleGeometry(ZONE_R, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 40, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    beam.position.y = 20;
+    this.zoneObj = new THREE.Group();
+    this.zoneObj.add(this.ring, this.disc, beam);
+    this.zoneObj.visible = false;
+    this.group.add(this.zoneObj);
+  }
+
+  get def() { return MODES[this.id] || MODES.tdm; }
+
+  // Effective score limit for a mode.
+  limitFor(id, base) {
+    if (id === 'hardpoint') return base * 4;
+    if (id === 'gungame') return Math.max(base, GUN_LADDER.length);
+    return base;
+  }
+
+  start(id) {
+    this.id = MODES[id] ? id : 'tdm';
+    this.clear();
+    this.ladder = 0;
+    this.hpTeam = this.hpEnemy = 0;
+    this.hpTick = 0;
+    this.kcTeam = this.kcEnemy = 0;
+    this.zoneTimer = 0;
+    if (this.id === 'hardpoint') { this.zoneObj.visible = true; this.moveZone(true); }
+  }
+
+  clear() {
+    for (const t of this.tags) this.group.remove(t.mesh);
+    this.tags.length = 0;
+    this.zone = null;
+    this.zoneObj.visible = false;
+  }
+
+  // Weapon restriction for the player's primary (null = free choice).
+  allowedPrimary(gunId) {
+    const lock = this.def.lockCats;
+    return !lock || lock.includes(GUNS[gunId]?.cat);
+  }
+
+  // ---------------------------------------------------------- hardpoint
+  moveZone(first = false) {
+    const g = this.game, nav = g.ai.nav, b = g.map.bounds;
+    let best = null;
+    for (let i = 0; i < 40; i++) {
+      const k = nav.validList[(Math.random() * nav.validList.length) | 0];
+      const p = nav.pos(k, new THREE.Vector3());
+      if (Math.abs(p.z) > b.maxZ * 0.55 || Math.abs(p.x) > b.maxX * 0.7) continue;
+      // keep the zone clear of walls: need open ground in a ring around it
+      let open = 0;
+      for (let a = 0; a < 8; a++) if (!g.physics.footprintBlocked(p.x + Math.cos(a * 0.785) * 4.5, p.z + Math.sin(a * 0.785) * 4.5, 0.4, p.y, 1.6, 0.45)) open++;
+      const prev = this.zone ? Math.hypot(p.x - this.zone.x, p.z - this.zone.z) : 99;
+      const score = open * 2 + Math.min(prev, 40) * 0.1 + Math.random();
+      if (!best || score > best.score) best = { p, score };
+    }
+    const p = best ? best.p : new THREE.Vector3(0, 0, 0);
+    this.zone = { x: p.x, z: p.z, y: p.y };
+    this.zoneObj.position.set(p.x, p.y + 0.06, p.z);
+    this.zoneTimer = 45;
+    if (!first) g.hud.notify('HARDPOINT MOVED', 'A new zone is live — go go go', 2.4, 'streak');
+  }
+
+  updateHardpoint(dt) {
+    const g = this.game, z = this.zone;
+    this.zoneTimer -= dt;
+    if (this.zoneTimer <= 0) this.moveZone();
+    let mine = 0, theirs = 0;
+    const inZ = (o) => o.alive && Math.hypot(o.pos.x - z.x, o.pos.z - z.z) < ZONE_R && Math.abs(o.pos.y - z.y) < 3;
+    if (inZ(g.player)) mine++;
+    for (const b of g.ai.bots) if (inZ(b)) (b.team === 'blue' ? mine++ : theirs++);
+    const state = mine > theirs ? 1 : theirs > mine ? -1 : (mine ? 0 : 2);
+    this.ringMat.color.setHex(state === 1 ? 0x4aa8ff : state === -1 ? 0xff4a3a : state === 0 ? 0xffffff : 0xffd34d);
+    this.zoneObj.children[1].material.color.copy(this.ringMat.color);
+    this.hpTick += dt;
+    if (this.hpTick >= 1) {
+      this.hpTick -= 1;
+      if (state === 1) { this.hpTeam++; if (inZ(g.player)) g.awardXp(5); }
+      else if (state === -1) this.hpEnemy++;
+    }
+    g.teamScore = this.hpTeam;
+    g.enemyScore = this.hpEnemy;
+    g.hud.setScore(g.teamScore, g.enemyScore, g.limit);
+    this.hint = state === 1 ? 'HOLDING THE ZONE' : state === -1 ? 'ENEMY HOLDS THE ZONE' : state === 0 ? 'ZONE CONTESTED' : 'CAPTURE THE ZONE';
+    if ((g.teamScore >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 1.2;
+  }
+
+  // ---------------------------------------------------------- kill confirmed
+  dropTag(victim, byPlayerSide) {
+    const g = this.game;
+    const friend = victim.isPlayer || victim.team === 'blue';
+    const mesh = new THREE.Mesh(this.tagGeo, this.tagMats[friend ? 'friend' : 'enemy']);
+    mesh.position.set(victim.pos.x, victim.pos.y + 0.9, victim.pos.z);
+    mesh.userData.y0 = mesh.position.y;
+    this.group.add(mesh);
+    // bots confirm on their own after a short delay; the player must walk over player-side kills
+    const auto = friend ? 3 + Math.random() * 3 : (byPlayerSide ? Infinity : 3 + Math.random() * 3);
+    this.tags.push({ mesh, friend, life: TAG_LIFE, auto, t: 0 });
+  }
+
+  updateTags(dt) {
+    const g = this.game, p = g.player;
+    for (let i = this.tags.length - 1; i >= 0; i--) {
+      const t = this.tags[i];
+      t.t += dt; t.life -= dt;
+      t.mesh.rotation.y += dt * 3;
+      t.mesh.position.y = t.mesh.userData.y0 + Math.sin(t.t * 4) * 0.08;
+      let done = false;
+      if (p.alive && Math.hypot(p.pos.x - t.mesh.position.x, p.pos.z - t.mesh.position.z) < 1.7 && Math.abs(p.pos.y + 0.9 - t.mesh.position.y) < 2) {
+        if (t.friend) { g.hud.medal('Kill Denied', 50); g.awardXp(50); } else { this.kcTeam++; g.hud.medal('Kill Confirmed', 100); g.awardXp(100); g.stats.score += 100; }
+        g.audio.uiClick();
+        done = true;
+      } else if (t.t >= t.auto) { if (t.friend) this.kcEnemy++; else this.kcTeam++; done = true; }
+      else if (t.life <= 0) done = true;
+      if (done) { this.group.remove(t.mesh); this.tags.splice(i, 1); }
+    }
+    g.teamScore = this.kcTeam; g.enemyScore = this.kcEnemy;
+    g.hud.setScore(g.teamScore, g.enemyScore, g.limit);
+    if ((g.teamScore >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 1.2;
+  }
+
+  // ---------------------------------------------------------- hooks from Game
+  onBotDeath(victim, killer) {
+    if (this.id !== 'kc') return;
+    this.dropTag(victim, killer === 'player' || (killer && killer.team === 'blue'));
+  }
+
+  onPlayerDeath() {
+    if (this.id === 'kc') this.dropTag(this.game.player, false);
+  }
+
+  onPlayerKill() {
+    if (this.id !== 'gungame') return;
+    const g = this.game;
+    this.ladder++;
+    if (this.ladder >= GUN_LADDER.length) { g.hud.notify('FINAL KILL', 'You finished the gun ladder', 2, 'streak'); g.endTimer = g.endTimer > 0 ? g.endTimer : 1.2; return; }
+    this.equipLadder();
+  }
+
+  ladderGun() { return GUN_LADDER[Math.min(this.ladder, GUN_LADDER.length - 1)]; }
+
+  equipLadder() {
+    const g = this.game, id = this.ladderGun();
+    g.weapons.setLoadout(g.getBuild(id), g.getBuild(g.settings.secondary));
+    g.weapons.current = 0;
+    g.hud.notify(GUNS[id].name.toUpperCase(), `Weapon ${this.ladder + 1} of ${GUN_LADDER.length}`, 1.6);
+  }
+
+  update(dt) {
+    if (this.id === 'hardpoint' && this.zone) this.updateHardpoint(dt);
+    else if (this.id === 'kc') this.updateTags(dt);
+    else if (this.id === 'gungame') {
+      const g = this.game;
+      g.teamScore = this.ladder;
+      g.hud.setScore(g.teamScore, g.enemyScore, GUN_LADDER.length);
+    }
+  }
+}
