@@ -16,6 +16,7 @@ import {
 } from 'firebase/database';
 import { firebaseConfig, databaseURL } from './firebase-config.js';
 
+const warn = (what) => (e) => { try { console.warn('[hardline] ' + what + ':', e && (e.code || e.message || e)); } catch (x) { /* ignore */ } };
 const clean = (o) => JSON.parse(JSON.stringify(o ?? {}));
 let cached = null;
 
@@ -64,12 +65,12 @@ function makeRoom(rtdb, name) {
   };
   const notify = () => { const l = list(); for (const f of peerFns) f(l); };
 
-  onDisconnect(myRef).remove().catch(() => {});
+  onDisconnect(myRef).remove().catch(warn('onDisconnect'));
   unsubs.push(onValue(ref(rtdb, `rooms/${name}/p`), (snap) => {
     others.clear();
     snap.forEach((c) => { if (c.key !== id) others.set(c.key, c.val()); });
     notify();
-  }, () => {}));
+  }, warn('presence listener')));
 
   // only listen for events that arrive after we joined
   (async () => {
@@ -86,17 +87,17 @@ function makeRoom(rtdb, name) {
       if (!v || v.from === id) return;
       const fs = handlers.get(v.topic);
       if (fs) for (const f of fs) f(v.data, v.from);
-    }, () => {}));
+    }, warn('event listener')));
   })();
 
   return {
     id,
     peers: list,
     onPeers(fn) { peerFns.push(fn); },
-    presence(p) { Object.assign(mine, p); update(myRef, clean(p)).catch(() => {}); notify(); },
+    presence(p) { Object.assign(mine, p); update(myRef, clean(p)).catch(warn('presence write')); notify(); },
     emit(topic, data) {
       const r = push(evRef);
-      set(r, { topic, data: clean(data), from: id, ts: serverTimestamp() }).catch(() => {});
+      set(r, { topic, data: clean(data), from: id, ts: serverTimestamp() }).catch(warn('event write'));
       setTimeout(() => remove(r).catch(() => {}), 8000);
     },
     on(topic, fn) { if (!handlers.has(topic)) handlers.set(topic, []); handlers.get(topic).push(fn); },
