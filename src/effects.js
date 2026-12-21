@@ -125,19 +125,41 @@ export class Effects {
     }
     this.tracerCursor = 0;
 
-    // decals
+    // decals: chipped crater with a dusty rim and fine radial cracks
     const c = document.createElement('canvas');
-    c.width = c.height = 64;
+    c.width = c.height = 128;
     const g = c.getContext('2d');
-    const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grd.addColorStop(0, 'rgba(10,10,10,1)');
-    grd.addColorStop(0.35, 'rgba(25,22,20,0.95)');
-    grd.addColorStop(0.6, 'rgba(60,55,50,0.4)');
+    const halo = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+    halo.addColorStop(0, 'rgba(175,166,154,0.5)');
+    halo.addColorStop(0.45, 'rgba(120,112,100,0.28)');
+    halo.addColorStop(1, 'rgba(90,84,76,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(28,24,20,0.7)'; g.lineWidth = 1.6;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.5, len = 26 + Math.random() * 30;
+      g.beginPath(); g.moveTo(64 + Math.cos(a) * 9, 64 + Math.sin(a) * 9);
+      g.lineTo(64 + Math.cos(a + 0.12) * len * 0.55, 64 + Math.sin(a + 0.12) * len * 0.55);
+      g.lineTo(64 + Math.cos(a - 0.08) * len, 64 + Math.sin(a - 0.08) * len);
+      g.stroke();
+    }
+    const rim = g.createRadialGradient(64, 64, 10, 64, 64, 34);
+    rim.addColorStop(0, 'rgba(235,228,216,0.45)'); rim.addColorStop(0.85, 'rgba(90,84,76,0.3)'); rim.addColorStop(1, 'rgba(60,55,50,0)');
+    g.fillStyle = rim; g.beginPath(); g.arc(64, 64, 34, 0, 7); g.fill();
+    const grd = g.createRadialGradient(64, 64, 2, 64, 64, 24);
+    grd.addColorStop(0, 'rgba(6,6,6,1)');
+    grd.addColorStop(0.45, 'rgba(18,16,14,0.98)');
+    grd.addColorStop(0.8, 'rgba(44,40,36,0.75)');
     grd.addColorStop(1, 'rgba(60,55,50,0)');
     g.fillStyle = grd;
-    g.fillRect(0, 0, 64, 64);
+    g.beginPath();
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * Math.PI * 2, rr = i % 2 ? 17 : 23 + Math.random() * 4;
+      g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr);
+    }
+    g.closePath(); g.fill();
     const decalTex = new THREE.CanvasTexture(c);
     decalTex.colorSpace = THREE.SRGBColorSpace;
+    decalTex.anisotropy = 4;
     const decalMat = new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const decalGeo = new THREE.PlaneGeometry(0.14, 0.14);
     this.decals = [];
@@ -259,6 +281,13 @@ export class Effects {
       this.smoke.emit(pos.x + (Math.random() - 0.5) * 1.5, pos.y + 0.5 + Math.random(), pos.z + (Math.random() - 0.5) * 1.5,
         (Math.random() - 0.5) * 3, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 3,
         1.8 + Math.random() * 1.5, 1.4 + Math.random(), 0.16, 0.15, 0.14, 0.7, -0.6, 0.9, 2.5);
+    }
+    // rolling ground dust ring
+    for (let i = 0; i < 16; i++) {
+      const th = (i / 16) * Math.PI * 2 + Math.random() * 0.3, sp = 2.5 + Math.random() * 3.5;
+      this.smoke.emit(pos.x + Math.cos(th) * 0.4, pos.y + 0.25, pos.z + Math.sin(th) * 0.4,
+        Math.cos(th) * sp, 0.25 + Math.random() * 0.4, Math.sin(th) * sp,
+        1.1 + Math.random() * 0.9, 0.9 + Math.random() * 0.6, 0.42, 0.36, 0.3, 0.42, 0, 0.75, 2.6);
     }
     this._v.copy(pos); this._v.y += 1.5;
     this.flashAt(this._v, 40, 0.35, 0xff8a30, 26);

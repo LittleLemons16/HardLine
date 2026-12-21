@@ -106,17 +106,18 @@ function texMat(color, metalness, roughness, bump, scale = 1, rep = 1, extra = {
 }
 
 export const MAT = {
-  metal: texMat(0x464a50, 0.85, 0.34, 'parker', 0.22, 1, { envMapIntensity: 1.3 }),
-  dark: texMat(0x1b1c1e, 0.55, 0.48, 'parker', 0.2, 1),
-  steel: std(0x9aa0a8, 1, 0.22),
-  blackPoly: texMat(0x1e1f21, 0.1, 0.66, 'stipple', 0.3),
-  rubber: texMat(0x131313, 0, 0.95, 'knurl', 0.5),
-  sleeve: texMat(0x3d4533, 0, 1, 'weave', 0.3, 1),
-  glove: texMat(0x23211f, 0, 0.82, 'leather', 0.4),
-  gloveAccent: std(0x1a1918, 0.1, 0.5),
-  skin: std(0x8a6a52, 0, 0.8),
+  metal: texMat(0x565b63, 0.88, 0.3, 'parker', 0.22, 1, { envMapIntensity: 1.5 }),
+  dark: texMat(0x24262a, 0.6, 0.44, 'parker', 0.2, 1, { envMapIntensity: 1.15 }),
+  steel: std(0xb4bac2, 1, 0.2, { envMapIntensity: 1.6 }),
+  blackPoly: texMat(0x28292c, 0.12, 0.58, 'stipple', 0.3, 1, { envMapIntensity: 1.0 }),
+  rubber: texMat(0x19191b, 0, 0.92, 'knurl', 0.5),
+  sleeve: texMat(0x252e1d, 0, 1, 'weave', 0.35, 1, { envMapIntensity: 0.45 }),
+  sleeveDark: texMat(0x171d12, 0, 1, 'weave', 0.35, 1, { envMapIntensity: 0.4 }),
+  glove: texMat(0x2e2b28, 0.04, 0.78, 'leather', 0.45, 1, { envMapIntensity: 0.9 }),
+  gloveAccent: std(0x1c1b1a, 0.12, 0.45, { envMapIntensity: 1.1 }),
+  skin: std(0x9a755b, 0, 0.78),
   lens: std(0x223344, 0.9, 0.1, { transparent: true, opacity: 0.55 }),
-  lensClear: std(0x335577, 0.9, 0.05, { transparent: true, opacity: 0.16 }),
+  lensClear: std(0x3b6a94, 0.95, 0.04, { transparent: true, opacity: 0.2, envMapIntensity: 1.8 }),
   red: new THREE.MeshBasicMaterial({ color: 0xff2020 }),
   amber: new THREE.MeshBasicMaterial({ color: 0xffa020 }),
   green: new THREE.MeshBasicMaterial({ color: 0x40ff60 }),
@@ -233,11 +234,16 @@ export function hands(g, R, L, mats = {}) {
   }
   tube(g, [rx + 0.012, ry + 0.04, rz - 0.012], [rx - 0.004, ry + 0.034, rz - 0.05], 0.0098, 0.0088, glove, 8);
   tube(g, [rx + 0.012, ry + 0.032, rz + 0.026], [rx - 0.022, ry + 0.026, rz - 0.004], 0.0115, 0.0098, glove, 8);
-  if (!mats.noArm) tube(g, [rx + 0.03, ry - 0.016, rz + 0.032], [rx + 0.07, ry - 0.07, rz + 0.17], 0.03, 0.04, sleeve, 12, false);
-  if (!mats.noArm) tube(g, [rx + 0.07, ry - 0.07, rz + 0.17], [rx + 0.13, ry - 0.13, rz + 0.42], 0.04, 0.052, sleeve, 12, false);
+  if (!mats.noArm) tube(g, [rx + 0.03, ry - 0.016, rz + 0.032], [rx + 0.07, ry - 0.07, rz + 0.17], 0.028, 0.035, sleeve, 12, false);
+  if (!mats.noArm) tube(g, [rx + 0.07, ry - 0.07, rz + 0.17], [rx + 0.13, ry - 0.13, rz + 0.42], 0.035, 0.044, sleeve, 12, false);
   tube(g, [rx + 0.03, ry - 0.016, rz + 0.032], [rx + 0.058, ry - 0.056, rz + 0.074], 0.034, 0.036, glove, 10, false);
   box(g, 0.06, 0.05, 0.05, glove, rx + 0.002, ry + 0.02, rz + 0.0, -0.3);
+  // hardened knuckle guard + fingerless-pad seams
+  box(g, 0.012, 0.034, 0.05, MAT.gloveAccent, rx + 0.041, ry + 0.012, rz + 0.004, -0.3);
   ring(g, 0.03, 0.004, MAT.gloveAccent, rx + 0.056, ry - 0.052, rz + 0.07, 12).rotation.set(0.9, 0.4, 0);
+  // rolled glove cuff and pressed sleeve seam
+  tube(g, [rx + 0.085, ry - 0.086, rz + 0.218], [rx + 0.103, ry - 0.104, rz + 0.262], 0.041, 0.042, MAT.gloveAccent, 12, false);
+  tube(g, [rx + 0.114, ry - 0.114, rz + 0.355], [rx + 0.12, ry - 0.12, rz + 0.372], 0.041, 0.0415, MAT.sleeveDark, 12, false);
   // ---- left hand cupping the handguard
   box(g, 0.062, 0.036, 0.085, glove, lx - 0.002, ly - 0.022, lz + 0.004, 0, 0, 0.2);
   box(g, 0.05, 0.018, 0.06, MAT.gloveAccent, lx - 0.012, ly - 0.038, lz + 0.01, 0, 0, 0.2);
@@ -247,33 +253,53 @@ export function hands(g, R, L, mats = {}) {
     tube(g, [lx + 0.012, ly - 0.006, z], [lx + 0.02, ly + 0.014, z], 0.0088, 0.0078, glove, 8);
   }
   tube(g, [lx - 0.034, ly - 0.03, lz + 0.034], [lx - 0.026, ly + 0.004, lz - 0.01], 0.0112, 0.0095, glove, 8);
-  if (!mats.noArm) tube(g, [lx - 0.04, ly - 0.034, lz + 0.05], [lx - 0.08, ly - 0.08, lz + 0.2], 0.03, 0.04, sleeve, 12, false);
-  if (!mats.noArm) tube(g, [lx - 0.08, ly - 0.08, lz + 0.2], [lx - 0.17, ly - 0.15, lz + 0.46], 0.04, 0.054, sleeve, 12, false);
+  if (!mats.noArm) tube(g, [lx - 0.04, ly - 0.034, lz + 0.05], [lx - 0.08, ly - 0.08, lz + 0.2], 0.028, 0.035, sleeve, 12, false);
+  if (!mats.noArm) tube(g, [lx - 0.08, ly - 0.08, lz + 0.2], [lx - 0.17, ly - 0.15, lz + 0.46], 0.035, 0.045, sleeve, 12, false);
   tube(g, [lx - 0.04, ly - 0.034, lz + 0.05], [lx - 0.068, ly - 0.07, lz + 0.1], 0.034, 0.036, glove, 10, false);
   box(g, 0.075, 0.05, 0.1, glove, lx - 0.004, ly - 0.012, lz + 0.01, 0, 0, 0.2);
+  // knuckle panel and cuff details on the support hand
+  box(g, 0.058, 0.012, 0.036, MAT.gloveAccent, lx - 0.008, ly - 0.044, lz + 0.012, 0, 0, 0.2);
+  tube(g, [lx - 0.088, ly - 0.088, lz + 0.226], [lx - 0.105, ly - 0.105, lz + 0.27], 0.041, 0.042, MAT.gloveAccent, 12, false);
+  tube(g, [lx - 0.125, ly - 0.117, lz + 0.355], [lx - 0.131, ly - 0.123, lz + 0.372], 0.041, 0.0415, MAT.sleeveDark, 12, false);
 }
 
 // ---------------------------------------------------------------- muzzle flash
 let flashTexture = null;
 function getFlashTexture() {
   if (flashTexture) return flashTexture;
+  const S = 256;
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = S;
   const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(255,255,230,1)');
-  grd.addColorStop(0.2, 'rgba(255,210,120,0.95)');
-  grd.addColorStop(0.5, 'rgba(255,140,40,0.4)');
-  grd.addColorStop(1, 'rgba(255,100,20,0)');
-  g.fillStyle = grd;
-  g.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const rr = i % 2 ? 22 : 64;
-    g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr);
+  // long irregular flame tongues radiating from a hot core
+  g.globalCompositeOperation = 'lighter';
+  const cx = S / 2, cy = S / 2;
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + (i % 3) * 0.21;
+    const len = (i % 2 ? 0.4 : 0.98) * (S * 0.48);
+    const w = (i % 2 ? 0.075 : 0.11) * S;
+    const grad = g.createLinearGradient(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+    grad.addColorStop(0, 'rgba(255,250,225,0.95)');
+    grad.addColorStop(0.35, 'rgba(255,196,96,0.72)');
+    grad.addColorStop(0.75, 'rgba(255,120,36,0.28)');
+    grad.addColorStop(1, 'rgba(255,90,20,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a + 1.57) * w, cy + Math.sin(a + 1.57) * w);
+    g.quadraticCurveTo(cx + Math.cos(a) * len * 0.45 + Math.cos(a + 1.57) * w * 0.55, cy + Math.sin(a) * len * 0.45 + Math.sin(a + 1.57) * w * 0.55, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+    g.quadraticCurveTo(cx + Math.cos(a) * len * 0.45 - Math.cos(a + 1.57) * w * 0.55, cy + Math.sin(a) * len * 0.45 - Math.sin(a + 1.57) * w * 0.55, cx - Math.cos(a + 1.57) * w, cy - Math.sin(a + 1.57) * w);
+    g.closePath(); g.fill();
   }
-  g.closePath();
-  g.fill();
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.3);
+  core.addColorStop(0, 'rgba(255,255,245,1)'); core.addColorStop(0.25, 'rgba(255,224,150,0.9)');
+  core.addColorStop(0.6, 'rgba(255,150,60,0.35)'); core.addColorStop(1, 'rgba(255,110,30,0)');
+  g.fillStyle = core; g.beginPath(); g.arc(cx, cy, S * 0.3, 0, 7); g.fill();
+  // stray burning grains
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * Math.PI * 2, r = S * (0.26 + Math.random() * 0.2);
+    g.fillStyle = `rgba(255,${170 + Math.random() * 60 | 0},90,${0.4 + Math.random() * 0.4})`;
+    g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1 + Math.random() * 2.4, 0, 7); g.fill();
+  }
   flashTexture = new THREE.CanvasTexture(c);
   flashTexture.colorSpace = THREE.SRGBColorSpace;
   return flashTexture;
@@ -281,16 +307,25 @@ function getFlashTexture() {
 
 let flashMat = null;
 export function muzzleFlash(parent, size) {
-  if (!flashMat) flashMat = new THREE.MeshBasicMaterial({ map: getFlashTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  if (!flashMat) flashMat = new THREE.MeshBasicMaterial({ map: getFlashTexture(), color: new THREE.Color(3.4, 2.6, 1.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const fg = new THREE.Group();
-  fg.add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), flashMat));
-  const side1 = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.6, size * 1.8), flashMat);
+  // billboard star seen from the shooter, a second star turned 45 degrees, and a forward flame cone
+  const star = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.25, size * 1.25), flashMat);
+  fg.add(star);
+  const star2 = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.95, size * 0.95), flashMat);
+  star2.rotation.z = Math.PI / 4; star2.position.z = -0.001; fg.add(star2);
+  const side1 = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.7, size * 2.0), flashMat);
   side1.rotation.x = Math.PI / 2;
-  side1.position.z = -size * 0.6;
+  side1.position.z = -size * 0.7;
   fg.add(side1);
   const side2 = side1.clone();
   side2.rotation.y = Math.PI / 2;
   fg.add(side2);
+  const coneGeo = new THREE.ConeGeometry(size * 0.2, size * 1.5, 8, 1, true);
+  coneGeo.rotateX(-Math.PI / 2);
+  const cone = new THREE.Mesh(coneGeo, flashMat);
+  cone.position.z = -size * 0.7;
+  fg.add(cone);
   fg.visible = false;
   parent.add(fg);
   return fg;

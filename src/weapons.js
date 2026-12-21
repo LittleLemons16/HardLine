@@ -447,6 +447,30 @@ export class WeaponManager {
     this.muzzleLight.intensity = dim ? 0.6 : 3;
     this.muzzleLight.position.set(0.1, -0.1, -0.6);
     if (!dim) game.effects.flashAt(this._muzzleWorld, 5, 0.05);
+    // muzzle smoke wisp and a few burning grains
+    {
+      const mw = this._muzzleWorld, fx = this._fwd.x, fy = this._fwd.y, fz = this._fwd.z;
+      const sm = game.effects.smoke, sp = game.effects.sparks;
+      const puffs = dim ? 1 : 3;
+      for (let i = 0; i < puffs; i++) {
+        const spread = dim ? 0.15 : 0.55;
+        sm.emit(mw.x + fx * 0.12, mw.y + fy * 0.12, mw.z + fz * 0.12,
+          fx * (0.7 + Math.random() * 0.8) + (Math.random() - 0.5) * spread,
+          fy * 0.7 + 0.16 + Math.random() * 0.22,
+          fz * (0.7 + Math.random() * 0.8) + (Math.random() - 0.5) * spread,
+          0.4 + Math.random() * 0.36, 0.075 + Math.random() * 0.06,
+          0.74, 0.74, 0.77, dim ? 0.14 : 0.24, -0.25, 2.4, 3.6);
+      }
+      if (!dim) {
+        for (let i = 0; i < 2; i++) {
+          sp.emit(mw.x, mw.y, mw.z,
+            fx * (5 + Math.random() * 5) + (Math.random() - 0.5) * 2.2,
+            fy * 4 + 0.4 + Math.random() * 1.2,
+            fz * (5 + Math.random() * 5) + (Math.random() - 0.5) * 2.2,
+            0.14 + Math.random() * 0.14, 0.035, 1, 0.76, 0.34, 1, 11, 1);
+        }
+      }
+    }
 
     // recoil
     const ads = this.adsEase;

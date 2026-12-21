@@ -1,0 +1,186 @@
+// Post-processing pipeline: HDR render -> ambient occlusion (GTAO) ->
+// bloom -> ACES tone mapping / sRGB -> film grade (color grade, sharpening,
+// vignette, grain). Desktop gets the full stack; phones get a lighter one.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+    uVignette: { value: 0.42 },
+    uGrain: { value: 0.028 },
+    uSharpen: { value: 0.22 },
+    uSaturation: { value: 1.08 },
+    uContrast: { value: 1.06 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uShadowTint: { value: new THREE.Vector3(0.96, 0.99, 1.05) },
+    uHighlightTint: { value: new THREE.Vector3(1.04, 1.0, 0.95) },
+    uLift: { value: 0.012 }
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uTime, uVignette, uGrain, uSharpen, uSaturation, uContrast, uLift;
+    uniform vec2 uTexel;
+    uniform vec3 uTint, uShadowTint, uHighlightTint;
+    varying vec2 vUv;
+
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    void main() {
+      vec3 col = texture2D(tDiffuse, vUv).rgb;
+
+      // Mild unsharp mask keeps textures crisp after bloom.
+      vec3 blur = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb
+                + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
+      col = clamp(col + (col - blur * 0.25) * uSharpen, 0.0, 1.0);
+
+      // Contrast around mid grey, then saturation, then white balance.
+      col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, uSaturation);
+      col *= uTint;
+
+      // Split toning: cool shadows, warm highlights, tiny lifted blacks.
+      float l2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col *= mix(uShadowTint, uHighlightTint, smoothstep(0.05, 0.75, l2));
+      col += (1.0 - smoothstep(0.0, 0.35, l2)) * uLift * vec3(0.55, 0.72, 1.0);
+
+      // Lens vignette.
+      vec2 q = vUv - 0.5;
+      q.x *= 1.25;
+      float vig = smoothstep(0.34, 0.86, length(q));
+      col *= 1.0 - vig * uVignette;
+      col = mix(col, col * vec3(0.92, 0.96, 1.04), vig * uVignette * 0.8);
+
+      // Fine film grain (stronger in shadows), animated at ~24 fps.
+      float t = floor(uTime * 24.0);
+      float n = hash(vUv * vec2(1920.0, 1080.0) + t * 37.7) - 0.5;
+      col += n * uGrain * (1.0 - l2 * 0.7);
+
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`
+};
+
+export class PostFX {
+  constructor(renderer, scene, camera, quality) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.quality = quality;
+    const mobile = !!quality.mobile;
+    this.mobile = mobile;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+
+    // HDR, multisampled target for the main scene.
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
+      type: THREE.HalfFloatType,
+      samples: mobile ? 0 : 4
+    });
+    this.composer = new EffectComposer(renderer, rt);
+    this.composer.setPixelRatio(renderer.getPixelRatio());
+
+    this.renderPass = new RenderPass(scene, camera);
+    this.composer.addPass(this.renderPass);
+
+    // Ambient occlusion adds contact shading under boxes, walls and props.
+    this.gtao = null;
+    if (!mobile) {
+      const gtao = new GTAOPass(scene, camera, size.x, size.y);
+      gtao.output = GTAOPass.OUTPUT.Default;
+      gtao.blendIntensity = 0.82;
+      gtao.updateGtaoMaterial({
+        radius: 0.55,
+        distanceExponent: 1.6,
+        thickness: 1.4,
+        scale: 1.25,
+        samples: 16,
+        distanceFallOff: 0.9,
+        screenSpaceRadius: false
+      });
+      gtao.updatePdMaterial({
+        lumaPhi: 10,
+        depthPhi: 2,
+        normalPhi: 3,
+        radius: 4,
+        radiusExponent: 1.4,
+        rings: 2,
+        samples: 16
+      });
+      this.gtao = gtao;
+      this.composer.addPass(gtao);
+    }
+
+    // Bloom picks up the sun, lamps, muzzle flashes and explosions.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), mobile ? 0.28 : 0.42, 0.62, 0.92);
+    this.composer.addPass(this.bloom);
+
+    this.output = new OutputPass();
+    this.composer.addPass(this.output);
+
+    this.grade = new ShaderPass(GradeShader);
+    this.grade.uniforms.uGrain.value = mobile ? 0.0 : 0.028;
+    this.grade.uniforms.uSharpen.value = mobile ? 0.0 : 0.22;
+    this.grade.renderToScreen = true;
+    this.composer.addPass(this.grade);
+
+    this.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  setSize(width, height) {
+    const pr = this.renderer.getPixelRatio();
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(width, height);
+    const w = Math.max(1, Math.floor(width * pr));
+    const h = Math.max(1, Math.floor(height * pr));
+    this.grade.uniforms.uTexel.value.set(1 / w, 1 / h);
+  }
+
+  // Per-map look: exposure, bloom, vignette, grade and optional AO tune.
+  setTheme(th) {
+    const mobile = this.mobile;
+    if (this.bloom) {
+      this.bloom.strength = (th.bloom ?? 0.42) * (mobile ? 0.7 : 1);
+      this.bloom.radius = th.bloomRadius ?? 0.62;
+      this.bloom.threshold = th.bloomThreshold ?? 0.92;
+    }
+    if (this.gtao) {
+      this.gtao.blendIntensity = th.ao ?? 0.82;
+      this.gtao.updateGtaoMaterial({ radius: th.aoRadius ?? 0.55, scale: th.aoScale ?? 1.25 });
+    }
+    const u = this.grade.uniforms;
+    u.uVignette.value = th.vignette ?? 0.42;
+    u.uSaturation.value = th.saturation ?? 1.1;
+    u.uContrast.value = th.contrast ?? 1.07;
+    u.uGrain.value = mobile ? 0 : (th.grain ?? 0.028);
+    const tint = new THREE.Color(th.gradeTint ?? 0xffffff);
+    u.uTint.value.set(tint.r, tint.g, tint.b);
+    const sh = new THREE.Color(th.shadowTint ?? 0xdce6ff);
+    u.uShadowTint.value.set(sh.r, sh.g, sh.b);
+    const hl = new THREE.Color(th.highlightTint ?? 0xfff2dd);
+    u.uHighlightTint.value.set(hl.r, hl.g, hl.b);
+    u.uLift.value = th.lift ?? 0.012;
+  }
+
+  render() {
+    this.composer.render();
+  }
+}

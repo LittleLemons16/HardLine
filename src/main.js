@@ -6,7 +6,8 @@ import { ModeSystem, MODES, GUN_LADDER } from './modes.js';
 import * as THREE from 'three';
 import { Physics } from './physics.js';
 import { buildMap, MAPS } from './maps.js';
-import { disposeMap } from './mapkit.js';
+import { disposeMap, buildEnvironment } from './mapkit.js';
+import { PostFX } from './postfx.js';
 import { Effects } from './effects.js';
 import { AudioSys } from './audio.js';
 import { HUD } from './hud.js';
@@ -74,12 +75,13 @@ class Game {
     this.streak = 0;
 
     // ---------- renderer ----------
-    const renderer = new THREE.WebGLRenderer({ antialias: !this.isMobileDevice, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Antialiasing comes from the HDR composer target (MSAA) instead of the default framebuffer.
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.75 : 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = this.quality.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.autoClear = false;
@@ -98,14 +100,17 @@ class Game {
 
     this.setupLights();
 
-    // procedural image-based lighting (no external HDR files)
+    // Post-processing: HDR + ambient occlusion + bloom + film grade.
+    this.postfx = new PostFX(renderer, this.scene, this.camera, this.quality);
+    this.worldTime = 0;
+
+    // Studio lighting for the first-person weapon (no external HDR files).
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.35;
     this.vmScene.environment = envTex;
-    this.vmScene.environmentIntensity = 0.7;
+    this.vmScene.environmentIntensity = 0.72;
     pmrem.dispose();
+    this.vmEnv = envTex;
 
     // ---------- systems ----------
     this.physics = new Physics();
@@ -298,50 +303,66 @@ class Game {
     const dir = new THREE.Vector3(...th.sunDir).normalize();
     this.sun.position.copy(dir).multiplyScalar(90);
     this.renderer.toneMappingExposure = th.exposure;
-    this.scene.environmentIntensity = th.envInt;
     this.renderer.setClearColor(th.fog);
+
+    // Image-based lighting generated from this map's own sky, so metal, glass
+    // and puddles reflect the right colours.
+    const envRT = buildEnvironment(this.renderer, th);
+    this.scene.environment = envRT.texture;
+    if (this.sceneEnvRT) this.sceneEnvRT.dispose();
+    this.sceneEnvRT = envRT;
+    this.sceneEnv = envRT.texture;
+    this.scene.environmentIntensity = th.envInt ?? 0.75;
+
+    if (this.postfx) this.postfx.setTheme(th);
+
     const big = this.map && this.map.bounds && this.map.bounds.maxZ > 60;
-    const sc = this.sun.shadow.camera, r = big ? 46 : 50;
+    const sc = this.sun.shadow.camera, r = big ? 44 : 42;
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.updateProjectionMatrix();
     this.sunOffset = dir.clone().multiplyScalar(90);
     this.sun.target.position.set(0, 0, 0);
   }
 
   setupLights() {
-    const hemi = new THREE.HemisphereLight(0xd2deec, 0x6b604f, 1.25);
+    const hemi = new THREE.HemisphereLight(0xd2deec, 0x6b604f, 1.0);
     this.scene.add(hemi);
     this.hemi = hemi;
-    const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
+    const sun = new THREE.DirectionalLight(0xfff0d6, 2.8);
     const dir = new THREE.Vector3(0.5, 0.75, -0.6).normalize();
     sun.position.copy(dir).multiplyScalar(90);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = this.quality.shadows;
     sun.shadow.mapSize.set(this.quality.shadowSize, this.quality.shadowSize);
     const sc = sun.shadow.camera;
-    sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 10; sc.far = 200;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.04;
+    sc.left = -42; sc.right = 42; sc.top = 42; sc.bottom = -42; sc.near = 10; sc.far = 200;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.035;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
 
-    this.vmScene.add(new THREE.HemisphereLight(0xdfe8f2, 0x504636, 1.6));
-    const key = new THREE.DirectionalLight(0xfff2dc, 2.2);
-    key.position.set(1, 2, 1.5);
+    // Weapon studio: soft sky fill, warm key, cool rim and a low bounce.
+    this.vmScene.add(new THREE.HemisphereLight(0xcfe0f2, 0x3d3428, 0.78));
+    const key = new THREE.DirectionalLight(0xfff0d8, 2.15);
+    key.position.set(1.4, 2.4, 1.2);
     this.vmScene.add(key);
-    const rim = new THREE.DirectionalLight(0x9fb8d8, 0.8);
-    rim.position.set(-2, 0.5, -1);
+    const rim = new THREE.DirectionalLight(0x8fb6e6, 1.1);
+    rim.position.set(-2.2, 0.8, -0.8);
     this.vmScene.add(rim);
+    const bounce = new THREE.DirectionalLight(0xffb877, 0.42);
+    bounce.position.set(-0.4, -1.5, 0.6);
+    this.vmScene.add(bounce);
   }
 
   onResize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.75 : 2));
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.vmCamera.aspect = w / h;
     this.vmCamera.updateProjectionMatrix();
+    if (this.postfx) this.postfx.setSize(w, h);
   }
 
   // ---------------- match flow ----------------
@@ -745,6 +766,7 @@ class Game {
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.lastDt = this.state === 'paused' ? 0 : dt;
+    this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
     if (this.state === 'playing') this.updatePlaying(dt);
     else if (this.state === 'menu' || this.state === 'gameover') this.updateMenuCamera(dt);
@@ -850,9 +872,16 @@ class Game {
     if (Math.abs(this.vmCamera.fov - fovTarget) > 0.05) { this.vmCamera.fov = fovTarget; this.vmCamera.updateProjectionMatrix(); }
     this.effects.setPointScale(r.domElement.height, this.camera.fov);
     if (this.map.weather) this.map.weather.update(this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
-    r.clear();
-    r.render(this.scene, this.camera);
+    if (this.map.skyUpdate) this.map.skyUpdate(this.worldTime, this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
+    if (this.postfx) {
+      this.postfx.grade.uniforms.uTime.value = this.worldTime;
+      this.postfx.render();
+    } else {
+      r.clear();
+      r.render(this.scene, this.camera);
+    }
     if ((this.state === 'playing' || this.state === 'paused') && this.player.alive && !this.weapons.scoped) {
+      r.setRenderTarget(null);
       r.clearDepth();
       r.render(this.vmScene, this.vmCamera);
     }

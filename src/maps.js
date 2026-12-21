@@ -81,7 +81,7 @@ function buildDock(k) {
 
   for (const s of [-1, 1]) {
     k.barrel(-9.5, s * 13.5); k.barrel(8.5, s * 2); k.barrel(-19, s * 9.5);
-    k.barrel(25.5, s * 11); k.barrel(3.5, s * 25); k.barrel(26.5, s * 5.5);
+    k.barrel(27.6, s * 11.8); k.barrel(3.5, s * 25); k.barrel(26.5, s * 5.5);
   }
 
   // scenery: gantry cranes, stacked containers beyond the walls, flood lights
@@ -104,6 +104,75 @@ function buildDock(k) {
   for (const s of [-1, 1]) for (const xx of [-20, 0, 20]) {
     k.decoBox(0.3, 6, 0.3, xx, 9, s * 40.5, 'steel');
     k.decoBox(1.6, 0.5, 0.6, xx, 12, s * 40.3, 'steel');
+  }
+
+  // ---- visual dressing: puddles, yard lamps, pipes, pallets, harbour backdrop
+  for (const [x, z, rx, rz, rot] of [[-7.2, 18, 1.9, 0.9, 0.2], [7.4, -14, 2.2, 1.0, -0.3], [-17.5, 25.5, 1.5, 0.8, 0.5], [15.5, 16.5, 1.7, 0.9, -0.2], [20.5, -18, 1.5, 0.75, 0.3], [-6.5, -24, 1.8, 0.9, 0.1], [5.8, 9.6, 1.3, 0.7, 0.0], [-22.5, 3.5, 1.3, 0.7, 0.4], [22.5, 8.5, 1.4, 0.8, -0.4], [0, -35.2, 2.2, 0.8, 0.05]]) k.puddle(x, z, rx, rz, rot);
+  for (const s of [-1, 1]) {
+    k.lampPost(-9.7, s * 18.5, { h: 8.4, dir: 0, glowOpacity: 0.35, size: 2.0 });
+    k.lampPost(9.7, s * 18.5, { h: 8.4, dir: Math.PI, glowOpacity: 0.35, size: 2.0 });
+    k.lampPost(-25.6, s * 12, { h: 7.8, dir: 0, glowOpacity: 0.3, size: 1.8 });
+    k.lampPost(25.6, s * 30.5, { h: 7.8, dir: Math.PI, glowOpacity: 0.3, size: 1.8 });
+    // wall pipework with brackets
+    k.pipe([-29.55, 3.4, s * 34], [-29.55, 3.4, s * 8], 0.1, 'steel');
+    k.pipe([-29.55, 3.8, s * 34], [-29.55, 3.8, s * 8], 0.065, 'rust');
+    k.pipe([29.55, 3.6, s * 34], [29.55, 3.6, s * 8], 0.11, 'steel');
+    k.pipe([29.55, 4.05, s * 34], [29.55, 4.05, s * 8], 0.07, 'paint');
+    k.pipe([-28, 3.55, s * 39.55], [28, 3.55, s * 39.55], 0.12, 'steel');
+    k.pipe([-28, 3.95, s * 39.55], [28, 3.95, s * 39.55], 0.075, 'rust');
+    for (let x = -24; x <= 24; x += 8) k.decoBox(0.16, 0.62, 0.7, x, 3.55, s * 39.55, 'dark');
+    for (let z = 10; z <= 32; z += 7) { k.decoBox(0.7, 0.62, 0.16, -29.55, 3.55, s * z, 'dark'); k.decoBox(0.7, 0.62, 0.16, 29.55, 3.75, s * z, 'dark'); }
+  }
+  const pallet = (x, z, y = 0) => {
+    for (const dx of [-0.46, -0.23, 0, 0.23, 0.46]) k.decoBox(0.18, 0.035, 1.1, x + dx, y + 0.135, z, 'wood');
+    for (const dz of [-0.45, 0, 0.45]) k.decoBox(1.12, 0.09, 0.12, x, y + 0.045, z + dz, 'wood');
+  };
+  pallet(-25.3, 10.2); pallet(-25.3, 10.2, 0.17); pallet(24.8, -22.8); pallet(7.6, 23.2); pallet(-16.4, 6.2);
+  // stacks of timber planks
+  for (const [x, z, n] of [[-27, -21.5, 5], [26.4, 20.5, 4], [4.4, 26.2, 3]]) {
+    for (let i = 0; i < n; i++) k.decoBox(2.6 - (i % 2) * 0.15, 0.1, 0.5 + (i % 3) * 0.08, x, 0.05 + i * 0.1, z + (i % 2 ? 0.1 : -0.05), 'wood');
+  }
+
+  // moored cargo ship rising above the west wall
+  const shipX = -47;
+  k.decoBox(15, 12.5, 60, shipX, 6.25, 0, 'steel');
+  k.decoBox(15.3, 1.2, 60.2, shipX, 10.6, 0, 'paint');
+  k.decoBox(15.3, 0.5, 60.2, shipX, 7.2, 0, 'dark');
+  k.decoBox(13, 12, 10.5, shipX, 18.5, 21, 'wall');
+  k.decoBox(14.4, 0.7, 11.6, shipX, 24.7, 21, 'steel');
+  for (const fy of [14.2, 17.2, 20.2]) k.decoBox(13.3, 0.6, 10.9, shipX, fy, 21, 'glass');
+  k.decoBox(13.4, 0.9, 11, shipX, 12.7, 21, 'dark');
+  k.decoBox(3.0, 5.2, 3.4, shipX, 27.4, 23.4, 'rust');
+  k.decoBox(3.3, 0.8, 3.7, shipX, 30.4, 23.4, 'dark');
+  k.pipe([shipX, 25, 17], [shipX, 34, 17], 0.16, 'steel', 6);
+  k.pipe([shipX - 4.5, 26.5, 30], [shipX, 33.5, 17], 0.05, 'dark', 4);
+  const shipCols = ['cloth0', 'cloth1', 'cloth2', 'cloth3', 'paint', 'rust', 'metal', 'cloth0'];
+  let ci2 = 0;
+  for (let row = 0; row < 4; row++) for (let stack = 0; stack < 2; stack++) for (const dz of [-3.3, 3.3]) {
+    const zz = -23 + row * 7.2 + dz * 0.9 + 1.2;
+    if (zz > 11) continue;
+    const hh = 2.5 + (stack && (row + dz) % 2 ? 0 : 0);
+    k.decoBox(2.5, hh, 6.1, shipX - 3.3 + stack * 6.6, 12.5 + hh / 2 + (stack ? 0 : 0), zz, shipCols[ci2++ % shipCols.length]);
+    if ((row + (stack ? 1 : 0)) % 2 === 0) k.decoBox(2.5, 2.5, 6.1, shipX - 3.3 + stack * 6.6, 15.0 + 1.2, zz, shipCols[ci2++ % shipCols.length]);
+  }
+  // port warehouses beyond the east and north walls
+  k.decoBox(24, 14, 36, 49, 7, 30, 'metal');
+  k.decoBox(25, 0.8, 37, 49, 14.3, 30, 'steel');
+  for (let z = 16; z <= 44; z += 7) k.decoBox(5, 2.4, 4.2, 49, 15.6, z, 'glass');
+  k.decoBox(20, 11, 30, 47, 5.5, -27, 'wall');
+  k.decoBox(21, 0.7, 31, 47, 11.3, -27, 'steel');
+  k.decoBox(30, 12, 18, 12, 6, -54, 'metal');
+  k.decoBox(31, 0.7, 19, 12, 12.3, -54, 'steel');
+  k.decoBox(28, 10, 16, -14, 5, 56, 'wall');
+  k.decoBox(29, 0.7, 17, -14, 10.3, 56, 'steel');
+  // two extra distant gantry cranes
+  crane(28, -66, 0.15); crane(-38, 62, -0.2);
+  // hazy skyline ring
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + 0.11;
+    const rx = 84 + (i % 4) * 15, rz = 104 + ((i * 3) % 5) * 12;
+    const bw = 10 + (i * 7) % 15, bd = 10 + (i * 5) % 13, bh = 15 + ((i * 13) % 38);
+    k.decoBox(bw, bh, bd, Math.cos(a) * rx, bh / 2, Math.sin(a) * rz, i % 3 ? 'slate' : 'far', a);
   }
 
   for (const s of [-1, 1]) {
@@ -212,6 +281,71 @@ function buildOutpost(k) {
   const tower = new THREE.CylinderGeometry(1.6, 2, 22, 10); tower.translate(-50, 11, 30); k.deco(tower, 'wall');
   const dome = new THREE.SphereGeometry(2.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(-50, 22, 30); k.deco(dome, 'trim');
 
+  // ---- visual dressing: roof beams (vigas), carpets, lanterns, extra stalls, palm groves
+  const carpetCols = ['cloth0', 'cloth1', 'cloth2', 'cloth3'];
+  for (const s of [-1, 1]) {
+    // timber roof beams across both houses
+    for (let i = 0; i < 7; i++) k.decoBox(0.17, 0.2, 9.0, -24.7 + i * 1.57, 3.06, s * 14, 'bark');
+    for (let i = 0; i < 6; i++) k.decoBox(0.17, 0.2, 9.0, 15.3 + i * 1.48, 3.06, s * 16, 'bark');
+    // hanging rugs on the plaza-facing walls
+    k.decoBox(0.06, 1.8, 1.15, -14.42, 2.05, s * 11.2, 'cloth0');
+    k.decoBox(0.06, 1.5, 1.0, -14.42, 2.2, s * 16.9, 'cloth2');
+    k.decoBox(0.06, 1.7, 1.1, 14.42, 2.1, s * 19.1, 'cloth1');
+    k.decoBox(0.06, 1.45, 1.0, 14.42, 2.2, s * 13.2, 'cloth3');
+    k.decoBox(1.15, 1.8, 0.06, -23.2, 2.05, s * 18.42, 'cloth1');
+    k.decoBox(1.0, 1.5, 0.06, -17.2, 2.2, s * 18.42, 'cloth0');
+    // door lanterns with warm glow
+    for (const [lx, lz] of [[-14.15, s * 15.35], [14.15, s * 14.65], [-14.15, s * 12.65], [14.15, s * 17.4]]) {
+      k.decoBox(0.16, 0.3, 0.16, lx, 2.72, lz, 'dark');
+      k.decoBox(0.14, 0.2, 0.14, lx, 2.5, lz, 'lampWarm');
+      k.glow(lx, 2.5, lz, 0xffb668, 1.9, 0.65);
+    }
+    // extra market stalls near the well
+    k.canopy(-10.6, s * 2.2, 3.2, 2.3, 2.45, s > 0 ? 1 : 3);
+    k.canopy(10.6, s * 2.2, 3.1, 2.2, 2.4, s > 0 ? 2 : 0);
+    k.crate(-10.3, s * 2.2, 0.82); k.crate(10.4, s * 2.3, 0.9);
+    k.barrel(12.6, s * 4.9);
+    // rugs draped over stall poles
+    k.decoBox(1.1, 1.2, 0.05, -12.0, 1.85, s * 3.25, 'cloth' + (s > 0 ? 0 : 2));
+    k.decoBox(1.0, 1.1, 0.05, 12.0, 1.8, s * 3.2, 'cloth' + (s > 0 ? 2 : 1));
+    // palm groves
+    k.tree(-13.5, s * 20.8, 'palm', 1.0);
+    k.tree(15.4, s * 25.0, 'palm', 0.95);
+    k.tree(25.5, s * 11.5, 'palm', 0.9);
+    k.tree(-25.8, s * 23.2, 'palm', 1.02);
+    k.tree(5.2, s * 12.2, 'palm', 0.88);
+    // ground puddles near the well
+    k.puddle(-3.6, s * 3.2, 1.2, 0.65, 0.3);
+    k.puddle(4.4, s * 7.8, 1.4, 0.7, -0.2);
+  }
+  // grand mosque silhouettes beyond the walls (north and south)
+  for (const s of [-1, 1]) {
+    const mz = s * 64, mx = s > 0 ? 14 : -16;
+    k.decoBox(26, 10, 18, mx, 5, mz, 'wall');
+    k.decoBox(27, 0.7, 19, mx, 10.3, mz, 'trim');
+    const bigDome = new THREE.SphereGeometry(7.4, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2); bigDome.translate(mx, 10.6, mz); k.deco(bigDome, 'trim');
+    k.pipe([mx, 17.6, mz], [mx, 21.5, mz], 0.12, 'dark', 6);
+    for (const sx of [-1, 1]) {
+      const tx = mx + sx * 11.5;
+      k.pipe([tx, 0, mz - s * 3], [tx, 25, mz - s * 3], 1.05, 'wall', 12);
+      k.pipe([tx, 19.2, mz - s * 3], [tx, 20.2, mz - s * 3], 1.45, 'trim', 12);
+      const cap = new THREE.ConeGeometry(1.35, 4.2, 10); cap.translate(tx, 27.1, mz - s * 3); k.deco(cap, 'trim');
+    }
+    for (let i = 0; i < 3; i++) k.decoBox(2.2, 3.6, 0.3, mx - 6 + i * 6, 5.6, mz - s * 9.15, 'cloth' + (i % 4));
+  }
+  // flat-topped desert mesas and stepped buttes on the horizon
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.22, r = 108 + (i % 3) * 20;
+    const rad = 17 + (i % 4) * 7, hgt = 15 + (i % 5) * 6;
+    const c = new THREE.CylinderGeometry(rad * (0.56 + (i % 3) * 0.06), rad, hgt, 7);
+    c.rotateY(a * 1.3 + i * 0.6); c.scale(1.25, 1, 0.9);
+    c.translate(Math.cos(a) * r, hgt / 2 - 1.5, Math.sin(a) * r * 1.1);
+    k.deco(c, i % 2 ? 'far' : 'slate');
+  }
+  // warm point lights near the market stalls
+  k.lightDefs.push({ x: -6, y: 2.3, z: 5, color: 0xffb060, intensity: 7, dist: 10 });
+  k.lightDefs.push({ x: 6, y: 2.3, z: -5, color: 0xffb060, intensity: 7, dist: 10 });
+
   for (const [x, z] of [[-26, 33], [-14, 33], [-2, 33.5], [10, 33], [22, 33.5], [28.5, 25], [-22, 26], [14, 25], [-8, 18], [25.6, 11], [-21, 4], [16, 2.5]]) k.spawnPair(x, z);
 }
 
@@ -282,18 +416,52 @@ function buildKillhouse(k) {
 
   // target stands (visual)
   for (const [x, z] of [[-6, -5], [6, 5], [-6, 6], [6, -6]]) {
-    k.decoBox(0.5, 0.8, 0.04, x, 1.2, z, 'cloth0');
-    k.decoBox(0.05, 0.8, 0.05, x, 0.4, z, 'bark');
+    k.decoBox(0.66, 0.94, 0.045, x, 1.3, z, 'target');
+    k.decoBox(0.06, 0.86, 0.06, x, 0.43, z, 'bark');
+    k.decoBox(0.62, 0.06, 0.06, x, 0.9, z, 'bark');
   }
   // scenery: flood light towers, fence, bleachers, tree line
   for (const [x, z] of [[-26, -31], [26, -31], [-26, 31], [26, 31]]) {
     k.decoBox(0.4, 14, 0.4, x, 7, z, 'steel');
     k.decoBox(2.4, 1.2, 0.5, x, 14.2, z, 'steel');
+    const inZ = z > 0 ? -1 : 1;
+    for (const dx of [-0.75, 0, 0.75]) {
+      k.decoBox(0.62, 0.86, 0.12, x + dx, 14.2, z + inZ * 0.27, 'lampCool');
+      k.glow(x + dx, 14.2, z + inZ * 0.5, 0xd6eaff, 2.0, 0.28);
+    }
+    // lattice bracing on the tower
+    for (let y = 2; y <= 11; y += 3) {
+      k.pipe([x - 0.55, y, z], [x + 0.55, y + 1.4, z], 0.045, 'dark', 4);
+      k.pipe([x + 0.55, y, z], [x - 0.55, y + 1.4, z], 0.045, 'dark', 4);
+    }
   }
+  // perimeter guard rail / cable fence above the walls
+  for (let x = -21; x <= 21; x += 4.2) for (const s of [-1, 1]) k.decoBox(0.07, 1.9, 0.07, x, 5.95, s * 28.5, 'dark');
+  for (const s of [-1, 1]) for (const yy of [6.1, 6.75]) k.decoBox(43, 0.05, 0.05, 0, yy, s * 28.5, 'dark');
+  for (let z = -25; z <= 25; z += 4.2) for (const s of [-1, 1]) k.decoBox(0.07, 1.9, 0.07, s * 22.5, 5.95, z, 'dark');
+  for (const s of [-1, 1]) for (const yy of [6.1, 6.75]) k.decoBox(0.05, 0.05, 46, s * 22.5, yy, 0, 'dark');
+  // bleacher canopy beyond the west wall
+  k.decoBox(6.6, 0.2, 14, -42.4, 6.6, 0, 'cloth2');
+  for (const zz of [-6.4, 0, 6.4]) k.pipe([-45.2, 0, zz], [-45.2, 6.6, zz], 0.1, 'steel', 6);
+  for (const zz of [-6.4, 0, 6.4]) k.pipe([-39.6, 0, zz], [-39.6, 6.6, zz], 0.1, 'steel', 6);
   for (let i = 0; i < 5; i++) k.decoBox(10, 0.5, 1.2, -40 - i * 0.9, 0.25 + i * 0.5, 0, 'steel', Math.PI / 2);
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2, r = 55 + Math.random() * 25;
-    k.tree(Math.cos(a) * r, Math.sin(a) * r * 1.2, 'pine', 0.9 + Math.random() * 0.6, false);
+  // banners on the shoot house
+  for (const s of [-1, 1]) {
+    k.decoBox(4.2, 1.15, 0.05, 0, 2.45, s * 10.17, s > 0 ? 'cloth0' : 'cloth1');
+    k.decoBox(1.15, 4.2, 0.05, s * 12.17, 2.3, 4.4, s > 0 ? 'cloth3' : 'cloth2');
+  }
+  // roof trusses on the huts
+  for (const s of [-1, 1]) {
+    for (const cx of [-16, 16]) for (const dz of [-2.2, 0, 2.2]) k.decoBox(6.3, 0.16, 0.16, cx, 3.52, s * 18 + dz, 'dark');
+  }
+  // warm lamps over the lanes
+  k.lampPost(-11, 18, { h: 7.2, dir: Math.PI / 2, glowOpacity: 0.55, size: 2.0 });
+  k.lampPost(11, -18, { h: 7.2, dir: -Math.PI / 2, glowOpacity: 0.55, size: 2.0 });
+  k.lampPost(11, 18, { h: 7.2, dir: Math.PI, glowOpacity: 0.5, size: 1.9 });
+  k.lampPost(-11, -18, { h: 7.2, dir: 0, glowOpacity: 0.5, size: 1.9 });
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2, r = 55 + ((i * 7) % 25);
+    k.tree(Math.cos(a) * r, Math.sin(a) * r * 1.2, 'pine', 0.9 + (i % 5) * 0.12, false);
   }
 
   for (const [x, z] of [[-18, 26], [-6, 26], [6, 26.5], [18, 27], [-5, 17], [12, 11.5], [-19, 14], [20, 15]]) k.spawnPair(x, z);
@@ -362,16 +530,59 @@ function buildWhiteout(k) {
   }
   k.barrel(-10, 2.5);
 
-  // scenery: mountains and a pine forest
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2, r = 150 + Math.random() * 60;
-    const c = new THREE.ConeGeometry(40 + Math.random() * 30, 50 + Math.random() * 40, 7);
-    c.translate(Math.cos(a) * r, 20, Math.sin(a) * r);
-    k.deco(c, 'far');
+  // ---- visual dressing: snow caps, drifts, warm windows, platform lamps, parked train
+  // snow slab on the station shelter + a few icicles
+  k.decoBox(4.6, 0.16, 10.2, 0, 3.93, 0, 'snow');
+  for (const sx of [-2.24, 2.24]) for (let z = -4.8; z <= 4.8; z += 1.2) {
+    const ic = new THREE.ConeGeometry(0.055, 0.36 + ((z * 7 + sx) % 3 + 3) % 3 * 0.1, 5);
+    ic.rotateX(Math.PI); ic.translate(sx, 3.38, z); k.deco(ic, 'snow');
   }
-  for (let i = 0; i < 60; i++) {
-    const a = Math.random() * Math.PI * 2, r = 48 + Math.random() * 35;
-    k.tree(Math.cos(a) * r, Math.sin(a) * r * 1.2, 'pine', 0.9 + Math.random() * 0.7, false);
+  // snow drifts piled along walls and corners
+  for (const [x, z, sx, sy, sz] of [[-27.5, 36, 5, 0.9, 2.4], [27.5, 36, 5, 0.9, 2.4], [-27.5, -36, 5, 0.9, 2.4], [27.5, -36, 5, 0.9, 2.4], [-14, 38, 4.5, 0.75, 1.8], [12, 38.2, 4, 0.7, 1.7], [-14, -38, 4.5, 0.75, 1.8], [12, -38.2, 4, 0.7, 1.7], [28.5, 0, 1.8, 0.75, 4], [-28.5, 0, 1.8, 0.75, 4], [-28, 17, 1.7, 0.65, 3.4], [28, -17, 1.7, 0.65, 3.4], [3.4, 36, 3.2, 0.6, 1.5], [-3.4, -36, 3.2, 0.6, 1.5]]) {
+    const g = new THREE.SphereGeometry(1, 12, 7); g.scale(sx, sy, sz); g.translate(x, 0.05, z); k.deco(g, 'snow');
+  }
+  // warm platform / yard lamps
+  k.lampPost(-4.5, 8.6, { h: 6.6, dir: 0, light: 14, dist: 20, glowOpacity: 0.8, size: 2.6 });
+  k.lampPost(4.5, -8.6, { h: 6.6, dir: Math.PI, light: 14, dist: 20, glowOpacity: 0.8, size: 2.6 });
+  k.lampPost(-4.5, -15.5, { h: 6.2, dir: 0, glowOpacity: 0.65, size: 2.1 });
+  k.lampPost(4.5, 15.5, { h: 6.2, dir: Math.PI, glowOpacity: 0.65, size: 2.1 });
+  k.lampPost(-12, 22, { h: 6.8, dir: 0, cool: false, glowOpacity: 0.6, size: 2.2 });
+  k.lampPost(12, -22, { h: 6.8, dir: Math.PI, glowOpacity: 0.6, size: 2.2 });
+  // lit windows on the warehouse and control sheds
+  for (let z = -9; z <= 9; z += 3.6) k.decoBox(0.06, 0.62, 1.8, -13.83, 4.25, z, 'windowCool');
+  k.decoBox(0.06, 0.95, 1.75, -13.82, 1.58, 0, 'windowGlow');
+  k.decoBox(0.06, 0.95, 1.75, -27.83, 1.58, 0, 'windowCool');
+  for (const s of [-1, 1]) {
+    k.decoBox(1.75, 0.95, 0.06, 21, 1.58, s * 22.8, 'windowGlow');
+    k.decoBox(0.06, 0.9, 1.5, 19.43, 1.6, s * 27.2, 'windowGlow');
+    for (let zz = -1.8; zz <= 1.8; zz += 1.8) k.decoBox(1.8, 0.55, 0.06, 21.5 + zz, 4.0, s * 10.2, 'windowCool');
+  }
+  // roof vents and pipes on the warehouse
+  for (const z of [-7, 0, 7]) { k.decoBox(1.2, 1.1, 1.2, -21, 5.9, z, 'steel'); k.decoBox(1.5, 0.18, 1.5, -21, 6.52, z, 'snow'); }
+  k.pipe([-28.4, 5.55, -11], [-28.4, 5.55, 11], 0.14, 'steel');
+  // parked snowed-in freight train beyond the walls
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const cx = -18 + i * 13.6, cz = s * 47.5;
+      k.decoBox(12, 3.4, 3.0, cx, 2.4, cz, i === 1 ? 'rust' : i % 2 ? 'cloth1' : 'metal');
+      k.decoBox(12.1, 0.34, 3.1, cx, 4.22, cz, 'snow');
+      for (const dx of [-4.4, 4.4]) k.decoBox(1.8, 1.1, 3.1, cx + dx, 0.55, cz, 'dark');
+    }
+    k.decoBox(3.6, 8.5, 8, s > 0 ? 32 : -34, 4.25, s * 48, 'rust');
+    k.decoBox(3.8, 0.5, 8.2, s > 0 ? 32 : -34, 8.7, s * 48, 'snow');
+  }
+  // snow-dusted pine forest and snowy peaks
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + 0.1, r = 138 + (i % 4) * 20;
+    const rad = 46 + (i % 5) * 11, hgt = 34 + (i % 6) * 9;
+    const c = new THREE.ConeGeometry(rad, hgt, 8);
+    c.rotateY(a * 1.3 + i * 0.7); c.scale(1.35, 1, 0.9);
+    c.translate(Math.cos(a) * r, hgt / 2 - 4, Math.sin(a) * r);
+    k.deco(c, i % 2 ? 'far' : 'slate');
+  }
+  for (let i = 0; i < 44; i++) {
+    const a = (i / 44) * Math.PI * 2 + 0.13, r = 49 + ((i * 7) % 30);
+    k.tree(Math.cos(a) * r, Math.sin(a) * r * 1.18, 'pine', 0.9 + (i % 6) * 0.11, false);
   }
 
   for (const [x, z] of [[-24, 37], [-12, 37], [0, 37.5], [12, 37], [24, 37.5], [-20, 26], [14, 29], [3.5, 20], [18, 14], [-10, 5], [12, -2.5]]) k.spawnPair(x, z);
@@ -381,38 +592,66 @@ export const MAPS = {
   dock: {
     id: 'dock', name: 'Dry Dock', desc: 'Three-lane container yard', halfW: 30, halfD: 40,
     theme: {
-      skyTop: 0x5d7fa3, skyMid: 0xc9b99b, skyBottom: 0x8f8576, fog: 0xb9b2a2, fogNear: 60, fogFar: 230,
-      hemiSky: 0xd2deec, hemiGround: 0x6b604f, hemiInt: 1.25, sunColor: 0xfff0d6, sunInt: 2.6, sunDir: [0.5, 0.75, -0.6],
-      exposure: 1.05, envInt: 0.35, wallTex: 'concrete', floorTex: 'asphalt', floorTile: 13.3
+      // golden-hour harbour
+      skyTop: 0x2b5c96, skyMid: 0x8cb6df, horizon: 0xffd39a, skyBottom: 0xa79b8c,
+      sunDir: [0.46, 0.42, -0.66], sunSky: 0xffd6a0, sunGlow: 1.05, sunColor: 0xffe0b6, sunInt: 3.5,
+      cloud: 0.55, cloudLit: 0xfff3e2, cloudShadow: 0x8096b6, cloudOpacity: 0.9, cloudScale: 0.78,
+      fog: 0xdcc8ab, fogNear: 85, fogFar: 330, hemiSky: 0xd0e3f6, hemiGround: 0x8a7c68, hemiInt: 1.25,
+      exposure: 1.1, envInt: 0.85, wallTex: 'concrete', wallColor: 0xefeae0, trimColor: 0x9a9489,
+      floorTex: 'asphalt', floorTile: 15, floorColor: 0xd8d5ce, floorRough: 0.96, floorEnv: 0.65, floorNormal: 1.0,
+      farColor: 0x8f96a6, skylineColor: 0x7d8aa0, metalColor: 0xb7c3cc, crateColor: 0xf2e6d4, paintColor: 0xe29a2f,
+      bloom: 0.34, ao: 0.55, aoScale: 1.05, aoRadius: 0.5, vignette: 0.36, saturation: 1.1, contrast: 1.06,
+      shadowTint: 0xdce8ff, highlightTint: 0xfff0d6, lift: 0.008
     },
     build: buildDock
   },
   outpost: {
     id: 'outpost', name: 'Outpost', desc: 'Sun-baked desert village', halfW: 32, halfD: 36,
     theme: {
-      skyTop: 0x6f9cc8, skyMid: 0xf0d3a4, skyBottom: 0xc6a47a, fog: 0xe0c9a4, fogNear: 45, fogFar: 190, haze: 0.3,
-      hemiSky: 0xf2e6d2, hemiGround: 0x8a6a48, hemiInt: 1.3, sunColor: 0xffe0b0, sunInt: 3.0, sunDir: [-0.55, 0.8, 0.4],
-      exposure: 1.0, envInt: 0.35, wallTex: 'adobe', wallColor: 0xe8d4b4, trimColor: 0xb89870, floorTex: 'sand', floorTile: 10,
-      farColor: 0xc8a676, foliageColor: 0x5f7a3a, crateColor: 0xd8c0a0, cloth: [0xa83a2a, 0x2a5a8a, 0xc79a2a, 0x3a7a5a], weather: 'dust'
+      // sun-baked desert village
+      skyTop: 0x2a6fb8, skyMid: 0x8dbfe8, horizon: 0xffe0ae, skyBottom: 0xd2b383,
+      sunDir: [-0.46, 0.5, -0.56], sunSky: 0xfff0cc, sunGlow: 0.95, sunColor: 0xffe6c0, sunInt: 3.6,
+      cloud: 0.4, cloudLit: 0xfffaf0, cloudShadow: 0x93a9c8, cloudOpacity: 0.85, cloudScale: 0.72,
+      fog: 0xead2a8, fogNear: 70, fogFar: 280, haze: 0.22, hemiSky: 0xdcecff, hemiGround: 0xaa845c, hemiInt: 1.2,
+      exposure: 1.08, envInt: 0.8, wallTex: 'adobe', wallColor: 0xf6e8cf, trimColor: 0xb08d64,
+      floorTex: 'sand', floorTile: 12, floorColor: 0xfff3df, floorRough: 0.95, floorEnv: 0.45, floorNormal: 0.45,
+      farColor: 0xd4b080, skylineColor: 0xc4a37a, foliageColor: 0x62823c, crateColor: 0xe6cfa8,
+      cloth: [0xb43c2a, 0x2b6296, 0xd2a130, 0x3a8462], weather: 'dust', moteColor: 0xffe2b0,
+      bloom: 0.4, ao: 0.5, aoScale: 1.0, aoRadius: 0.5, vignette: 0.34, saturation: 1.12, contrast: 1.05,
+      shadowTint: 0xe0e4ff, highlightTint: 0xfff0d8, gradeTint: 0xfffdf8, lift: 0.008
     },
     build: buildOutpost
   },
   killhouse: {
     id: 'killhouse', name: 'Killhouse', desc: 'Close-quarters plywood training facility', halfW: 22, halfD: 28,
     theme: {
-      skyTop: 0x7e8a98, skyMid: 0xb4b8bd, skyBottom: 0x707274, fog: 0x9da3a8, fogNear: 40, fogFar: 160, haze: 0.5, sunGlow: 0.3,
-      hemiSky: 0xdfe4ea, hemiGround: 0x5a554e, hemiInt: 1.55, sunColor: 0xe8ecf2, sunInt: 1.9, sunDir: [0.3, 0.85, 0.35],
-      exposure: 1.1, envInt: 0.45, wallTex: 'plywood', wallColor: 0xffffff, floorTex: 'dirt', floorTile: 9, foliageColor: 0x34482c, metalColor: 0x8e969c
+      // cool, brooding overcast training range
+      skyTop: 0x4f6883, skyMid: 0x95acc2, horizon: 0xd3dde4, skyBottom: 0x7c8893,
+      sunDir: [0.35, 0.68, 0.36], sunSky: 0xfff2dc, sunGlow: 0.35, sunColor: 0xeaf0fa, sunInt: 2.4,
+      cloud: 0.8, cloudLit: 0xe9eff5, cloudShadow: 0x5d7088, cloudOpacity: 0.94, cloudScale: 0.95,
+      fog: 0xb4c0ca, fogNear: 55, fogFar: 215, haze: 0.35, hemiSky: 0xd6e2ee, hemiGround: 0x756b5e, hemiInt: 1.35,
+      exposure: 1.12, envInt: 0.85, wallTex: 'plywood', wallColor: 0xf4eee4, trimColor: 0x877b6c,
+      floorTex: 'dirt', floorTile: 11, floorColor: 0xf2e7d8, floorRough: 0.97, floorEnv: 0.45, floorNormal: 0.9,
+      foliageColor: 0x3a5534, metalColor: 0x919ba3, farColor: 0x7e8f9d, skylineColor: 0x74889a, crateColor: 0xf2e4cf,
+      cloth: [0xb03a2a, 0x2c5d8e, 0xcf9f2e, 0x3d7a55], bloom: 0.3, ao: 0.55, aoScale: 1.05, bloomThreshold: 1.0,
+      vignette: 0.38, saturation: 1.08, contrast: 1.06, shadowTint: 0xdbe6ff, highlightTint: 0xf6f4ee, lift: 0.01
     },
     build: buildKillhouse
   },
   whiteout: {
     id: 'whiteout', name: 'Whiteout', desc: 'Snowbound rail depot', halfW: 30, halfD: 40,
     theme: {
-      skyTop: 0x9fb0c4, skyMid: 0xdfe6ee, skyBottom: 0xc8d0d8, fog: 0xd6dee7, fogNear: 22, fogFar: 135, haze: 0.6, sunGlow: 0.5,
-      hemiSky: 0xe6eefa, hemiGround: 0x8f99a5, hemiInt: 1.6, sunColor: 0xf0f6ff, sunInt: 1.8, sunDir: [-0.4, 0.55, 0.6],
-      exposure: 1.0, envInt: 0.45, wallTex: 'concrete', wallColor: 0xd8dde2, floorTex: 'snow', floorTile: 11, metalColor: 0x8fa3b8,
-      farColor: 0xe8eef4, foliageColor: 0x2f4a38, weather: 'snow'
+      // crisp winter daylight with low sun and drifting snow
+      skyTop: 0x3f74ad, skyMid: 0x9dbfe0, horizon: 0xf6ead8, skyBottom: 0xd5e0eb,
+      sunDir: [-0.36, 0.44, -0.64], sunSky: 0xffe8c8, sunGlow: 0.32, sunColor: 0xfff0da, sunInt: 2.6,
+      cloud: 0.55, cloudLit: 0xffffff, cloudShadow: 0x8fa5c0, cloudOpacity: 0.88, cloudScale: 0.8,
+      fog: 0xc9d8e8, fogNear: 46, fogFar: 215, haze: 0.22, hemiSky: 0xe6f0fb, hemiGround: 0xaab7c4, hemiInt: 1.2,
+      exposure: 1.03, envInt: 0.85, wallTex: 'concrete', wallColor: 0xe2eaf3, trimColor: 0x99a6b5,
+      floorTex: 'snow', floorTile: 12, floorColor: 0xffffff, floorRough: 0.9, floorEnv: 0.5, floorNormal: 0.85,
+      metalColor: 0xa9bdd2, farColor: 0xb9c9dc, skylineColor: 0xa9bdd4, foliageColor: 0x34573f, crateColor: 0xf0ece6,
+      cloth: [0xa43a2a, 0x2c5f96, 0xc89e30, 0x3a7a5a], weather: 'snow', snowCaps: true, moteColor: 0xeaf4ff,
+      bloom: 0.22, bloomThreshold: 1.02, ao: 0.5, aoScale: 1.0, aoRadius: 0.5, vignette: 0.32, saturation: 1.06, contrast: 1.04,
+      shadowTint: 0xd8e6ff, highlightTint: 0xfff4e4, lift: 0.004
     },
     build: buildWhiteout
   }
@@ -421,27 +660,48 @@ export const MAPS = {
 MAPS.city = {
   id: 'city', name: 'Midtown', desc: 'Large · city blocks, plaza and rooftops', halfW: 70, halfD: 90, large: true,
   theme: {
-    skyTop: 0x5f86b0, skyMid: 0xd9d0bd, skyBottom: 0x9a9384, fog: 0xc7c4b8, fogNear: 90, fogFar: 300, haze: 0.2,
-    hemiSky: 0xdbe6f2, hemiGround: 0x6d665a, hemiInt: 1.3, sunColor: 0xfff0d2, sunInt: 2.7, sunDir: [0.45, 0.7, -0.5],
-    exposure: 1.05, envInt: 0.35, wallTex: 'concrete', floorTex: 'asphalt', floorTile: 13.3, floorColor: 0x9a9a98, farColor: 0x7f8794, crateColor: 0xd0b890
+    // golden-hour downtown
+    skyTop: 0x325d96, skyMid: 0x8aaed4, horizon: 0xffcb92, skyBottom: 0xa89a8a,
+    sunDir: [0.6, 0.36, -0.58], sunSky: 0xffd09a, sunGlow: 0.85, sunColor: 0xffd6a2, sunInt: 3.3,
+    cloud: 0.5, cloudLit: 0xffe9cc, cloudShadow: 0x7f8cab, cloudOpacity: 0.88, cloudScale: 0.68,
+    fog: 0xe0c5a4, fogNear: 110, fogFar: 380, haze: 0.16, hemiSky: 0xd6e3f2, hemiGround: 0x8b7e6c, hemiInt: 1.12,
+    exposure: 1.07, envInt: 0.85, wallTex: 'concrete', wallColor: 0xf2eee6, trimColor: 0x989288,
+    floorTex: 'asphalt', floorTile: 15, floorColor: 0xdcd8d0, floorRough: 0.94, floorEnv: 0.7, floorNormal: 1.0,
+    farColor: 0x8a90a2, skylineColor: 0x6e788e, crateColor: 0xe6d2ae, paintColor: 0xe09a30,
+    bloom: 0.36, ao: 0.48, aoScale: 1.0, aoRadius: 0.55, vignette: 0.36, saturation: 1.12, contrast: 1.06,
+    shadowTint: 0xdce4ff, highlightTint: 0xfff0d4, lift: 0.008
   },
   build: buildCity
 };
 MAPS.airbase = {
   id: 'airbase', name: 'Airbase', desc: 'Large · hangars, runway and control tower', halfW: 80, halfD: 95, large: true,
   theme: {
-    skyTop: 0x4f86c2, skyMid: 0xe8dcc0, skyBottom: 0xb09c78, fog: 0xdccfb2, fogNear: 100, fogFar: 330, haze: 0.3,
-    hemiSky: 0xe4eef8, hemiGround: 0x8a7a5a, hemiInt: 1.3, sunColor: 0xffe8c0, sunInt: 3.0, sunDir: [-0.5, 0.78, 0.35],
-    exposure: 1.02, envInt: 0.35, wallTex: 'concrete', floorTex: 'sand', floorTile: 11, farColor: 0xbba67a, weather: 'dust'
+    // bright high-noon desert airfield
+    skyTop: 0x2365b0, skyMid: 0x79b0e2, horizon: 0xf8dfb6, skyBottom: 0xcdb690,
+    sunDir: [-0.46, 0.56, -0.5], sunSky: 0xfff4dc, sunGlow: 0.85, sunColor: 0xffe8c4, sunInt: 3.6,
+    cloud: 0.44, cloudLit: 0xfffaf0, cloudShadow: 0x8ea8cc, cloudOpacity: 0.86, cloudScale: 0.66,
+    fog: 0xe4d2ac, fogNear: 120, fogFar: 420, haze: 0.22, hemiSky: 0xd8e9fb, hemiGround: 0xa48c68, hemiInt: 1.15,
+    exposure: 1.07, envInt: 0.8, wallTex: 'concrete', wallColor: 0xf4efe6, trimColor: 0xa39a8c,
+    floorTex: 'sand', floorTile: 12, floorColor: 0xf8ecd6, floorRough: 0.95, floorEnv: 0.45, floorNormal: 0.5,
+    farColor: 0xc6b086, skylineColor: 0xbfa985, crateColor: 0xead8b8, weather: 'dust', moteColor: 0xffe4b8, paintColor: 0xe0a030,
+    bloom: 0.38, ao: 0.45, aoScale: 1.0, aoRadius: 0.55, vignette: 0.32, saturation: 1.1, contrast: 1.05,
+    shadowTint: 0xdfe8ff, highlightTint: 0xfff2da, lift: 0.007
   },
   build: buildAirbase
 };
 MAPS.foundry = {
   id: 'foundry', name: 'Foundry', desc: 'Large · factory hall, silos and rail yard', halfW: 65, halfD: 85, large: true,
   theme: {
-    skyTop: 0x6b7480, skyMid: 0xc0b49f, skyBottom: 0x7d7468, fog: 0xa59d90, fogNear: 70, fogFar: 260, haze: 0.45, sunGlow: 0.5,
-    hemiSky: 0xc9d0d8, hemiGround: 0x5a5148, hemiInt: 1.35, sunColor: 0xffd9a8, sunInt: 2.3, sunDir: [0.55, 0.5, -0.4],
-    exposure: 1.05, envInt: 0.4, wallTex: 'concrete', floorTex: 'asphalt', floorTile: 12, floorColor: 0x8a8782, farColor: 0x6d7076, metalColor: 0x8a929a
+    // smoky industrial dusk with furnace glow
+    skyTop: 0x27354f, skyMid: 0x727c94, horizon: 0xe89d66, skyBottom: 0x4b4644,
+    sunDir: [0.56, 0.27, -0.48], sunSky: 0xffab68, sunGlow: 0.9, sunColor: 0xffb978, sunInt: 2.8,
+    cloud: 0.62, cloudLit: 0xffc897, cloudShadow: 0x47506a, cloudOpacity: 0.86, cloudScale: 0.72, stars: 0.16,
+    fog: 0x8a8086, fogNear: 70, fogFar: 270, haze: 0.22, hemiSky: 0xa9bbd4, hemiGround: 0x5f4d3e, hemiInt: 1.3,
+    exposure: 1.1, envInt: 0.85, wallTex: 'concrete', wallColor: 0xe8dfd4, trimColor: 0x8c8178,
+    floorTex: 'asphalt', floorTile: 14, floorColor: 0xc8bdb2, floorRough: 0.9, floorEnv: 0.8, floorNormal: 0.95,
+    farColor: 0x5c5f6e, skylineColor: 0x4d5567, metalColor: 0xb2aaa0, paintColor: 0xdc9c34, crateColor: 0xead8be,
+    moteColor: 0xffc890, bloom: 0.58, ao: 0.5, aoScale: 1.05, aoRadius: 0.55, vignette: 0.42, saturation: 1.12, contrast: 1.07,
+    shadowTint: 0xd4ddff, highlightTint: 0xffe6c6, lift: 0.012
   },
   build: buildFoundry
 };
