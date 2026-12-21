@@ -2,7 +2,10 @@
 // instead of inside the artifact host. It exposes the same three small interfaces the game
 // already uses: `db` (Firestore), `user` (anonymous auth) and `room` (Realtime Database).
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import {
+  getAuth, signInAnonymously, EmailAuthProvider, linkWithCredential, signInWithEmailAndPassword,
+  sendPasswordResetEmail, signOut
+} from 'firebase/auth';
 import {
   getFirestore, doc as fsDoc, getDoc, setDoc, updateDoc, deleteDoc,
   collection as fsCollection, query as fsQuery, where as fsWhere, limit as fsLimit, getDocs, onSnapshot
@@ -105,7 +108,44 @@ function makeRoom(rtdb, name) {
   };
 }
 
-// Resolves to { db, user, room } or null when Firebase cannot be reached / is not set up.
+const AUTH_ERRORS = {
+  'auth/invalid-email': 'That email address does not look right.',
+  'auth/email-already-in-use': 'That email already has an account — use SIGN IN.',
+  'auth/weak-password': 'Password must be at least 6 characters.',
+  'auth/missing-password': 'Enter a password.',
+  'auth/invalid-credential': 'Wrong email or password.',
+  'auth/wrong-password': 'Wrong email or password.',
+  'auth/user-not-found': 'No account with that email.',
+  'auth/too-many-requests': 'Too many tries — wait a minute and try again.',
+  'auth/operation-not-allowed': 'Email sign-in is not switched on for this game yet.',
+  'auth/network-request-failed': 'No connection — try again.'
+};
+const authMsg = (e) => AUTH_ERRORS[e && e.code] || 'Something went wrong — try again.';
+
+// email accounts: a guest account is upgraded in place, so its progress and friends are kept
+function makeAuthApi(auth) {
+  return {
+    email: () => (auth.currentUser && auth.currentUser.email) || '',
+    isGuest: () => !!(auth.currentUser && auth.currentUser.isAnonymous),
+    async saveToEmail(email, pw) {
+      try {
+        const cred = EmailAuthProvider.credential(email.trim(), pw);
+        if (auth.currentUser && auth.currentUser.isAnonymous) await linkWithCredential(auth.currentUser, cred);
+        else return 'You are already signed in with an email.';
+        return '';
+      } catch (e) { return authMsg(e); }
+    },
+    async signIn(email, pw) {
+      try { await signInWithEmailAndPassword(auth, email.trim(), pw); return ''; } catch (e) { return authMsg(e); }
+    },
+    async reset(email) {
+      try { await sendPasswordResetEmail(auth, email.trim()); return ''; } catch (e) { return authMsg(e); }
+    },
+    async signOut() { try { await signOut(auth); } catch (e) { /* ignore */ } }
+  };
+}
+
+// Resolves to { db, user, room, auth } or null when Firebase cannot be reached / is not set up.
 export function backend() {
   if (cached) return cached;
   cached = (async () => {
@@ -119,7 +159,7 @@ export function backend() {
       const rtdb = getDatabase(app, databaseURL);
       const lobby = makeRoom(rtdb, 'lobby');
       lobby.join = (name) => makeRoom(rtdb, name);
-      return { db: makeDb(fs), user: { id: async () => uid }, room: lobby };
+      return { db: makeDb(fs), user: { id: async () => uid }, room: lobby, auth: makeAuthApi(auth) };
     } catch (e) {
       return null;
     }

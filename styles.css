@@ -706,3 +706,5 @@ body.no-killfeed #killfeed { display: none; }
 #menu[data-sec="multi"] .menu-inner, #menu[data-sec="settings"] .menu-inner { padding-bottom: 40px; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
 #on-chat-in { text-transform: none; letter-spacing: 1px; font-size: 15px; }
+.txt.plain { text-transform: none; letter-spacing: 1px; margin-top: 6px; }
+#acc-email-box .ghost-btn { margin-top: 8px; }

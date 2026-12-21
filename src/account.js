@@ -40,7 +40,7 @@ export class Account {
         // standalone site: use the Firebase backend when it is configured and reachable
         const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]).catch(() => null);
         if (be) {
-          this.db = be.db; this.user = be.user; this.lobby = be.room;
+          this.db = be.db; this.user = be.user; this.lobby = be.room; this.authApi = be.auth;
           this.uid = await be.user.id();
         } else { this.status = 'Cloud features are not available here — saving on this device.'; this.ready = true; this.changed(); return; }
       }

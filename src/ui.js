@@ -498,6 +498,22 @@ export class UI {
       $('acc-msg').textContent = err || 'Callsign saved.';
       $('acc-msg').className = 'acc-msg ' + (err ? 'bad' : 'ok');
     });
+    const emMsg = (t, ok) => { $('em-msg').textContent = t; $('em-msg').className = 'acc-msg ' + (ok ? 'ok' : 'bad'); };
+    const emAct = (fn, okText, reload) => async () => {
+      this.click();
+      const api = acc().authApi;
+      if (!api) return;
+      emMsg('Working…', true);
+      const err = await fn(api, $('em-email').value, $('em-pass').value);
+      if (err) { emMsg(err, false); return; }
+      emMsg(okText, true);
+      if (reload) setTimeout(() => location.reload(), 900);
+      else this.renderSocial();
+    };
+    $('em-save').addEventListener('click', emAct((api, e, p) => api.saveToEmail(e, p), 'Saved — you can now sign in with this email on any device.', false));
+    $('em-in').addEventListener('click', emAct((api, e, p) => api.signIn(e, p), 'Signed in — loading your account…', true));
+    $('em-forgot').addEventListener('click', emAct((api, e) => (e.trim() ? api.reset(e) : 'Type your email first.'), 'Password reset email sent.', false));
+    $('em-out').addEventListener('click', async () => { this.click(); await acc().authApi.signOut(); location.reload(); });
     $('acc-cloud').addEventListener('change', (e) => { this.click(); acc().setCloud(e.target.checked); });
     const search = async () => {
       this.click();
@@ -562,6 +578,14 @@ export class UI {
     cloud.checked = a.data.cloud && a.cloudAvailable;
     cloud.disabled = !a.cloudAvailable;
     $('acc-status').textContent = a.status;
+    const api = a.authApi;
+    $('acc-email-box').classList.toggle('hidden', !api);
+    if (api) {
+      const em = api.email();
+      $('acc-email-state').textContent = em ? 'Signed in as ' + em : 'Guest account — only on this device. Save it to an email to log in anywhere.';
+      $('em-email').parentElement.classList.toggle('hidden', !!em);
+      $('em-out').classList.toggle('hidden', !em);
+    }
     this.updateTitleCard();
     const rn = document.querySelector('#rank-card .rank-name');
     if (rn && rn.dataset.cs !== a.name) this.renderProgress();
