@@ -798,3 +798,34 @@ input, textarea, select { -webkit-user-select: text; user-select: text; }
 #on-chat-in { text-transform: none; letter-spacing: 1px; font-size: 15px; }
 .txt.plain { text-transform: none; letter-spacing: 1px; margin-top: 6px; }
 #acc-email-box .ghost-btn { margin-top: 8px; }
+
+/* small screens: phones held sideways or upright */
+.mtab { white-space: nowrap; }
+.mtabs { overflow-x: auto; scrollbar-width: none; }
+.mtabs::-webkit-scrollbar { display: none; }
+@media (max-width: 640px) {
+  .mtab { padding: 10px 11px; font-size: 12px; letter-spacing: 2px; }
+  .mtab.back-tab { margin-right: 6px; }
+}
+@media (max-height: 520px) {
+  .menu-inner { padding-top: 8px !important; }
+  .mtop { flex-wrap: nowrap; align-items: center; gap: 12px; }
+  .mtop .logo { font-size: 26px; letter-spacing: 6px; }
+  .mtop .logo::after { margin-top: 4px; width: 50px; height: 2px; }
+  .mtop .tag { display: none; }
+  .mtop .rank-card { padding: 6px 10px; max-width: none; }
+  .mtop .rank-card .rank-sub { display: none; }
+  .mtop .rank-card .rank-badge { transform: scale(0.7); margin: -6px; }
+  .mtabs { margin-top: 6px; }
+  .mtab { padding: 7px 12px; font-size: 12px; letter-spacing: 2px; }
+  .mfoot { padding-top: 6px; padding-bottom: 6px; }
+  .mfoot .primary-btn, .mfoot .ghost-btn { padding-top: 8px; padding-bottom: 8px; }
+  #title-screen .ts-inner { padding: 6px 0; width: min(760px, 94vw); }
+  .ts-logo { font-size: 38px; letter-spacing: 10px; padding-left: 10px; }
+  .ts-tag { margin-top: 4px; font-size: 11px; letter-spacing: 5px; }
+  .ts-card { margin: 6px auto 0; font-size: 11px; }
+  .ts-buttons { grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .ts-btn { padding: 8px 14px; }
+  .ts-btn b { font-size: 16px; letter-spacing: 4px; }
+  .ts-btn span { display: none; }
+}
