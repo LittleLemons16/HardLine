@@ -106,7 +106,7 @@ function beltBox(k, o) {
     const n = Math.max(6, Math.round((o.feedY - o.y) * Math.PI / 2 / 0.0105) + 2), x0 = side * 0.052, y0 = o.y - 0.006, y1 = o.feedY + 0.007;
     for (let i = 0; i < n; i++) { const t = i / (n - 1), a = t * Math.PI / 2, x = side * 0.004 + (x0 - side * 0.004) * Math.cos(a), y = y0 + (y1 - y0) * Math.sin(a); k.round(x, y, o.z + 0.004, 0.0048, 0.056); k.B(0.0105, 0.0108, 0.007, D, x, y, o.z + 0.012); k.B(0.0105, 0.0108, 0.005, D, x, y, o.z - 0.006); }
   });
-  k.out.magAnim = 'drop'; k.out.magIdleVisible = true; k.out.magLen = h; k.out.magGrab = [o.x, -h * 0.75, 0]; k.beltFed = true;
+  k.out.magAnim = 'drop'; k.out.magIdleVisible = true; k.out.magLen = h; k.out.magGrab = [o.x, -h * 0.75, 0]; k.beltFed = k.out.beltFed = true;
 }
 // sliding fore-end; also carries the action bars
 function pumpGrip(k, z, y, build, h) {

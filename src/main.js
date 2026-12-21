@@ -447,6 +447,7 @@ class Game {
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else this.ai.setup(size, size - 1, s.difficulty);
+    this.player.buildBody();
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
 
@@ -812,6 +813,7 @@ class Game {
 
   updateMenuCamera(dt) {
     this.menuTime += dt;
+    if (this.player.body) this.player.body.group.visible = false;
     const a = this.menuTime * 0.06;
     const b = this.map.bounds;
     this.camera.position.set(Math.sin(a) * b.maxX * 1.4, 16 + b.maxZ * 0.1 + Math.sin(this.menuTime * 0.2) * 2, Math.cos(a) * b.maxZ * 1.3);

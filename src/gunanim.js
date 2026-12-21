@@ -2,6 +2,7 @@
 // hands, the magazine and the working parts are keyframed, and the hands hold on
 // to the parts they move. Times are fractions of the whole reload.
 import * as THREE from 'three';
+import { POSES } from './hands.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -25,71 +26,78 @@ function rows(p, r, out) {
   return out;
 }
 
-// ---------------------------------------------------------------- hand poses
-// Turning the wrist rolls the hand about the forearm, so the elbow stays put.
-const AXIS_L = V(0.17, 0.17, -0.46).normalize(), AXIS_R = V(-0.14, 0.145, -0.46).normalize();
-const quat = (axis, a, ex = 0, ey = 0, ez = 0) => new THREE.Quaternion().setFromAxisAngle(axis, a).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(ex, ey, ez)));
-const ROT_L = {
-  home: quat(AXIS_L, 0),
-  mag: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.95, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(1.15, 0, 0))),
-  box: quat(AXIS_L, 0.15, 0.35, 0.2, 0),
-  side: quat(AXIS_L, 1.15, 0.05, 0, 0),
-  over: quat(AXIS_L, 1.95, 0.1, 0.1, 0),
-  top: quat(AXIS_L, 2.3, 0.25, 0, 0),
-  shell: quat(AXIS_L, 0.35, 0.4, 0.25, 0)
-};
-const ROT_R = { home: quat(AXIS_R, 0), rack: quat(AXIS_R, -0.35, 0.35, 0, 0), bolt: quat(AXIS_R, 0.25, 0.25, 0.1, 0) };
-
-const POUCH = V(-0.13, -0.44, 0.13);
+// ---------------------------------------------------------------- hand placement
+const POUCH = V(-0.14, -0.36, 0.15);
 const _a = V(), _b = V(), _q = new THREE.Quaternion(), _off = V(), _m = [];
+const spot = () => ({ pos: V(), rot: new THREE.Quaternion(), pose: null });
 
-// hand key: [time, place, open 0..1]. Places are resolved every frame so a hand follows what it holds.
-function place(m, name, c, pos, rot) {
-  const lg = m.leftGrip;
+// a hold from the table: the touching part of the hand goes on the point in s.pos
+function grab(s, h) { s.rot.copy(h.rot); s.pose = h.pose; s.pos.sub(_a.copy(h.at).applyQuaternion(h.rot)); return s; }
+const fitted = (s, f) => { s.pos.copy(f.pos); s.rot.copy(f.rot); s.pose = f.pose; return s; };
+
+// Places are resolved every frame, so a hand follows whatever it is holding.
+function place(m, name, c, s) {
+  const A = m.arms, H = A.holdL, pos = s.pos;
   switch (name) {
-    case 'mag': pos.set(...m.magGrab).applyEuler(m.mag.rotation).add(m.mag.position); pos.x -= 0.004; rot.copy(ROT_L[c.magRot || 'mag']); break;
-    case 'pouch': pos.copy(m.magHome).add(POUCH); if (c.magAnimHigh) pos.y -= 0.05; rot.copy(ROT_L.mag); break;
-    case 'rack': pos.set(...m.rack); pos.z += c.charge * m.travel; rot.copy(ROT_L[c.rackRot || 'side']); break;
-    case 'slap': pos.set(-0.03, -0.012, -0.03); rot.copy(ROT_L.side); break;
-    case 'slapUp': pos.set(...m.rack); pos.z += c.charge * m.travel; pos.x -= 0.012; pos.y += 0.05; rot.copy(ROT_L.over); break;
-    case 'tap': pos.copy(m.magHome); pos.y -= m.magLen + 0.012; rot.copy(ROT_L.box); break;
-    case 'slide': pos.set(-0.004, m.sightY - 0.004, 0.02 + (m.slide ? m.slide.position.z : 0)); rot.copy(ROT_L.top); break;
-    case 'cover': pos.set(...m.coverTip).applyAxisAngle(_b.set(1, 0, 0), m.cover.rotation.x).add(m.cover.position); pos.y += 0.006; rot.copy(ROT_L.over); break;
-    case 'coverTop': pos.set(-0.004, 0.016, m.coverTip[2] * 0.55).applyAxisAngle(_b.set(1, 0, 0), m.cover.rotation.x).add(m.cover.position); rot.copy(ROT_L.top); break;
-    case 'belt': pos.set(-0.02, m.cover.position.y + 0.014, m.magHome.z); rot.copy(ROT_L.over); break;
-    case 'cyl': pos.set(-0.035, 0.0, -0.03); rot.copy(ROT_L.side); break;
-    case 'rod': pos.copy(c.cyl).add(_b.set(-0.004, 0, -0.06)); rot.copy(ROT_L.side); break;
-    case 'loader': pos.copy(m.mag.position).add(_b.set(-0.012, -0.004, 0.02)); rot.copy(ROT_L.shell); break;
-    case 'clip': pos.copy(m.mag.position).add(_b.set(-0.008, 0.044, 0.012)); rot.copy(ROT_L.top); break;
-    case 'shell': pos.copy(m.mag.position).add(_b.set(-0.004, -0.006, 0.012)); rot.copy(ROT_L.shell); break;
-    case 'barrels': pos.set(lg[0], lg[1], lg[2]); if (m.barrels) pos.sub(m.barrels.position).applyAxisAngle(_b.set(1, 0, 0), m.barrels.rotation.x).add(m.barrels.position); rot.setFromAxisAngle(_b.set(1, 0, 0), m.barrels ? m.barrels.rotation.x * 0.15 : 0); break;
-    default: pos.set(lg[0], lg[1], lg[2]); rot.copy(ROT_L.home);
+    case 'mag': fitted(s, A.fit.mag); s.pos.applyEuler(m.mag.rotation).add(m.mag.position); s.rot.premultiply(_q.setFromEuler(m.mag.rotation)); return s;
+    case 'pouch': pos.copy(m.magHome).add(POUCH); return grab(s, H.pouch);
+    case 'rack': pos.set(...m.rack); pos.z += c.charge * m.travel; return grab(s, c.rackRot === 'over' ? H.rackTop : H.rack);
+    case 'slap': pos.set(-0.018, -0.006, -0.03); return grab(s, H.slap);
+    case 'slapUp': pos.set(...m.rack); pos.z += c.charge * m.travel; pos.x += 0.008; pos.y += 0.075; return grab(s, H.slapUp);
+    case 'slapDown': pos.set(...m.rack); pos.z += c.charge * m.travel; pos.x += 0.008; pos.y += 0.012; return grab(s, H.slapUp);
+    case 'tap': pos.copy(m.magHome); pos.y -= m.magLen + 0.012; return grab(s, H.tap);
+    case 'tapOff': pos.copy(m.magHome); pos.y -= m.magLen + 0.075; pos.x -= 0.02; return grab(s, H.tap);
+    case 'slide': pos.set(-0.012, m.sightY - 0.004, 0.026 + (m.slide ? m.slide.position.z : 0)); return grab(s, H.slide);
+    case 'cover': pos.set(...m.coverTip).applyAxisAngle(_b.set(1, 0, 0), m.cover.rotation.x).add(m.cover.position); pos.y += 0.004; return grab(s, H.cover);
+    case 'coverTop': pos.set(0, 0.014, m.coverTip[2] * 0.55).applyAxisAngle(_b.set(1, 0, 0), m.cover.rotation.x).add(m.cover.position); return grab(s, H.coverTop);
+    case 'belt': pos.set(-0.014, m.cover.position.y + 0.012, m.magHome.z); return grab(s, H.belt);
+    case 'cyl': pos.set(-0.022, 0.0, -0.012); return grab(s, H.cyl);
+    case 'rod': pos.copy(c.cyl).add(_b.set(-0.002, 0, -0.05)); return grab(s, H.rod);
+    case 'loader': pos.copy(m.mag.position).add(_b.set(-0.003, 0, 0.018)); return grab(s, H.loader);
+    case 'clip': pos.copy(m.mag.position).add(_b.set(-0.002, 0.04, 0.012)); return grab(s, H.clip);
+    case 'shell': pos.copy(m.mag.position).add(_b.set(0, -0.002, 0.012)); return grab(s, H.shell);
+    case 'barrels': fitted(s, A.fit.left); if (m.barrels) { pos.sub(m.barrels.position).applyAxisAngle(_b.set(1, 0, 0), m.barrels.rotation.x).add(m.barrels.position); s.rot.premultiply(_q.setFromAxisAngle(_b, m.barrels.rotation.x * 0.8)); } return s;
+    case 'away': fitted(s, A.fit.left); pos.x -= 0.1; pos.y -= 0.24; pos.z += 0.14; s.pose = POSES.relaxed; return s;
+    default: return fitted(s, A.fit.left);
   }
 }
-function placeR(m, name, c, pos, rot) {
-  if (name === 'rack') { pos.set(...m.rack); pos.z += c.charge * m.travel + 0.018; pos.y -= 0.012; pos.x -= 0.004; rot.copy(ROT_R.rack); }
-  else if (name === 'bolt') {
-    pos.set(...m.boltKnob).applyAxisAngle(_b.set(0, 0, 1), m.bolt.rotation.z).add(m.bolt.position); pos.x -= 0.006; pos.z += 0.012; pos.y -= 0.006; rot.copy(ROT_R.bolt);
-  } else { pos.set(...m.rightGrip); rot.copy(ROT_R.home); }
+function placeR(m, name, c, s) {
+  const A = m.arms, pos = s.pos;
+  if (name === 'rack') { pos.set(...m.rack); pos.z += c.charge * m.travel; return grab(s, A.holdR.rack); }
+  if (name === 'bolt') { pos.set(...m.boltKnob).applyAxisAngle(_b.set(0, 0, 1), m.bolt.rotation.z).add(m.bolt.position); return grab(s, A.holdR.bolt); }
+  return fitted(s, A.fit.right);
 }
-const _p0 = V(), _p1 = V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+const _s0 = spot(), _s1 = spot();
+// Fingers do not move as one: the index leads and the little finger trails, and the
+// hand opens on the way so it arrives ready to take hold.
+const LAG = [0.0, 0.05, 0.1, 0.15, 0.03];
+export function blendPose(out, a, b, t, open) {
+  for (let f = 0; f < 5; f++) {
+    const k = ease(clamp01((t - LAG[f]) / 0.84)), o = f * 4, n = f < 4 ? 4 : 5, e = clamp01(open * (1.12 - LAG[f]));
+    for (let i = 0; i < n; i++) { const v = a[o + i] + (b[o + i] - a[o + i]) * k; out[o + i] = v + (POSES.open[o + i] - v) * e; }
+  }
+  return out;
+}
+// keys: [time, place, open 0..1]
 function hand(m, keys, p, c, out, fn, lift = 0.03) {
   let i = 0;
   while (i < keys.length - 1 && p >= keys[i + 1][0]) i++;
-  const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
-  const t = b === a ? 0 : ease(clamp01((p - a[0]) / (b[0] - a[0])));
-  fn(m, a[1], c, _p0, _q0); fn(m, b[1], c, _p1, _q1);
-  out.pos.lerpVectors(_p0, _p1, t);
-  // move on a slight arc instead of a straight line
-  if (a[1] !== b[1]) { const s = Math.sin(t * Math.PI); out.pos.x -= (fn === place ? s : -s) * lift * 0.7; out.pos.y -= s * lift; }
-  out.rot.slerpQuaternions(_q0, _q1, t);
-  const travel = a[1] !== b[1] ? Math.sin(t * Math.PI) * 0.55 : 0;
-  out.open = Math.max((a[2] || 0) + ((b[2] || 0) - (a[2] || 0)) * t, travel);
+  const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)], moves = a[1] !== b[1];
+  const u = b === a ? 0 : clamp01((p - a[0]) / (b[0] - a[0]));
+  fn(m, a[1], c, _s0); fn(m, b[1], c, _s1);
+  // quick to leave, gentle to arrive; the wrist turns a little ahead of the arm
+  const t = moves ? reachEase(u) : ease(u);
+  out.pos.lerpVectors(_s0.pos, _s1.pos, t);
+  if (moves) { const s = Math.sin(t * Math.PI), l = Math.min(1, _s0.pos.distanceTo(_s1.pos) / 0.18); out.pos.x -= (fn === place ? s : -s) * lift * 0.9 * l; out.pos.y -= s * lift * l; }
+  out.rot.slerpQuaternions(_s0.rot, _s1.rot, moves ? reachEase(clamp01(u * 1.15)) : t);
+  const travel = moves ? Math.sin(clamp01(u * 1.04) * Math.PI) ** 1.4 * 0.5 : 0;
+  blendPose(out.pose, _s0.pose, _s1.pose, u, Math.max((a[2] || 0) + ((b[2] || 0) - (a[2] || 0)) * t, travel));
 }
+const reachEase = (t) => { const e = t * t * (3 - 2 * t); return e + (ease(Math.sqrt(t)) - e) * 0.35; };
 
 // ---------------------------------------------------------------- timelines
 // gun rows: [t, x, y, z, rx, ry, rz]. mag rows: [t, along, x, y, z, rx, rz] (along = down the magazine's own axis)
-const OUT = [0.12, -0.02, -0.02, 0.0, 0.1, 0.05], FAR = [0.1, -0.13, -0.38, 0.13, 0.55, 0.2];
+const OUT = [0.12, -0.02, -0.02, 0.0, 0.1, 0.05], FAR = [0.1, -0.12, -0.26, 0.11, 0.5, 0.2];
 // squeezes a tactical timeline into the first part of an empty reload
 const at = (k, r) => r.map((x) => [x[0] * k, ...x.slice(1)]);
 
@@ -102,7 +110,7 @@ function magTimeline(o) {
   const drop = empty && !o.held;
   const left = drop ? [[0, 'home', 0], [0.08, 'home', 0], [0.31, 'pouch', 0.5], [0.4, 'pouch', 0.5]] : [[0, 'home', 0], [0.05, 'home', 0], [0.17, 'mag', 0.7], [0.21, 'mag', 0], [0.408, 'mag', 0], [0.418, 'pouch', 0.2], [0.426, 'pouch', 0.2]];
   left.push([0.435, 'mag', 0], [0.785, 'mag', 0]);
-  if (o.tap) left.push([0.8, 'mag', 0.5], [0.835, 'tap', 0.8], [0.86, 'tap', 0.8]);
+  if (o.tap) left.push([0.79, 'mag', 0.5], [0.82, 'tapOff', 0.2], [0.837, 'tap', 0], [0.85, 'tap', 0.1]);
   if (!empty) left.push([0.85 + (o.tap ? 0.03 : 0), 'mag', 0.6], [0.97, 'home', 0]);
   const gun = o.gun || [[0, 0, 0, 0, 0, 0, 0], [0.15, -0.03, 0.045, 0.0, 0.3, -0.06, -0.5], [0.24, -0.028, 0.055, 0.0, 0.36, -0.08, -0.6], [0.31, -0.03, 0.062, 0.0, 0.3, -0.06, -0.54], [0.5, -0.035, 0.05, 0.0, 0.28, -0.03, -0.44], [0.69, -0.028, 0.054, 0.0, 0.36, -0.08, -0.6], [0.84, -0.032, 0.046, 0.0, 0.3, -0.05, -0.46], [1, 0, 0, 0, 0, 0, 0]];
   const events = [[0.2 * k, 'magOut'], [0.7 * k, 'magSlide'], [0.775 * k, 'magIn']];
@@ -144,7 +152,7 @@ const TIMELINES = {
     t.mag = sh(t.mag); t.left = sh(t.left).slice(3); t.gun = sh(t.gun).slice(1); t.events = t.events.map(([a, b]) => [s + a * 0.93, b]); t.hideMag = t.hideMag.map((a) => s + a * 0.93); t.seat = s + t.seat * 0.93; t.pull = s + t.pull * 0.93;
     t.left.unshift([0, 'home', 0], [0.075, 'rack', 0.3], [0.095, 'rack', 0], [0.15, 'rack', 0], [0.175, 'rack', 0.6]);
     t.gun.unshift([0, 0, 0, 0, 0, 0, 0], [0.09, -0.02, 0.03, 0.0, 0.18, -0.1, -0.22], [0.15, -0.016, 0.022, 0.028, 0.14, -0.08, -0.28]);
-    return finish(t, { rackRot: 'side', left: [[0.79, 'mag', 0.6], [0.875, 'slapUp', 0.9], [0.895, 'slapUp', 0.9], [0.92, 'rack', 0.9], [0.935, 'rack', 0.9], [0.985, 'home', 0]], charge: [0.092, 0, 0.145, 1, 0.915, 1, 0.932, 0], gun: [[0.87, -0.025, 0.034, 0.0, 0.18, -0.1, -0.24], [0.918, -0.025, 0.03, 0.0, 0.19, -0.1, -0.22], [0.94, -0.02, 0.004, 0.0, 0.07, -0.06, -0.12], [1, 0, 0, 0, 0, 0, 0]], events: [[0.105, 'boltBack'], [0.918, 'slap'], [0.93, 'boltFwd']] });
+    return finish(t, { rackRot: 'side', left: [[0.79, 'mag', 0.6], [0.872, 'slapUp', 0.1], [0.897, 'slapUp', 0.1], [0.918, 'slapDown', 0], [0.935, 'slapDown', 0], [0.985, 'home', 0]], charge: [0.092, 0, 0.145, 1, 0.915, 1, 0.932, 0], gun: [[0.87, -0.025, 0.034, 0.0, 0.18, -0.1, -0.24], [0.918, -0.025, 0.03, 0.0, 0.19, -0.1, -0.22], [0.94, -0.02, 0.004, 0.0, 0.07, -0.06, -0.12], [1, 0, 0, 0, 0, 0, 0]], events: [[0.105, 'boltBack'], [0.918, 'slap'], [0.93, 'boltFwd']] });
   },
   // magazine sits behind the grip, so the whole gun comes up and forward
   bullpup(empty) {
@@ -221,7 +229,7 @@ export function timeline(m, empty) {
 }
 
 // ---------------------------------------------------------------- evaluation
-export const newPose = () => ({ gun: [0, 0, 0, 0, 0, 0], left: { pos: V(), rot: new THREE.Quaternion(), open: 0, on: false }, right: { pos: V(), rot: new THREE.Quaternion(), open: 0, on: false }, c: { charge: 0, cyl: V(), magRot: null, rackRot: null } });
+export const newPose = () => ({ gun: [0, 0, 0, 0, 0, 0], left: { pos: V(), rot: new THREE.Quaternion(), pose: new Float32Array(21), on: false }, right: { pos: V(), rot: new THREE.Quaternion(), pose: new Float32Array(21), on: false }, c: { charge: 0, cyl: V(), magRot: null, rackRot: null } });
 
 // turn-bolt cycle on [start, back, forward, end]: lift, pull, push, drop
 export function boltCycle(m, p, [a, b, c, d]) {
@@ -279,7 +287,7 @@ export function shellPose(m, e, q, o) {
   const home = brk ? 'barrels' : 'home';
   if (q < 0) { hand(m, [[0, home, 0]], 0, c, o.left, place); return; }
   // fetch a shell from the belt, line it up, thumb it home
-  const at0 = brk ? _p0.set(0, 0.024, 0.036).applyAxisAngle(_b.set(1, 0, 0), m.barrels.rotation.x).add(m.barrels.position).clone() : m.magHome;
+  const at0 = brk ? V().set(0, 0.024, 0.036).applyAxisAngle(_b.set(1, 0, 0), m.barrels.rotation.x).add(m.barrels.position) : m.magHome;
   const push = track(q, [0, 0, 0.52, 0, 0.8, 1]), near = track(q, [0.12, 0, 0.5, 1]);
   const dir = brk ? _b.set(0, 0, -1).applyAxisAngle(_a.set(1, 0, 0), m.barrels.rotation.x) : _b.set(0, 0.35, -0.94);
   m.mag.position.copy(at0).addScaledVector(dir, push * 0.05 - 0.05);
@@ -293,15 +301,5 @@ export function shellPose(m, e, q, o) {
 // right hand working a turn bolt between shots; b: 0..1 through the cycle
 export function boltHandPose(m, b, o) { hand(m, [[0, 'home', 0], [0.16, 'bolt', 0.3], [0.2, 'bolt', 0], [0.8, 'bolt', 0], [0.98, 'home', 0]], b, o.c, o.right, placeR, 0.012); o.right.on = true; }
 
-// ---------------------------------------------------------------- applying poses to the hand rig
-export function setHand(group, grip, h) {
-  if (!group) return;
-  if (!h || !h.on) { group.quaternion.identity(); group.position.set(0, 0, 0); return; }
-  group.quaternion.copy(h.rot);
-  group.position.copy(h.pos).sub(_a.set(...grip).applyQuaternion(h.rot));
-}
-export function setFingers(f, left, right, pull) {
-  if (!f) return;
-  f.knuckles.rotation.z = -0.95 * left; f.tips.rotation.z = -0.8 * left; f.thumbL.rotation.z = 0.55 * left;
-  f.fingersR.rotation.y = -0.85 * right; f.thumbR.rotation.z = -0.5 * right; f.index.rotation.y = 0.16 * pull - 0.5 * right;
-}
+// support hand on its way to or from the gun; k: 0 on the gun, 1 down at the belt
+export function awayPose(m, k, o) { hand(m, [[0, 'home', 0], [1, 'away', 0.3]], k, o.c, o.left, place); o.left.on = true; }

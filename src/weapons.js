@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { GUNS, computeStats, sanitizeBuild } from './weapondata.js';
 import { applyPerks } from './progression.js';
 import { buildGunModel, disposeGunModel, MAT } from './gunmodel.js';
-import { newPose, timeline, reloadPose, shellPose, boltCycle, boltHandPose, setHand, setFingers, track } from './gunanim.js';
+import { newPose, timeline, reloadPose, shellPose, boltCycle, boltHandPose, awayPose, blendPose, track } from './gunanim.js';
+import { Handling } from './handling.js';
 
 export const WEAPONS = GUNS;
 
@@ -50,9 +51,9 @@ export class WeaponManager {
     this.sprintBlend = 0;
     this.tacBlend = 0;
     this.slideBlend = 0;
-    this.kickZ = 0; this.kickRot = 0; this.kickVelZ = 0; this.kickVelRot = 0;
-    this.kickRoll = 0; this.kickVelRoll = 0; this.lagX = 0; this.lagY = 0;
-    this.swayX = 0; this.swayY = 0;
+    this.feel = new Handling();
+    this._handPose = new Float32Array(21);
+    this._inv = new THREE.Matrix4(); this._sh = new THREE.Vector3(); this._pole = new THREE.Vector3();
     this.flashTimer = 0;
 
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2, 2);
@@ -125,7 +126,7 @@ export class WeaponManager {
     if (m.crane) { m.crane.rotation.z = 0; m.rounds.position.z = 0; m.rounds.visible = true; }
     if (m.belt) m.belt.visible = s.mag > 0;
     if (m.portBolt) m.portBolt.scale.z = 1;
-    setHand(m.handL); setHand(m.handR); setFingers(m.fingers, 0, 0, 0);
+    m.arms.rest();
   }
 
   resetState() {
@@ -139,8 +140,7 @@ export class WeaponManager {
     if (this.slots[0]) this.slots[0].model.group.visible = true;
     this.adsProgress = 0; this.adsEase = 0; this.bloom = 0; this.shotIndex = 0;
     this.readyTimer = 0; this.swapTimer = 0; this.swapTarget = -1; this.queued = 0;
-    this.kickZ = this.kickRot = this.kickVelZ = this.kickVelRot = 0;
-    this.kickRoll = this.kickVelRoll = this.lagX = this.lagY = 0;
+    this.feel.reset();
     this.breath = 1;
     this.scoped = false;
     this.beginRaise(this.slots[0]);
@@ -151,7 +151,7 @@ export class WeaponManager {
     this.current = 0;
     for (let i = 0; i < this.slots.length; i++) { this.slots[i].model.group.visible = i === 0; this.slots[i].model.flash.visible = false; }
     this.adsProgress = 0; this.adsEase = 0; this.swapTimer = 0; this.swapTarget = -1;
-    this.kickZ = this.kickRot = this.kickRoll = this.kickVelZ = this.kickVelRot = this.kickVelRoll = this.lagX = this.lagY = 0;
+    this.feel.reset();
     for (const s of this.slots) this.resetMagVisual(s);
     this.beginRaise(this.slots[0]);
   }
@@ -243,7 +243,7 @@ export class WeaponManager {
     }
     if (s.phase === 'start' && s.phaseT <= 0) { s.phase = 'load'; s.phaseT = d.reloadPer; }
     else if (s.phase === 'load' && s.phaseT <= 0) {
-      if (s.reserve > 0 && s.mag < d.mag) { s.mag++; s.reserve--; audio.shellIn(); }
+      if (s.reserve > 0 && s.mag < d.mag) { s.mag++; s.reserve--; audio.shellIn(); this.feel.cue('shell'); }
       if (s.cancel || s.mag >= d.mag || s.reserve <= 0) { s.phase = 'end'; s.phaseT = d.reloadEnd; }
       else s.phaseT += d.reloadPer;
     } else if (s.phase === 'end' && s.phaseT <= 0) {
@@ -259,6 +259,7 @@ export class WeaponManager {
   // Sound and loose brass for one moment of a reload.
   reloadCue(s, cue) {
     const a = this.game.audio;
+    this.feel.cue(cue);
     switch (cue) {
       case 'magOut': case 'boxOff': a.magOut(); break;
       case 'magIn': case 'boxOn': case 'loader': a.magIn(); break;
@@ -380,7 +381,7 @@ export class WeaponManager {
       this.startReload();
     }
 
-    this.animate(dt, input, player);
+    this.animate(dt, input, player, camera, wantAds);
     this.updateBrass(dt);
   }
 
@@ -527,9 +528,7 @@ export class WeaponManager {
     const v = d.recoilV * first * (0.85 + Math.random() * 0.3) * recoilMul;
     const h = (Math.sin(this.shotIndex * 0.75 + 1.3) * 0.7 + (Math.random() - 0.5) * 0.8) * d.recoilH * recoilMul;
     player.applyRecoil(THREE.MathUtils.degToRad(v), THREE.MathUtils.degToRad(h));
-    this.kickVelZ += 0.9 * d.kick;
-    this.kickVelRot += 3.2 * d.kick * (0.5 + 0.5 * (1 - ads));
-    this.kickVelRoll += (Math.random() - 0.5) * 5 * d.kick * (0.35 + 0.65 * (1 - ads));
+    this.feel.shot(d, d.cat, ads);
 
     if (!d.bolt && !d.pump && !s.model.crane && !s.model.barrels) this.ejectBrass(s);
     game.audio.gunshot(d.sound, s.suppressed || d.quiet);
@@ -576,7 +575,7 @@ export class WeaponManager {
     }
   }
 
-  animate(dt, input, player) {
+  animate(dt, input, player, camera, wantAds) {
     const s = this.slot;
     const m = s.model;
     const g = m.group;
@@ -588,22 +587,6 @@ export class WeaponManager {
     this.tacBlend = damp(this.tacBlend, player.tacSprint ? rl : 0, 9, dt);
     this.slideBlend = damp(this.slideBlend, player.sliding ? 1 : 0, 10, dt);
 
-    this.kickVelZ += (-this.kickZ * 220 - this.kickVelZ * 22) * dt;
-    this.kickZ += this.kickVelZ * dt;
-    this.kickVelRot += (-this.kickRot * 260 - this.kickVelRot * 20) * dt;
-    this.kickRot += this.kickVelRot * dt;
-    this.kickVelRoll += (-this.kickRoll * 240 - this.kickVelRoll * 18) * dt;
-    this.kickRoll += this.kickVelRoll * dt;
-
-    const sens = 0.00035;
-    this.swayX = damp(this.swayX, -input.lookDX * sens * 6, 8, dt);
-    this.swayY = damp(this.swayY, input.lookDY * sens * 6, 8, dt);
-    this.swayX = Math.max(-0.05, Math.min(0.05, this.swayX));
-    this.swayY = Math.max(-0.05, Math.min(0.05, this.swayY));
-    // the gun trails a quick turn for a moment before it catches up
-    this.lagX = damp(this.lagX, -input.lookDX * 0.00002, 6, dt);
-    this.lagY = damp(this.lagY, input.lookDY * 0.00002, 6, dt);
-
     const ads = this.adsEase;
     const hipAmt = 1 - ads;
     const st = this.game.settings;
@@ -611,38 +594,18 @@ export class WeaponManager {
     const pos = this._tmp.set((m.hip.x + (st.viewX || 0)) * hipAmt, (m.hip.y + (st.viewY || 0)) * hipAmt + (-m.sightY) * ads, (m.hip.z + (st.viewZ || 0)) * hipAmt + m.adsZ * ads);
     let rx = 0, ry = 0, rz = 0;
 
-    const speed = Math.hypot(player.vel.x, player.vel.z);
-    const moveK = player.grounded && !player.sliding ? Math.min(1, speed / 6) : 0;
-    const bobAmt = (0.012 + this.sprintBlend * 0.012) * moveK * (1 - ads * 0.96) * ws;
     const ph = player.bobPhase;
-    pos.x += Math.sin(ph) * bobAmt;
-    pos.y += -Math.abs(Math.cos(ph)) * bobAmt * 0.9;
-    rz += Math.sin(ph) * bobAmt * 1.5;
-    rx += Math.cos(ph * 2) * bobAmt * 0.5;
-    const t = this.game.time;
-    // slow breathing drift
-    pos.y += Math.sin(t * 1.6) * 0.002 * hipAmt;
-    pos.x += Math.sin(t * 0.8) * 0.0014 * hipAmt;
-    rx += Math.sin(t * 1.6 + 0.7) * 0.003 * hipAmt;
-
-    // while aiming the sight must stay on the crosshair, so sway fades out almost completely
-    const swayFade = 1 - ads * 0.96;
-    pos.x += this.swayX * swayFade * ws;
-    pos.y += this.swayY * swayFade * ws;
-    ry += this.swayX * 2.2 * (1 - ads * 0.95) * ws + this.lagX * 2.2;
-    rx += this.swayY * 1.6 * (1 - ads * 0.95) * ws + this.lagY * 2.2;
-    rz += -this.lagX * 1.6;
-    pos.x += -this.lagX * 0.7;
-    pos.y += this.lagY * 0.7;
+    const cat = d.cat;
+    const feel = this.feel, sb = this.sprintBlend, tb = this.tacBlend;
+    feel.update(dt, { player, camera, cat, ads, wantAds, sway: ws, game: this.game, sprint: Math.min(1, sb + tb), busy: s.reloadTimer > 0, firing: s.shotAge < 0.35 || !!input.fire });
+    pos.add(feel.pos); rx += feel.rot[0]; ry += feel.rot[1]; rz += feel.rot[2];
 
     // sprint carries: gun drops across the body and pumps with each stride
-    const sb = this.sprintBlend;
-    pos.x += 0.10 * sb; pos.y += -0.12 * sb; pos.z += 0.05 * sb;
-    ry += 0.62 * sb; rx += -0.3 * sb; rz += 0.42 * sb;
+    pos.x += 0.065 * sb; pos.y += -0.045 * sb; pos.z += 0.015 * sb;
+    ry += 0.62 * sb; rx += -0.16 * sb; rz += 0.36 * sb;
     pos.y += Math.sin(ph) * 0.016 * sb;
     pos.x += Math.cos(ph * 0.5) * 0.012 * sb;
     rz += Math.sin(ph) * 0.06 * sb;
-    const tb = this.tacBlend;
     pos.x += 0.04 * tb; pos.y += -0.085 * tb; pos.z += 0.08 * tb;
     rx += 1.02 * tb; rz += -0.42 * tb; ry += 0.3 * tb;
     pos.y += Math.sin(ph) * 0.014 * tb;
@@ -659,14 +622,6 @@ export class WeaponManager {
     pos.y -= player.landDip * 0.45;
     rx -= player.landDip * 0.9;
 
-    // firing recoil: pushes the gun back, tips the muzzle up and rolls it slightly
-    pos.z += this.kickZ * 0.055;
-    rx += this.kickRot * 0.06;
-    pos.y += this.kickRot * 0.003;
-    rz += this.kickRoll * 0.055;
-    ry += this.kickRoll * 0.028;
-    pos.x += this.kickRoll * 0.004;
-
     // the gun cants a little while the sight comes up, then squares away
     const settle = ads * (1 - ads) * 4;
     rz += -0.07 * settle;
@@ -675,7 +630,7 @@ export class WeaponManager {
 
     // working parts, hands and the gun's own movement while it is being worked
     const pose = s.pose, gp = pose.gun;
-    let left = 0, right = 0, pumpPull = 0;
+    let pumpPull = 0;
     s.shotAge += dt;
     if (s.reloadTimer > 0) {
       let weight = 1;
@@ -684,22 +639,24 @@ export class WeaponManager {
         const outT = s.phase === 'end' ? s.phaseT / d.reloadEnd : 1;
         shellPose(m, smooth(0, 1, Math.min(inT, outT)), s.phase === 'load' ? 1 - s.phaseT / d.reloadPer : -1, pose);
         // hand travels to and from the fore-end while the gun turns over
-        const w = smooth(0.1, 1, Math.min(inT, outT));
-        if (s.phase !== 'load' && m.reload !== 'break') { pose.left.open = w * 0.6; pose.left.pos.y -= w * 0.16; pose.left.pos.x -= w * 0.05; pose.left.pos.z += w * 0.1; }
+        if (s.phase !== 'load' && m.reload !== 'break') awayPose(m, Math.min(inT, outT), pose);
         weight = 1 - ads * 0.6;
       } else reloadPose(m, 1 - s.reloadTimer / s.reloadTotal, s.reloadEmpty, pose);
+      feel.follow(gp, cat, dt);
       pos.x += gp[0] * weight; pos.y += gp[1] * weight; pos.z += gp[2] * weight;
       rx += gp[3] * weight; ry += gp[4] * weight; rz += gp[5] * weight;
-      left = pose.left.open; right = pose.right.on ? pose.right.open : 0;
       s.posed = true;
     } else {
       if (s.posed) { s.posed = false; this.resetMagVisual(s); }
       pose.left.on = pose.right.on = false;
+      // whatever movement is left from the last reload settles out
+      gp.fill(0); feel.follow(gp, cat, dt);
+      pos.x += gp[0]; pos.y += gp[1]; pos.z += gp[2]; rx += gp[3]; ry += gp[4]; rz += gp[5];
       if (s.boltTimer > 0) {
         const b = 1 - s.boltTimer / d.boltTime;
         if (m.bolt) {
           boltCycle(m, b, [0.18, 0.44, 0.52, 0.82]);
-          boltHandPose(m, b, pose); right = pose.right.open;
+          boltHandPose(m, b, pose);
           const back = track(b, [0.28, 0, 0.44, 1, 0.52, 1, 0.74, 0]);
           pos.z += back * 0.012; rx += back * 0.03 * (1 - ads * 0.8);
         }
@@ -768,18 +725,9 @@ export class WeaponManager {
         pos.y -= lower * 0.36 - over * 0.012; pos.x += lower * 0.07; pos.z += lower * 0.08;
         rx += lower * 0.55 - over * 0.07; rz -= lower * 0.6 - over * 0.09; ry += lower * 0.35;
         const late = smooth(0.12, 0.62, raw);
-        if (!pose.left.on && late > 0 && m.handL) {
-          pose.left.on = true; pose.left.rot.identity();
-          pose.left.pos.set(m.leftGrip[0] - late * 0.09, m.leftGrip[1] - late * 0.2, m.leftGrip[2] + late * 0.12);
-          left = Math.min(1, late * 1.6);
-        }
+        if (!pose.left.on && late > 0) awayPose(m, late, pose);
       }
     }
-
-    setHand(m.handL, m.leftGrip, pose.left);
-    setHand(m.handR, m.rightGrip, pose.right);
-    if (pumpPull && m.handL) m.handL.position.z += pumpPull * 0.085;
-    setFingers(m.fingers, left, right, s.pull);
 
     if (!player.alive) pos.y -= 0.5;
 
@@ -795,7 +743,32 @@ export class WeaponManager {
       this.flashTimer -= dt;
       if (this.flashTimer <= 0) { m.flash.visible = false; this.muzzleLight.intensity = 0; }
     }
+    g.updateMatrix();
+    this.placeArms(s, pumpPull, ads);
     g.updateMatrixWorld(true);
+  }
+
+  // Puts both hands where the action needs them and lets the arms follow from the shoulders.
+  placeArms(s, pumpPull, ads) {
+    const m = s.model, A = m.arms, F = A.fit, pose = s.pose, feel = this.feel, P = this._handPose;
+    const L = A.L, R = A.R;
+    if (pose.left.on) { L.root.position.copy(pose.left.pos); L.root.quaternion.copy(pose.left.rot); L.setPose(pose.left.pose); }
+    else {
+      L.root.position.copy(F.left.pos); L.root.quaternion.copy(F.left.rot);
+      if (feel.regrip > 0) { const q = Math.sin((1 - feel.regrip) * Math.PI); blendPose(P, F.left.pose, F.left.pose, 0, q * 0.45); L.setPose(P); L.root.position.y -= q * 0.006; L.root.position.z += Math.sin((1 - feel.regrip) * Math.PI * 2) * 0.004; }
+      else L.setPose(F.left.pose);
+    }
+    if (pumpPull) L.root.position.z += pumpPull * 0.085;
+    if (pose.right.on) { R.root.position.copy(pose.right.pos); R.root.quaternion.copy(pose.right.rot); P.set(pose.right.pose); }
+    else { R.root.position.copy(F.right.pos); R.root.quaternion.copy(F.right.rot); P.set(F.right.pose); }
+    // trigger discipline: the finger rests along the frame and only goes in to shoot
+    if (!pose.right.on) for (let i = 0; i < 4; i++) P[i] = F.indexOff[i] + (F.right.pose[i] - F.indexOff[i]) * feel.finger + (i === 2 ? 9 * s.pull : 0);
+    R.setPose(P);
+    // shoulders stay with the body while the gun moves about
+    const inv = this._inv.copy(m.group.matrix).invert(), sh = this._sh, pole = this._pole;
+    const sway = Math.sin(this.feel.t * 1.55) * 0.003;
+    R.solve(sh.set(0.185, -0.245 + sway, 0.10 - ads * 0.02).applyMatrix4(inv), pole.set(0.62 + ads * 0.25, -1, 0.12).transformDirection(inv));
+    L.solve(sh.set(-0.165, -0.255 + sway, 0.03).applyMatrix4(inv), pole.set(-0.5, -1, 0.05).transformDirection(inv));
   }
 
   getAmmoInfo() {

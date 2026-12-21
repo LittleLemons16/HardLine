@@ -1,426 +1,540 @@
-// Detailed low-poly soldiers. Every body part is built once per team, merged
-// into a handful of meshes per material and then cloned for each bot.
+// Soldiers. One continuous body is sculpted once - clothing, boots, helmet and kit - and
+// skinned to a jointed skeleton. Legs step to real footfalls and both arms reach for the gun,
+// so running, crouching, aiming and reloading all come from the same rig.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GUNS, defaultBuild } from './weapondata.js';
 import { buildGunModel } from './gunmodel.js';
-import { box, vcyl, xcyl, ball, ring, tube, capsule, rivet, hands, colorTex, normalFrom } from './gunparts.js';
+import { ball, ring, tube, capsule, xcyl, vcyl, normalFrom } from './gunparts.js';
+import { limb, ellipsoid, rbox, smin, smax, sstep, clamp, mix, polygonize, toGeometry, occlusion, solveElbow, aimQuat } from './sdf.js';
+import { Arms, frozenHand, gloveMaterial } from './hands.js';
+import { camoTex, FIELD_CAMO } from './cloth.js';
+import { newPose, reloadPose, shellPose } from './gunanim.js';
 
-// Tileable camouflage cloth drawn straight to a canvas (no image files).
-function camoTex(base, cols, seed = 7) {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d');
-  let s = seed;
-  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  g.fillStyle = base; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 150; i++) {
-    const x = rnd() * S, y = rnd() * S, rx = 9 + rnd() * 26, ry = 5 + rnd() * 12, a = rnd() * 3;
-    g.fillStyle = cols[i % cols.length]; g.globalAlpha = 0.66 + rnd() * 0.28;
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, 7); g.fill(); }
-  }
-  g.globalAlpha = 1;
-  for (let y = 0; y < S; y += 2) { g.fillStyle = y % 4 ? 'rgba(0,0,0,0.11)' : 'rgba(255,255,255,0.05)'; g.fillRect(0, y, S, 1); }
-  for (let x = 0; x < S; x += 4) { g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(x, 0, 1, S); }
-  const img = g.getImageData(0, 0, S, S), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  return t;
-}
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-const TEAM_MATS = {};
+// ---------------------------------------------------------------- cloth and materials
+// material slots of the body mesh
+const TOP = 0, PANTS = 1, KIT = 2, HELM = 3, TRIM = 4, LENS = 5, ACCENT = 6;
+const TEAM = {};
 function teamMats(team) {
-  if (TEAM_MATS[team]) return TEAM_MATS[team];
+  if (TEAM[team]) return TEAM[team];
   const ally = team === 'blue';
-  // ally: bluish-olive woodland; enemy: dark urban / charcoal
-  const camo = ally ? camoTex('#5a6642', ['#3d4730', '#76825a', '#6c5f43', '#8a8a68', '#2f3828'], 11) : camoTex('#34363b', ['#1f2126', '#4a4e57', '#56514a', '#181a1f', '#3f3a3d'], 23);
-  const pantsMap = ally ? camoTex('#4f5a3b', ['#374029', '#687352', '#5f543c', '#77775a'], 37) : camoTex('#2e3035', ['#1c1e22', '#42464e', '#4b4741', '#15171b'], 41);
-  const vestMap = ally ? camoTex('#6b5f45', ['#544a36', '#7e7053', '#463e2e', '#8a7c5e'], 53) : camoTex('#20221f', ['#171916', '#2b2e29', '#36332d', '#111310'], 59);
-  const pouchMap = ally ? camoTex('#5c523b', ['#473f2d', '#6f654a', '#3a3527'], 61) : camoTex('#272925', ['#1c1e1b', '#33352f', '#3a3530'], 67);
-  const helmMap = ally ? camoTex('#525b3d', ['#3b442e', '#6a7454', '#5f573f'], 71) : camoTex('#26282c', ['#16181b', '#383b41', '#302f2c'], 73);
-  const clothMap = ally ? camoTex('#4b4c3c', ['#3a3b2f', '#5c5d4a', '#2e2f26'], 79) : camoTex('#17181a', ['#101113', '#212327', '#0c0d0f'], 83);
-  const weaveN = normalFrom('weave', 0.95);
-  const cloth = (map, rough = 0.95, ns = weaveN) => new THREE.MeshStandardMaterial({ map, roughness: rough, normalMap: ns, envMapIntensity: 0.45 });
-  const solid = (color, metal, rough, key, ns = 0.9, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough, normalMap: normalFrom(key, ns), envMapIntensity: 0.8, ...extra });
-  const M = {
-    uniform: cloth(camo, 0.96),
-    pants: cloth(pantsMap, 0.96),
-    vest: cloth(vestMap, 0.9),
-    plate: cloth(pantsMap, 0.8, normalFrom('stipple', 0.7)),
-    pouch: cloth(pouchMap, 0.92),
-    webbing: solid(ally ? 0x4e4a3a : 0x222422, 0, 0.9, 'weave', 1.0),
-    strap: solid(0x2a2b28, 0, 0.92, 'weave', 1.0),
-    helmet: cloth(helmMap, 0.66),
-    boot: solid(0x1b1713, 0.02, 0.68, 'leather', 1.0),
-    sole: solid(0x111112, 0, 0.95, 'stipple', 0.6),
-    glove: new THREE.MeshStandardMaterial({ map: colorTex('glove'), roughness: 0.84, normalMap: normalFrom('leather', 0.95), envMapIntensity: 0.55 }),
-    gloveDark: solid(0x232220, 0.05, 0.74, 'leather', 0.9),
-    gun: solid(0x202226, 0.62, 0.46, 'parker', 0.7, { envMapIntensity: 1.2 }),
-    metal: solid(0x8a8f96, 0.9, 0.35, 'parker', 0.5, { envMapIntensity: 1.3 }),
-    skin: solid(0x8f6b52, 0, 0.78, 'stipple', 0.22),
-    cloth: cloth(clothMap, 0.97),
-    accent: new THREE.MeshStandardMaterial({ color: ally ? 0x2a8cff : 0xc0281e, emissive: ally ? 0x0a3a80 : 0x7a0c08, emissiveIntensity: 0.7, roughness: 0.6 }),
-    goggles: new THREE.MeshStandardMaterial({ color: ally ? 0x5fd0ff : 0xff6a35, emissive: ally ? 0x1090ff : 0xff3010, emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.35, envMapIntensity: 1.6 }),
-    lens: solid(0x0e141a, 0.9, 0.08, 'stipple', 0.12, { envMapIntensity: 1.7 }),
-    rubber: solid(0x141416, 0, 0.92, 'knurl', 0.7)
-  };
-  TEAM_MATS[team] = M;
-  return M;
+  const weave = normalFrom('weave', 0.55).clone(); weave.repeat.set(26, 26); weave.needsUpdate = true;
+  const cloth = (map, roughness) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness, normalMap: weave, envMapIntensity: 0.45 });
+  const kit = ally ? camoTex('#6d6147', ['#5d523b', '#7b6e52', '#4c4331'], 53) : camoTex('#262823', ['#1d1f1b', '#30332d', '#3a3730'], 59);
+  TEAM[team] = [
+    cloth(ally ? FIELD_CAMO() : camoTex('#3a3c42', ['#2a2c31', '#4b4e56', '#514c46', '#1f2125'], 23), 0.95),
+    cloth(ally ? camoTex('#586343', ['#414c32', '#6f7855', '#62573e', '#323a27'], 37) : camoTex('#33353a', ['#25272b', '#43464d', '#48443f', '#1b1d20'], 41), 0.95),
+    cloth(kit, 0.9),
+    new THREE.MeshStandardMaterial({ map: ally ? camoTex('#59633f', ['#444e30', '#6d7654', '#5f573d'], 71) : camoTex('#2b2d31', ['#1f2124', '#3a3d43', '#33312e'], 73), vertexColors: true, roughness: 0.72, normalMap: normalFrom('stipple', 0.25), envMapIntensity: 0.6 }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, normalMap: normalFrom('leather', 0.35), envMapIntensity: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: ally ? 0x10202c : 0x2a120c, emissive: ally ? 0x0c3a5c : 0x5c1808, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.7 }),
+    new THREE.MeshStandardMaterial({ color: ally ? 0x2a7fd8 : 0xb0261c, emissive: ally ? 0x0a3a80 : 0x7a0c08, emissiveIntensity: 0.55, roughness: 0.7 })
+  ];
+  return TEAM[team];
 }
 
-// Bakes every visible mesh below root into one merged mesh per material.
-function bake(root, shadows = true) {
-  root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const byMat = new Map();
-  const dead = [];
-  root.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
-    let vis = true;
-    for (let p = o; p; p = p.parent) if (!p.visible) vis = false;
-    if (!vis || o.userData.skip || o.material.blending === THREE.AdditiveBlending) return;
-    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    if (!byMat.has(o.material)) byMat.set(o.material, []);
-    byMat.get(o.material).push(geo);
-    dead.push(o.geometry);
-  });
-  const out = new THREE.Group();
-  for (const [mat, list] of byMat) {
-    const merged = mergeGeometries(list, false);
-    list.forEach((g) => g.dispose());
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.castShadow = shadows && !mat.transparent;
-    out.add(mesh);
+// ---------------------------------------------------------------- skeleton
+// Bind pose, in metres from the ground. The soldier faces -Z with the arms held out.
+const HIP = [0.098, 0.955, 0.0], KNEE_Y = 0.505, ANKLE_Y = 0.092, THIGH = HIP[1] - KNEE_Y, SHIN = KNEE_Y - ANKLE_Y;
+const PELVIS_Y = 1.0, TORSO_Y = 1.045, CHEST_Y = 1.24, HEAD_Y = 1.665;
+const SHOULDER = [0.188, 1.492, 0.008], UP_LEN = 0.285, FORE_LEN = 0.262;
+const ARM_DIR = V(0.66, -0.74, -0.12).normalize(), FORE_DIR = V(0.60, -0.74, -0.30).normalize();
+const ELBOW = V(...SHOULDER).addScaledVector(ARM_DIR, UP_LEN), WRIST = ELBOW.clone().addScaledVector(FORE_DIR, FORE_LEN);
+const B = { pelvis: 0, torso: 1, chest: 2, head: 3, legL: 4, shinL: 5, footL: 6, legR: 7, shinR: 8, footR: 9, armL: 10, foreL: 11, armR: 12, foreR: 13 };
+
+function makeBones() {
+  const b = Array.from({ length: 14 }, () => new THREE.Bone()), at = (i, p, x, y, z) => { b[p].add(b[i]); b[i].position.set(x, y, z); };
+  b[B.pelvis].position.y = PELVIS_Y;
+  at(B.torso, B.pelvis, 0, TORSO_Y - PELVIS_Y, 0); at(B.chest, B.torso, 0, CHEST_Y - TORSO_Y, 0); at(B.head, B.chest, 0, HEAD_Y - CHEST_Y, 0.004);
+  for (const [s, l, k, f, a, w] of [[-1, B.legL, B.shinL, B.footL, B.armL, B.foreL], [1, B.legR, B.shinR, B.footR, B.armR, B.foreR]]) {
+    at(l, B.pelvis, HIP[0] * s, HIP[1] - PELVIS_Y, HIP[2]); at(k, l, 0, -THIGH, 0); at(f, k, 0, -SHIN, 0);
+    b[B.chest].add(b[a], b[w]); // both arm bones are placed in chest space by the reach solver
+    b[a].position.set(SHOULDER[0] * s, SHOULDER[1] - CHEST_Y, SHOULDER[2]); b[w].position.set(ELBOW.x * s, ELBOW.y - CHEST_Y, ELBOW.z);
+    aimQuat(V(ARM_DIR.x * s, ARM_DIR.y, ARM_DIR.z), V(0, 0, -1), b[a].quaternion); aimQuat(V(FORE_DIR.x * s, FORE_DIR.y, FORE_DIR.z), V(0, 0, -1), b[w].quaternion);
   }
-  dead.forEach((g) => g.dispose());
+  return b;
+}
+
+// ---------------------------------------------------------------- sculpting
+const fold = (x) => { const s = Math.sin(x); return 1 - Math.abs(s); };
+function buildBody(h) {
+  // everything is symmetric, so shapes are written for +X and x is mirrored
+  const calf = limb(HIP[0], KNEE_Y, 0.006, HIP[0], 0.30, 0.012, 0.064, 0.063), lower = limb(HIP[0], 0.31, 0.01, HIP[0], 0.20, 0.004, 0.061, 0.056);
+  const thigh = limb(HIP[0] - 0.004, 0.94, 0.004, HIP[0], KNEE_Y, -0.004, 0.096, 0.067), seat = ellipsoid(0.055, 0.955, 0.036, 0.105, 0.10, 0.098), hips = ellipsoid(0, 0.995, 0.002, 0.172, 0.105, 0.118);
+  const pants = (x, y, z) => {
+    let d = smin(thigh(x, y, z), calf(x, y, z), 0.05); d = smin(d, lower(x, y, z), 0.03);
+    d = smin(d, smin(hips(x, y, z), seat(x, y, z), 0.05), 0.045);
+    const a = Math.atan2(z, x - HIP[0]);
+    // creases: behind the knee, across the lap, and where the trousers gather over the boot
+    const knee = Math.exp(-(((y - KNEE_Y) / 0.075) ** 2)), lap = Math.exp(-(((y - 0.90) / 0.06) ** 2)), hem = Math.exp(-(((y - 0.235) / 0.05) ** 2));
+    d -= fold(y * 62 + Math.sin(a + 0.8) * 1.5) * (0.007 * knee + 0.005 * lap) + fold(y * 74 + Math.sin(a * 2) * 0.9) * 0.011 * hem + fold(y * 23 + a * 0.9) * 0.004 - 0.003;
+    return smax(d, 0.178 - y, 0.012);
+  };
+  const chest = limb(0, 1.43, 0, 0, 1.24, 0, 0.168, 0.158), belly = limb(0, 1.25, 0, 0, 1.03, 0, 0.158, 0.160), yoke = limb(0.05, 1.505, 0.012, 0.175, 1.492, 0.006, 0.074, 0.070), trap = limb(0, 1.585, 0.026, 0.14, 1.535, 0.014, 0.060, 0.045), collar = limb(0, 1.56, 0.012, 0, 1.640, 0.000, 0.080, 0.074);
+  const upper = limb(SHOULDER[0], SHOULDER[1], SHOULDER[2], ELBOW.x, ELBOW.y, ELBOW.z, 0.070, 0.053), fore = limb(ELBOW.x, ELBOW.y, ELBOW.z, WRIST.x, WRIST.y, WRIST.z, 0.054, 0.0415);
+  const torso = (x, y, z) => { let d = smin(chest(x * 0.94, y, z * 1.42), belly(x * 0.96, y, z * 1.40), 0.05) * 0.8; d = smin(d, yoke(x, y, z), 0.05); return smin(smin(d, trap(x, y, z), 0.04), collar(x, y, z), 0.025); };
+  const armAt = (x, y, z) => { const ax = x - ELBOW.x, ay = y - ELBOW.y, az = z - ELBOW.z; const u = ax * ARM_DIR.x + ay * ARM_DIR.y + az * ARM_DIR.z, f = ax * FORE_DIR.x + ay * FORE_DIR.y + az * FORE_DIR.z; return f > 0 ? f : u; }; // metres from the elbow, + towards the hand
+  const arm = (x, y, z) => {
+    let d = smin(upper(x, y, z), fore(x, y, z), 0.03);
+    const t = armAt(x, y, z), a = z * 30;
+    d -= fold(t * 58 + a * 0.5) * (0.0075 * Math.exp(-((t / 0.06) ** 2)) + 0.005 * Math.exp(-(((t + UP_LEN - 0.03) / 0.07) ** 2)) + 0.006 * Math.exp(-(((t - FORE_LEN + 0.03) / 0.035) ** 2))) + fold(t * 24 - a * 0.7) * 0.003 - 0.002;
+    return smax(d, t - FORE_LEN + 0.004, 0.006);
+  };
+  const jacket = (x, y, z) => {
+    let d = smin(torso(x, y, z), arm(x, y, z), 0.045);
+    d -= fold(y * 40 + z * 9 + x * 5) * 0.006 * Math.exp(-(((y - 1.08) / 0.07) ** 2)) - 0.001;
+    return smax(d, 0.945 - y, 0.01);
+  };
+  const shaft = limb(HIP[0], 0.235, 0.004, HIP[0], 0.095, 0.006, 0.052, 0.050), heel = limb(HIP[0], 0.085, 0.022, HIP[0], 0.055, 0.03, 0.047, 0.043), foot = limb(HIP[0], 0.088, -0.01, HIP[0] + 0.004, 0.047, -0.125, 0.050, 0.036), sole = rbox(HIP[0] + 0.002, 0.0155, -0.045, 0.047, 0.0155, 0.137, 0.014);
+  const boots = (x, y, z) => {
+    let d = smin(smin(shaft(x, y, z), foot(x, y, z), 0.035), heel(x, y, z), 0.03);
+    // laces up the front
+    if (z < 0.01 && y > 0.075) d -= 0.0028 * clamp(Math.sin((y - z * 0.6) * 330)) * sstep(0.03, 0.015, Math.abs(x - HIP[0]));
+    return Math.min(smax(d, 0.02 - y, 0.01), sole(x, y, z) + 0.002 * (y < 0.012 && Math.sin(z * 210) > 0.2 ? 1 : 0));
+  };
+  const fn = (x, y, z) => { x = Math.abs(x); return Math.min(y > 0.93 ? jacket(x, y, z) : 1, y < 1.1 ? pants(x, y, z) : 1, y < 0.28 ? boots(x, y, z) : 1); };
+  const m = polygonize(fn, [-0.58, -0.02, -0.24, 0.58, 1.72, 0.22], h);
+  const mirrorBone = (b, s) => (s > 0 ? b : { [B.legR]: B.legL, [B.shinR]: B.shinL, [B.footR]: B.footL, [B.armR]: B.armL, [B.foreR]: B.foreL }[b] ?? b);
+  const torsoWeights = (y) => {
+    if (y < CHEST_Y - 0.06) { const t = sstep(0.985, 1.09, y); return [[B.pelvis, 1 - t], [B.torso, t]]; }
+    if (y < 1.5) { const t = sstep(CHEST_Y - 0.06, CHEST_Y + 0.09, y); return [[B.torso, 1 - t], [B.chest, t]]; }
+    const t = sstep(1.585, 1.66, y); return [[B.chest, 1 - t], [B.head, t]];
+  };
+  return toGeometry(m, 0.42, (_, x, y, z, nx, ny, nz) => {
+    const s = x < 0 ? -1 : 1, ax = Math.abs(x), dj = y > 0.93 ? jacket(ax, y, z) : 1, dp = y < 1.1 ? pants(ax, y, z) : 1, db = y < 0.28 ? boots(ax, y, z) : 1;
+    let mat = TOP, list, col = 1;
+    if (db < dp && db < dj) {
+      mat = TRIM; const t = sstep(ANKLE_Y + 0.045, ANKLE_Y - 0.02, y); list = [[B.shinR, 1 - t], [B.footR, t]];
+      col = y < 0.032 ? [0.012, 0.012, 0.013] : [0.040, 0.033, 0.024];
+    } else if (dp < dj) {
+      mat = PANTS;
+      const hip = sstep(1.0, 0.86, y) * (0.5 + 0.5 * sstep(-0.01, 0.05, ax)), knee = sstep(KNEE_Y + 0.055, KNEE_Y - 0.055, y);
+      list = [[B.pelvis, 1 - hip], [B.legR, hip * (1 - knee)], [B.shinR, hip * knee]];
+    } else {
+      const da = arm(ax, y, z), dt = torso(ax, y, z), t = armAt(ax, y, z), own = sstep(-0.012, 0.022, dt - da) * sstep(-UP_LEN - 0.035, -UP_LEN + 0.075, t), el = sstep(-0.05, 0.05, t);
+      list = [[B.armR, own * (1 - el)], [B.foreR, own * el], ...torsoWeights(y).map(([b, w]) => [b, w * (1 - own)])];
+    }
+    list = list.filter((e) => e[1] > 0.002);
+    const ao = 0.4 + 0.6 * occlusion(fn, x, y, z, nx, ny, nz, 0.045), c = Array.isArray(col) ? col.map((v) => v * ao) : [ao, ao, ao];
+    return { c, m: mat, b: list.map((e) => mirrorBone(e[0], s)), w: list.map((e) => e[1]) };
+  }, 7);
+}
+
+// plate carrier: curved front and back plates, side panels and padded straps
+function buildVest(h) {
+  const front = rbox(0, 1.335, -0.128, 0.142, 0.165, 0.026, 0.022, [0.05, 0, 0]), back = rbox(0, 1.335, 0.118, 0.142, 0.17, 0.026, 0.022, [-0.04, 0, 0]);
+  const strapA = limb(0.098, 1.475, -0.118, 0.112, 1.572, -0.028, 0.026, 0.026), strapB = limb(0.112, 1.572, -0.028, 0.100, 1.49, 0.112, 0.026, 0.026), side = limb(0, 1.262, 0, 0, 1.19, 0, 0.168, 0.168);
+  const hyd = rbox(0, 1.33, 0.172, 0.105, 0.165, 0.045, 0.038);
+  const fn = (x, y, z) => {
+    x = Math.abs(x); const bend = x * x * 1.9;
+    let d = Math.min(front(x, y, z - bend) * 0.86, back(x, y, z + bend) * 0.86);
+    d = smin(d, smin(strapA(x * 0.92, y, z), strapB(x * 0.92, y, z), 0.012), 0.012);
+    const wrap = smax(side(x * 0.93, y, z * 1.36) * 0.8, Math.abs(y - 1.225) - 0.058, 0.012) - 0.0025 * (Math.sin(y * 210) > 0.1 ? 1 : 0) * 0.6;
+    d = smin(d, wrap, 0.008);
+    return smin(d, hyd(x, y, z + bend * 0.5) - 0.0035 * fold(y * 28 + x * 8), 0.006);
+  };
+  const m = polygonize(fn, [-0.24, 1.12, -0.21, 0.24, 1.63, 0.26], h);
+  return toGeometry(m, 0.42, (_, x, y, z, nx, ny, nz) => { const k = 0.45 + 0.55 * occlusion(fn, x, y, z, nx, ny, nz, 0.03), t = sstep(CHEST_Y - 0.09, CHEST_Y + 0.03, y); return { c: [k, k, k], m: KIT, b: [B.torso, B.chest], w: [1 - t, t] }; }, 7);
+}
+
+// Head in its own space (skull centre near the origin), fitted to the skeleton afterwards.
+const HEAD_AT = [0, 1.708, -0.008], HEAD_SCALE = 0.95;
+function buildHead(h) {
+  const skull = ellipsoid(0, 0.048, 0.008, 0.079, 0.104, 0.098), jaw = ellipsoid(0, -0.032, -0.024, 0.062, 0.062, 0.068), neck = limb(0, -0.05, 0.022, 0, -0.14, 0.018, 0.058, 0.066);
+  const nose = limb(0, 0.036, -0.094, 0, 0.004, -0.108, 0.010, 0.0145), brow = limb(0, 0.062, -0.086, 0.04, 0.058, -0.076, 0.012, 0.010), cheek = ellipsoid(0.038, 0.006, -0.062, 0.028, 0.024, 0.026), eye = ellipsoid(0.031, 0.040, -0.098, 0.017, 0.011, 0.014), mouth = ellipsoid(0, -0.032, -0.088, 0.03, 0.02, 0.016);
+  const face = (x, y, z) => { let d = smin(smin(skull(x, y, z), jaw(x, y, z), 0.045), neck(x, y, z), 0.03); d = smin(d, cheek(x, y, z), 0.02); d = smin(d, brow(x, y, z), 0.014); d = smax(d, -eye(x, y, z), 0.012); return smin(smin(d, nose(x, y, z), 0.014), mouth(x, y, z), 0.02); };
+  // the face covering is a layer over the skin with an opening for the eyes
+  const open = (x, y) => Math.max(Math.abs(y - 0.036) - 0.026 - Math.min(0.006, x * 0.05), x - 0.066);
+  const hood = (x, y, z) => { let d = face(x, y, z) - 0.0045; d -= fold(y * 95 + Math.sin(x * 40) * 0.7) * 0.0035 * sstep(-0.035, -0.09, y); return z < 0 ? smax(d, -open(x, y), 0.004) : d; };
+  // high-cut helmet: brim over the brow, lifted over the ears, lower at the back
+  const shell = ellipsoid(0, 0.062, 0.014, 0.116, 0.124, 0.139);
+  const rim = (x, z) => 0.082 + 0.030 * Math.exp(-(((z - 0.012) / 0.05) ** 2)) * sstep(0.06, 0.1, x) - 0.070 * sstep(0.03, 0.12, z);
+  const helmet = (x, y, z) => { let d = shell(x, y, z); d -= 0.0028 * sstep(0.010, 0.004, y - rim(x, z)); return smax(d, (rim(x, z) - y) * 0.9, 0.006); };
+  const cup = ellipsoid(0.099, 0.030, 0.018, 0.019, 0.040, 0.032), pad = ellipsoid(0.088, 0.030, 0.018, 0.016, 0.043, 0.036);
+  const parts = [[face, TRIM, [0.27, 0.15, 0.09]], [hood, TRIM, null], [helmet, HELM, [1, 1, 1]], [(x, y, z) => cup(x, y, z), TRIM, [0.03, 0.034, 0.026]], [pad, TRIM, [0.012, 0.012, 0.012]]];
+  const fn = (x, y, z) => { x = Math.abs(x); let d = 1; for (const p of parts) { const e = p[0](x, y, z); if (e < d) d = e; } return d; };
+  const m = polygonize(fn, [-0.135, -0.16, -0.15, 0.135, 0.2, 0.175], h);
+  const g = toGeometry(m, 0.30, (_, x, y, z, nx, ny, nz) => {
+    const ax = Math.abs(x); let best = 1, p = parts[0]; for (const q of parts) { const e = q[0](ax, y, z); if (e < best) { best = e; p = q; } }
+    const k = 0.4 + 0.6 * occlusion(fn, x, y, z, nx, ny, nz, 0.018), c = p[2] || [0.040, 0.040, 0.036];
+    const t = sstep(-0.13, -0.065, y); return { c: c.map((v) => v * k), m: p[1], b: [B.chest, B.head], w: [1 - t, t] };
+  }, 7);
+  g.applyMatrix4(new THREE.Matrix4().makeScale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE)); g.translate(...HEAD_AT);
+  return g;
+}
+
+// ---- kit made of separate pieces: pouches, pads, straps, radio, helmet fittings
+const T = (r, g, b) => ({ slot: TRIM, c: [r, g, b] }), STRAP = T(0.028, 0.028, 0.024), BLACK = T(0.014, 0.014, 0.016), PLASTIC = T(0.024, 0.026, 0.022), METAL = T(0.16, 0.165, 0.17), KITC = { slot: KIT, c: [1, 1, 1] }, KITD = { slot: KIT, c: [0.72, 0.72, 0.72] }, HELMC = { slot: HELM, c: [0.9, 0.9, 0.9] }, FLAG = { slot: ACCENT, c: [1, 1, 1] };
+function soft(p, w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0, r = 0.3) {
+  const o = new THREE.Mesh(Math.min(w, h, d) < 0.013 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, Math.min(w, h, d) * r), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); p.add(o); return o;
+}
+function buildKit() {
+  const list = [];
+  const on = (bone, fn) => { const g = new THREE.Group(); fn(g); g.updateMatrixWorld(true); list.push([bone, g]); };
+  const front = (x) => -0.158 + x * x * 1.9; // how far out the front of the vest is
+  on(B.torso, (g) => {
+    // belt with a cobra buckle, dump pouch, first-aid pouch, grenades and a tool pouch
+    const belt = ring(g, 0.168, 0.019, STRAP, 0, 1.035, 0.002, 36); belt.rotation.x = Math.PI / 2; belt.scale.set(1.02, 0.80, 1.15);
+    soft(g, 0.055, 0.044, 0.018, METAL, 0, 1.035, -0.143); soft(g, 0.034, 0.03, 0.01, BLACK, 0, 1.035, -0.153);
+    soft(g, 0.13, 0.12, 0.06, KITC, 0.05, 1.01, 0.158, 0.08); soft(g, 0.134, 0.034, 0.066, KITD, 0.05, 1.062, 0.158, 0.08);
+    soft(g, 0.055, 0.11, 0.085, KITC, -0.186, 1.015, 0.045, 0, 0.1, -0.06); soft(g, 0.059, 0.032, 0.089, KITD, -0.188, 1.062, 0.045, 0, 0.1, -0.06);
+    soft(g, 0.046, 0.085, 0.05, KITC, -0.165, 1.02, -0.072, 0, 0.7, -0.05); soft(g, 0.046, 0.085, 0.05, KITC, 0.165, 1.02, -0.072, 0, -0.7, 0.05);
+    for (const x of [-0.045, -0.095]) { vcyl(g, 0.0225, 0.06, PLASTIC, x, 1.04, 0.162, 12); ball(g, 0.022, PLASTIC, x, 1.07, 0.162); vcyl(g, 0.009, 0.026, METAL, x, 1.093, 0.162, 8); soft(g, 0.006, 0.046, 0.011, METAL, x + 0.014, 1.074, 0.17, 0, 0, 0.18); }
+  });
+  on(B.chest, (g) => {
+    // three rifle magazines in open-top pouches with bungee pulls
+    for (const x of [-0.092, 0, 0.092]) {
+      const z = front(x) - 0.028, ry = -x * 3.2;
+      soft(g, 0.082, 0.118, 0.040, KITC, x, 1.238, z, 0, ry, 0); soft(g, 0.086, 0.024, 0.045, KITD, x, 1.292, z, 0, ry, 0); soft(g, 0.062, 0.05, 0.024, BLACK, x, 1.312, z + 0.002, 0.05, ry, 0);
+      soft(g, 0.012, 0.062, 0.006, STRAP, x, 1.298, z - 0.0235, 0, ry, 0); soft(g, 0.022, 0.018, 0.010, BLACK, x, 1.266, z - 0.024, 0, ry, 0);
+    }
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) soft(g, 0.122, 0.0135, 0.006, KITD, s * 0.064, 1.372 + i * 0.027, front(0.064) - 0.0005 + (i - 1) * -0.0012, 0.05, s * -0.24, 0);
+    soft(g, 0.096, 0.046, 0.022, KITC, 0.048, 1.400, front(0.048) - 0.012, 0.05, -0.18); soft(g, 0.05, 0.028, 0.008, FLAG, 0.05, 1.402, front(0.05) - 0.025, 0.05, -0.18);
+    // radio with antenna, push-to-talk and lead
+    soft(g, 0.056, 0.105, 0.036, PLASTIC, -0.112, 1.402, front(0.112) - 0.020, 0.04, 0.42); soft(g, 0.044, 0.045, 0.008, BLACK, -0.119, 1.418, front(0.112) - 0.036, 0.04, 0.42);
+    vcyl(g, 0.0075, 0.02, BLACK, -0.128, 1.462, front(0.12) - 0.014, 8); tube(g, [-0.13, 1.468, -0.145], [-0.150, 1.62, -0.105], 0.0036, 0.0028, BLACK, 6, false);
+    tube(g, [-0.10, 1.452, -0.155], [-0.088, 1.505, -0.128], 0.0032, 0.0032, BLACK, 6, false); tube(g, [-0.088, 1.505, -0.128], [-0.105, 1.60, -0.02], 0.0032, 0.0032, BLACK, 6, false);
+    soft(g, 0.03, 0.044, 0.02, BLACK, -0.094, 1.497, -0.142, -0.35, 0.1);
+    // strap buckles, drag handle, drink tube and pack straps
+    for (const s of [-1, 1]) { soft(g, 0.042, 0.026, 0.012, BLACK, s * 0.102, 1.488, -0.146, -0.42, 0, 0); soft(g, 0.022, 0.30, 0.012, KITD, s * 0.075, 1.335, 0.213, 0, 0, 0); }
+    tube(g, [-0.035, 1.505, 0.165], [0.035, 1.505, 0.165], 0.009, 0.009, STRAP, 8, true);
+    tube(g, [0.06, 1.48, 0.17], [0.118, 1.592, 0.06], 0.0068, 0.0068, BLACK, 7, true); tube(g, [0.118, 1.592, 0.06], [0.116, 1.582, -0.05], 0.0068, 0.0068, BLACK, 7, true); tube(g, [0.116, 1.582, -0.05], [0.098, 1.46, -0.156], 0.0068, 0.0068, BLACK, 7, true);
+    soft(g, 0.10, 0.05, 0.012, FLAG, 0, 1.43, 0.2185);
+  });
+  for (const s of [-1, 1]) {
+    on(s < 0 ? B.armL : B.armR, (g) => {
+      // shoulder pocket and patch lie along the upper arm
+      const q = aimQuat(V(ARM_DIR.x * s, ARM_DIR.y, ARM_DIR.z), V(s * 0.74, 0.66, 0)), p = V(SHOULDER[0] * s, SHOULDER[1], SHOULDER[2]).addScaledVector(V(ARM_DIR.x * s, ARM_DIR.y, ARM_DIR.z), 0.105), o = new THREE.Group(); o.position.copy(p); o.quaternion.copy(q); g.add(o);
+      soft(o, 0.078, 0.014, 0.098, { slot: TOP, c: [0.92, 0.92, 0.92] }, 0, 0.062, 0); soft(o, 0.082, 0.015, 0.03, { slot: TOP, c: [0.75, 0.75, 0.75] }, 0, 0.064, 0.036); soft(o, 0.05, 0.005, 0.036, FLAG, 0, 0.0695, -0.014);
+    });
+    on(s < 0 ? B.foreL : B.foreR, (g) => {
+      const e = V(ELBOW.x * s, ELBOW.y, ELBOW.z), back = V(s * 0.45, -0.1, 0.9).normalize(); const o = new THREE.Group(); o.position.copy(e).addScaledVector(back, 0.044); aimQuat(back, V(ARM_DIR.x * s, ARM_DIR.y, ARM_DIR.z), o.quaternion); g.add(o);
+      const pad = ball(o, 0.045, PLASTIC, 0, 0.006, 0.004); pad.scale.set(0.95, 1.25, 0.5); const cap = ball(o, 0.034, BLACK, 0, 0.006, -0.010); cap.scale.set(0.95, 1.2, 0.5);
+    });
+    on(s < 0 ? B.shinL : B.shinR, (g) => {
+      // knee pad: soft backing with a hard cap
+      const x = HIP[0] * s, back = ball(g, 0.066, KITD, x, KNEE_Y - 0.012, -0.036); back.scale.set(0.98, 1.32, 0.62); const cap = ball(g, 0.052, PLASTIC, x, KNEE_Y - 0.008, -0.060); cap.scale.set(0.95, 1.22, 0.55);
+      for (const y of [KNEE_Y - 0.062]) { const r = ring(g, 0.0665, 0.007, STRAP, x, y, 0.006, 22); r.rotation.x = Math.PI / 2; r.scale.set(1, 1, 1.5); }
+      soft(g, 0.012, 0.03, 0.008, BLACK, x + s * 0.012, 0.150, -0.050, 0.1);
+    });
+    on(s < 0 ? B.legL : B.legR, (g) => {
+      const x = HIP[0] * s;
+      soft(g, 0.022, 0.145, 0.115, { slot: PANTS, c: [0.93, 0.93, 0.93] }, x + s * 0.082, 0.70, 0.006, 0, 0, s * -0.05); soft(g, 0.026, 0.04, 0.12, { slot: PANTS, c: [0.8, 0.8, 0.8] }, x + s * 0.085, 0.765, 0.006, 0, 0, s * -0.05);
+      if (s > 0) {
+        // sidearm in a drop holster
+        soft(g, 0.032, 0.15, 0.07, PLASTIC, x + 0.100, 0.815, -0.006, 0.08, 0, -0.05); soft(g, 0.026, 0.06, 0.034, BLACK, x + 0.103, 0.905, 0.022, 0.35, 0, -0.05); soft(g, 0.022, 0.024, 0.075, BLACK, x + 0.103, 0.888, -0.012, 0.08, 0, -0.05);
+        for (const y of [0.80, 0.86]) { const r = ring(g, 0.091, 0.0065, STRAP, x, y, 0.004, 24); r.rotation.x = Math.PI / 2; r.scale.set(1, 1, 1.7); }
+      } else { soft(g, 0.034, 0.10, 0.075, KITC, x - 0.098, 0.845, -0.006, 0, 0, 0.05); const r = ring(g, 0.091, 0.0065, STRAP, x, 0.85, 0.004, 24); r.rotation.x = Math.PI / 2; r.scale.set(1, 1, 1.7); }
+    });
+  }
+  on(B.head, (g) => {
+    const o = new THREE.Group(); o.position.set(...HEAD_AT); o.scale.setScalar(HEAD_SCALE); g.add(o);
+    // wraparound ballistic glasses: a curved lens with a brow bar and side arms
+    for (const [y0, y1, r, m] of [[0.0165, 0.0565, 1, { slot: LENS, c: [1, 1, 1] }], [0.0545, 0.0635, 1.025, BLACK]]) {
+      const n = 18, P = [], ix = []; const row = 3;
+      for (let i = 0; i <= n; i++) for (let j = 0; j < row; j++) { const u = (i / n) * 2 - 1, a = u * 1.22, v = j / (row - 1), dip = m === BLACK ? 0 : 0.011 * Math.exp(-((u / 0.11) ** 2)) * (1 - v), y = mix(y0 + Math.abs(u) ** 3 * 0.008 * (m === BLACK ? 0 : 1) + dip, y1, v) - Math.abs(u) * 0.003, k = r * (1 - 0.05 * (1 - v)); P.push(Math.sin(a) * 0.087 * k, y, 0.002 - Math.cos(a) * 0.1125 * k); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < row - 1; j++) { const a = i * row + j, q = a + row; ix.push(a, a + 1, q, a + 1, q + 1, q); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setIndex(ix); q.computeVertexNormals(); o.add(new THREE.Mesh(q, m));
+    }
+    // helmet fittings: rails, night-vision mount, battery pack, cords and a marker strip
+    for (const s of [-1, 1]) {
+      soft(o, 0.012, 0.020, 0.088, BLACK, s * 0.1125, 0.118, 0.018, 0, s * 0.02, s * 0.28); for (let i = 0; i < 3; i++) soft(o, 0.015, 0.008, 0.012, PLASTIC, s * 0.114, 0.118, -0.008 + i * 0.026, 0, 0, s * 0.28);
+      soft(o, 0.005, 0.030, 0.046, FLAG, s * 0.107, 0.128, 0.078, 0, s * -0.42, s * 0.34);
+      tube(o, [s * 0.106, 0.09, -0.012], [s * 0.056, -0.066, -0.046], 0.0042, 0.0042, STRAP, 6, false); tube(o, [s * 0.098, 0.05, 0.07], [s * 0.072, -0.045, -0.02], 0.0042, 0.0042, STRAP, 6, false);
+      tube(o, [s * 0.103, 0.065, 0.018], [s * 0.107, 0.11, 0.018], 0.005, 0.005, BLACK, 6, false);
+    }
+    const chin = capsule(o, [-0.034, -0.088, -0.056], [0.034, -0.088, -0.056], 0.008, STRAP, 8); if (chin) chin.scale.z = 1.4;
+    soft(o, 0.046, 0.044, 0.018, BLACK, 0, 0.142, -0.106, -0.62); soft(o, 0.026, 0.026, 0.020, METAL, 0, 0.149, -0.118, -0.62); soft(o, 0.030, 0.015, 0.030, BLACK, 0, 0.166, -0.110, -0.35);
+    soft(o, 0.082, 0.05, 0.028, HELMC, 0, 0.104, 0.150, 0.22); soft(o, 0.086, 0.012, 0.031, STRAP, 0, 0.128, 0.146, 0.22);
+    tube(o, [-0.103, 0.012, -0.004], [-0.080, -0.036, -0.082], 0.0036, 0.0036, BLACK, 6, true); const mic = ball(o, 0.0105, BLACK, -0.066, -0.040, -0.096); mic.scale.set(1.2, 0.9, 0.9);
+  });
+  // merge into the same layout as the sculpted parts
+  const geos = Array.from({ length: 7 }, () => []);
+  const n = V(), c = V(), a = V(), b = V();
+  for (const [bone, g] of list) g.traverse((o) => {
+    if (!o.isMesh) return;
+    const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); q.applyMatrix4(o.matrixWorld); o.geometry.dispose();
+    const P = q.attributes.position, uv = new Float32Array(P.count * 2), col = new Float32Array(P.count * 3), si = new Uint16Array(P.count * 4), sw = new Float32Array(P.count * 4), M = o.material;
+    for (let i = 0; i < P.count; i += 3) {
+      a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); c.fromBufferAttribute(P, i + 2); n.copy(b).sub(a).cross(c.sub(a)); const x = Math.abs(n.x), y = Math.abs(n.y), z = Math.abs(n.z);
+      for (let k = i; k < i + 3; k++) { const X = P.getX(k), Y = P.getY(k), Z = P.getZ(k); uv[k * 2] = (x > y && x > z ? Z : X) / 0.42; uv[k * 2 + 1] = (y > x && y > z ? Z : Y) / 0.42; for (let e = 0; e < 3; e++) col[k * 3 + e] = M.c[e]; si[k * 4] = bone; sw[k * 4] = 1; }
+    }
+    const r = new THREE.BufferGeometry(); r.setAttribute('position', P); r.setAttribute('normal', q.attributes.normal);
+    r.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); r.setAttribute('color', new THREE.BufferAttribute(col, 3)); r.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); r.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    geos[M.slot].push(r);
+  });
+  return geos;
+}
+
+// ---------------------------------------------------------------- finished body, one draw per material
+let bodyGeo = null, legsGeo = null;
+function bodyGeometry(low) {
+  if (bodyGeo) return bodyGeo;
+  const kit = buildKit(), parts = [buildBody(low ? 0.025 : 0.0195), buildVest(low ? 0.022 : 0.0175), buildHead(low ? 0.012 : 0.0092)];
+  const slots = [];
+  for (let s = 0; s < 7; s++) {
+    const l = [...kit[s]];
+    for (const g of parts) for (const gr of g.groups) if (gr.materialIndex === s) { const q = g.clone(); q.clearGroups(); q.setIndex(Array.from(g.index.array.slice(gr.start, gr.start + gr.count))); l.push(compact(q)); }
+    slots.push(l.length ? mergeGeometries(l.map((g) => (g.index ? g : indexed(g))), false) : null);
+    l.forEach((g) => g.dispose());
+  }
+  const used = slots.filter(Boolean);
+  bodyGeo = mergeGeometries(used, true); bodyGeo.groups.forEach((g, i) => { g.materialIndex = slots.indexOf(used[i]); });
+  parts.forEach((g) => g.dispose());
+  return bodyGeo;
+}
+function indexed(g) { g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i)); return g; }
+// keeps only the vertices an index uses
+function compact(g) {
+  const map = new Map(), ix = g.index.array, order = [];
+  const out = Array.from(ix, (i) => { let k = map.get(i); if (k === undefined) { k = order.length; map.set(i, k); order.push(i); } return k; });
+  const r = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) { const n = a.itemSize, arr = new a.array.constructor(order.length * n); order.forEach((v, k) => { for (let e = 0; e < n; e++) arr[k * n + e] = a.array[v * n + e]; }); r.setAttribute(name, new THREE.BufferAttribute(arr, n)); }
+  r.setIndex(out); return r;
+}
+// the part of the body a player can see when looking down: no head and no arms
+function lowerGeometry(low) {
+  if (legsGeo) return legsGeo;
+  const g = bodyGeometry(low), I = g.attributes.skinIndex, W = g.attributes.skinWeight, P = g.attributes.position, ix = g.index.array, keep = [], groups = [];
+  const drop = (v) => { if (P.getY(v) > 1.6) return true; let w = 0; for (let k = 0; k < 4; k++) if ([B.head, B.armL, B.armR, B.foreL, B.foreR].includes(I.getComponent(v, k))) w += W.getComponent(v, k); return w > 0.4; };
+  for (const gr of g.groups) { const s = keep.length; for (let i = gr.start; i < gr.start + gr.count; i += 3) if (!drop(ix[i]) && !drop(ix[i + 1]) && !drop(ix[i + 2])) keep.push(ix[i], ix[i + 1], ix[i + 2]); if (keep.length > s) groups.push([s, keep.length - s, gr.materialIndex]); }
+  legsGeo = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) legsGeo.setAttribute(n, a);
+  legsGeo.setIndex(keep); for (const q of groups) legsGeo.addGroup(...q);
+  return legsGeo;
+}
+
+// ---------------------------------------------------------------- the gun a soldier carries
+const gunCache = new Map();
+function soldierGun(id, low) {
+  if (gunCache.has(id)) return gunCache.get(id);
+  const gun = GUNS[id] || GUNS.m4, m = buildGunModel(gun, defaultBuild(gun.id), { arms: false, low: true }), pistol = gun.cat === 'pistol';
+  // hands are fitted with the same fingers the player sees, then frozen
+  m.arms = new Arms(m, null, pistol, low ? 0.0078 : 0.0066); const arms = m.arms;
+  for (const h of [arms.L, arms.R]) for (const o of [h.mesh, h.sleeve, h.fore, h.root, h.elbow, h.upper]) o.removeFromParent();
+  m.mag.visible = m.magIdleVisible; m.group.updateMatrixWorld(true);
+  const box = new THREE.Box3(), byMat = [new Map(), new Map()], inv = m.mag.matrixWorld.clone().invert();
+  m.group.traverse((o) => {
+    if (!o.isMesh || o.userData.skip || o.material.blending === THREE.AdditiveBlending) return;
+    let inMag = false, vis = true; for (let p = o; p; p = p.parent) { if (p === m.mag) inMag = true; else if (!p.visible) vis = false; }
+    if (!vis) return;
+    const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) q.deleteAttribute(k);
+    q.applyMatrix4(inMag ? new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) : o.matrixWorld);
+    if (!inMag) { q.computeBoundingBox(); box.union(q.boundingBox); }
+    const key = byMat[inMag ? 1 : 0]; if (!key.has(o.material)) key.set(o.material, []); key.get(o.material).push(q);
+  });
+  const bake = (map) => { const g = new THREE.Group(); for (const [mat, l] of map) { const o = new THREE.Mesh(l.length > 1 ? mergeGeometries(l, false) : l[0], mat); o.castShadow = !mat.transparent; g.add(o); } return g; };
+  const F = arms.fit, out = {
+    pistol, back: box.max.z, body: bake(byMat[0]), mag: bake(byMat[1]), magIdle: m.magIdleVisible, magHome: m.magHome || m.mag.position.clone(), magRot: m.mag.rotation.clone(), muzzle: m.muzzle.position.clone(), fit: F,
+    model: { reload: m.reload, rack: m.rack || [0, 0, 0], travel: m.travel, magHome: m.mag.position.clone(), magHomeRot: m.mag.rotation.clone(), magLen: m.magLen, sightY: m.sightY, coverTip: m.coverTip || [0, 0, -0.1], boltKnob: m.boltKnob || [0, 0, 0], magRounds: [], arms: { fit: F, holdL: arms.holdL, holdR: arms.holdR }, cover: m.cover ? { position: m.cover.position.clone(), rotation: new THREE.Euler() } : null, bolt: m.bolt ? { position: m.bolt.position.clone(), rotation: new THREE.Euler() } : null, boltHome: m.bolt ? m.bolt.position.clone() : V(), barrels: m.barrels ? { position: m.barrels.position.clone(), rotation: new THREE.Euler() } : null },
+    hands: { R: frozenHand(1, F.right, low ? 0.0078 : 0.0066), L: frozenHand(-1, F.left, low ? 0.0078 : 0.0066), M: frozenHand(-1, F.mag, low ? 0.0078 : 0.0066) }
+  };
+  m.arms.dispose(); gunCache.set(id, out);
   return out;
 }
 
-// Legs are split at the knee so the soldier can bend them while walking,
-// crouching and falling. Thigh geometry runs from the hip pivot (y = 0) down to
-// the knee at y = -0.435; shin geometry runs from the knee pivot (y = 0) down to
-// the sole at y = -0.541 (0.435 further down from the hip). The model faces -Z.
-export const LEG = { hip: 0.976, knee: 0.435, thigh: 0.435, shin: 0.541, torso: 0.956 };
-const KNEE_Y = -LEG.thigh, KNEE_DROP = LEG.thigh;
-function buildThigh(M, side) {
-  const g = new THREE.Group();
-  const s = side;
-  // hip ball, tapered thigh muscle and fabric bunching
-  ball(g, 0.086, M.pants, 0, -0.012, 0);
-  tube(g, [0, -0.02, 0], [0, -0.4, 0.012], 0.088, 0.068, M.pants, 14, false);
-  tube(g, [0, -0.12, 0.004], [0, -0.3, 0.012], 0.084, 0.077, M.pants, 12, false);
-  const fold = ring(g, 0.071, 0.011, M.pants, 0, -0.385, 0.008, 14); fold.rotation.x = Math.PI / 2; fold.scale.set(1.04, 1.16, 1);
-  // cargo pocket with flap and snap
-  box(g, 0.03, 0.155, 0.12, M.pouch, s * 0.081, -0.255, 0.005);
-  box(g, 0.034, 0.045, 0.126, M.pants, s * 0.084, -0.185, 0.005);
-  ball(g, 0.0055, M.metal, s * 0.103, -0.185, -0.018);
-  // right thigh: drop-leg holster; left thigh: utility pouch and tourniquet
-  if (s > 0) {
-    box(g, 0.036, 0.155, 0.08, M.plate, s * 0.1, -0.24, 0.03);
-    box(g, 0.04, 0.052, 0.086, M.strap, s * 0.103, -0.172, 0.03);
-    box(g, 0.026, 0.022, 0.055, M.gun, s * 0.108, -0.176, 0.012);
-    box(g, 0.024, 0.05, 0.03, M.gun, s * 0.111, -0.148, 0.04, 0.28);
-    box(g, 0.022, 0.02, 0.034, M.rubber, s * 0.111, -0.122, 0.048, 0.28);
-    box(g, 0.012, 0.05, 0.032, M.strap, s * 0.122, -0.2, 0.055);
-    ball(g, 0.005, M.metal, s * 0.121, -0.222, 0.072);
-    for (const y of [-0.185, -0.3]) { const r = ring(g, 0.09 + y * 0.02, 0.008, M.strap, 0, y, 0.006, 16); r.rotation.x = Math.PI / 2; r.scale.set(1.04, 1.17, 1); }
-  } else {
-    box(g, 0.03, 0.105, 0.09, M.pouch, s * 0.083, -0.285, 0.005);
-    box(g, 0.034, 0.03, 0.094, M.strap, s * 0.086, -0.24, 0.005);
-    ball(g, 0.005, M.metal, s * 0.1, -0.24, -0.014);
-    box(g, 0.03, 0.07, 0.06, M.strap, s * 0.085, -0.165, -0.01);
-    box(g, 0.022, 0.035, 0.012, M.metal, s * 0.086, -0.165, -0.044);
-  }
-  // knee joint, knee pad with a rubber cap, strap and rivets
-  ball(g, 0.067, M.pants, 0, KNEE_Y, 0.01);
-  box(g, 0.12, 0.125, 0.05, M.pouch, 0, -0.44, -0.058, -0.1);
-  box(g, 0.084, 0.088, 0.03, M.plate, 0, -0.44, -0.084, -0.1);
-  box(g, 0.062, 0.064, 0.018, M.rubber, 0, -0.44, -0.098, -0.1);
-  box(g, 0.05, 0.012, 0.02, M.rubber, 0, -0.397, -0.075, -0.1);
-  { const r = ring(g, 0.068, 0.008, M.strap, 0, -0.398, 0.004, 16); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.12, 1); }
-  for (const sx of [-1, 1]) rivet(g, 0.0065, M.gun, sx * 0.045, -0.405, -0.083, 'z', 0.008);
-  return g;
+// ---------------------------------------------------------------- rig
+// Draws a mesh into the shadow map only: its draw range is empty except while shadows render.
+function shadowOnly(o) {
+  const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(o.geometry.attributes)) g.setAttribute(n, a);
+  g.setIndex(o.geometry.index); g.setDrawRange(0, 0); o.geometry = g; o.castShadow = true; o.frustumCulled = false;
+  o.onBeforeShadow = () => { g.drawRange.count = Infinity; }; o.onAfterShadow = () => { g.drawRange.count = 0; };
 }
 
-function buildShin(M, side) {
-  const g = new THREE.Group();
-  const o = KNEE_DROP;   // leg heights are measured from the hip; shift them to the knee pivot
-  // knee strap, calf muscle, shin ridge and ankle
-  { const r = ring(g, 0.068, 0.008, M.strap, 0, -0.485 + o, 0.004, 16); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.12, 1); }
-  tube(g, [0, -0.45 + o, 0.01], [0, -0.74 + o, -0.004], 0.066, 0.05, M.pants, 14, false);
-  capsule(g, [0, -0.5 + o, -0.036], [0, -0.72 + o, -0.03], 0.034, M.pants, 10);
-  ball(g, 0.05, M.pants, 0, -0.74 + o, -0.004);
-  // trousers bloused over the boot with a drawstring hem
-  vcyl(g, 0.058, 0.075, M.pants, 0, -0.785 + o, -0.004, 14);
-  ring(g, 0.058, 0.009, M.pants, 0, -0.824 + o, -0.004, 14);
-  ring(g, 0.056, 0.005, M.strap, 0, -0.812 + o, -0.004, 14);
-  // combat boot: shaft, ankle, foot, toe cap, heel, rand, laces, sole
-  tube(g, [0, -0.81 + o, -0.004], [0, -0.905 + o, -0.008], 0.052, 0.055, M.boot, 12, false);
-  ball(g, 0.056, M.boot, 0, -0.912 + o, -0.02);
-  capsule(g, [0, -0.922 + o, -0.03], [0, -0.922 + o, -0.115], 0.05, M.boot, 10);
-  const toe = ball(g, 0.052, M.boot, 0, -0.92 + o, -0.152); toe.scale.set(0.96, 0.8, 1);
-  box(g, 0.108, 0.062, 0.05, M.sole, 0, -0.931 + o, 0.05);
-  box(g, 0.116, 0.036, 0.26, M.sole, 0, -0.956 + o, -0.05);
-  box(g, 0.12, 0.022, 0.292, M.rubber, 0, -0.965 + o, -0.052);
-  for (let i = 0; i < 5; i++) box(g, 0.126, 0.014, 0.014, M.rubber, 0, -0.96 + o, -0.165 + i * 0.055);
-  box(g, 0.11, 0.02, 0.06, M.rubber, 0, -0.906 + o, -0.168);
-  for (const sx of [-1, 1]) box(g, 0.012, 0.05, 0.2, M.rubber, sx * 0.056, -0.935 + o, -0.055);
-  for (let i = 0; i < 4; i++) {
-    const ly = -0.877 + o + i * 0.006, lz = -0.132 + i * 0.026;
-    box(g, 0.06 - i * 0.003, 0.007, 0.012, M.strap, 0, ly, lz, 0.35 + i * 0.12);
-    for (const sx of [-1, 1]) ball(g, 0.0042, M.metal, sx * (0.03 - i * 0.001), ly + 0.001, lz);
-  }
-  box(g, 0.05, 0.088, 0.016, M.boot, 0, -0.858 + o, -0.086, 0.22);
-  return g;
-}
+const damp = (c, t, l, dt) => c + (t - c) * (1 - Math.exp(-l * dt));
+const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _pole = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _eu = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), ONE = V(1, 1, 1), DOWN = V(0, -1, 0);
 
-// Torso geometry spans y = 0 (hips) to y = 0.82 (head pivot).
-function buildTorso(M) {
-  const g = new THREE.Group();
-  // pelvis, belt with toothed buckle, belt loops
-  box(g, 0.345, 0.2, 0.225, M.pants, 0, 0.085, 0);
-  const hips = ball(g, 0.11, M.pants, 0, 0.13, 0); hips.scale.set(1.56, 0.92, 0.98);
-  box(g, 0.37, 0.055, 0.245, M.strap, 0, 0.185, 0);
-  box(g, 0.07, 0.045, 0.02, M.metal, 0, 0.185, -0.126);
-  for (let i = 0; i < 4; i++) box(g, 0.006, 0.03, 0.01, M.strap, -0.024 + i * 0.016, 0.185, -0.137);
-  for (const sx of [-1, 1]) for (const z of [-0.07, 0.07]) box(g, 0.014, 0.075, 0.03, M.pants, sx * 0.135, 0.19, z);
-  // abdomen and chest
-  const ab = tube(g, [0, 0.19, 0], [0, 0.43, 0.004], 0.168, 0.186, M.uniform, 16, false); ab.scale.set(1.06, 1, 0.72);
-  box(g, 0.43, 0.3, 0.245, M.uniform, 0, 0.57, 0.0);
-  ball(g, 0.085, M.uniform, 0.263, 0.56, 0.012);
-  ball(g, 0.085, M.uniform, -0.263, 0.56, 0.012);
-  box(g, 0.46, 0.1, 0.22, M.uniform, 0, 0.69, 0.004);
-  // groin protector hanging from the belt
-  box(g, 0.175, 0.125, 0.03, M.vest, 0, 0.105, -0.112);
-  box(g, 0.115, 0.085, 0.022, M.plate, 0, 0.108, -0.128);
-  for (const sx of [-1, 1]) ball(g, 0.006, M.metal, sx * 0.07, 0.15, -0.128);
-  // collar and neck gaiter with soft folds
-  vcyl(g, 0.078, 0.07, M.uniform, 0, 0.755, 0.0, 14);
-  vcyl(g, 0.06, 0.1, M.cloth, 0, 0.79, -0.004, 14);
-  for (const y of [0.755, 0.778, 0.8]) { const r = ring(g, 0.061 - (y - 0.755) * 0.08, 0.007, M.cloth, 0, y, -0.004, 14); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.08, 1); }
-  // plate carrier: cummerbund, front and back plate bags with MOLLE webbing
-  box(g, 0.415, 0.17, 0.265, M.vest, 0, 0.42, 0.0);
-  for (let i = 0; i < 3; i++) { box(g, 0.42, 0.012, 0.012, M.webbing, 0, 0.365 + i * 0.05, -0.135); box(g, 0.42, 0.012, 0.012, M.webbing, 0, 0.365 + i * 0.05, 0.135); }
-  box(g, 0.305, 0.35, 0.05, M.vest, 0, 0.555, -0.142);
-  box(g, 0.28, 0.3, 0.022, M.plate, 0, 0.56, -0.158);
-  for (let i = 0; i < 4; i++) box(g, 0.27, 0.016, 0.007, M.webbing, 0, 0.63 + i * 0.03, -0.171);
-  for (const sx of [-1, 1]) {
-    box(g, 0.022, 0.3, 0.02, M.vest, sx * 0.066, 0.56, -0.166);
-    box(g, 0.075, 0.17, 0.04, M.vest, sx * 0.208, 0.5, -0.055, 0, sx * 0.55, 0);
-    box(g, 0.05, 0.11, 0.03, M.pouch, sx * 0.19, 0.455, -0.132, 0, sx * 0.45, 0);
+export class SoldierRig {
+  constructor(team, gunId, { shadows = true, low = false, first = false } = {}) {
+    this.low = low; this.group = new THREE.Group();
+    this.bones = makeBones(); this.group.add(this.bones[0]); this.group.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(this.bones), mats = teamMats(team);
+    const add = (geo, m, cast) => { const o = new THREE.SkinnedMesh(geo, m); o.bind(skeleton, new THREE.Matrix4()); o.castShadow = cast; o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.7); if (first) o.frustumCulled = false; this.group.add(o); return o; };
+    if (first) {
+      this.body = add(lowerGeometry(low), mats, false);
+      // casts the whole figure's shadow without being drawn itself
+      if (shadows) shadowOnly(add(bodyGeometry(low), new THREE.MeshBasicMaterial(), true));
+    } else this.body = add(bodyGeometry(low), mats, shadows);
+    this.body.receiveShadow = false;
+    this.first = first; this.shadows = shadows; this.skeleton = skeleton;
+    this.gun = new THREE.Group(); this.group.add(this.gun); this.muzzle = new THREE.Object3D(); this.gun.add(this.muzzle);
+    this.pose = newPose(); this.setGun(gunId); this.reset();
   }
-  box(g, 0.305, 0.35, 0.05, M.vest, 0, 0.555, 0.142);
-  box(g, 0.28, 0.3, 0.022, M.plate, 0, 0.56, 0.158);
-  // shoulder straps, pads and side-release buckles
-  for (const sx of [-1, 1]) {
-    box(g, 0.08, 0.032, 0.21, M.vest, sx * 0.115, 0.738, 0.004);
-    box(g, 0.084, 0.065, 0.075, M.vest, sx * 0.115, 0.712, -0.118, 0.32);
-    box(g, 0.084, 0.022, 0.07, M.strap, sx * 0.115, 0.697, -0.146, 0.32);
-    box(g, 0.06, 0.034, 0.03, M.plate, sx * 0.115, 0.75, -0.07);
-    box(g, 0.086, 0.03, 0.14, M.uniform, sx * 0.115, 0.72, 0.05);
+  dispose() { this.skeleton.dispose(); }
+  setGun(id) {
+    const G = this.G = soldierGun(id, this.low), glove = gloveMaterial();
+    for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) o?.removeFromParent();
+    const show = (o) => { o.traverse((q) => { if (q.isMesh) { q.castShadow = this.shadows && q.castShadow; } }); return o; };
+    this.gunBody = show(G.body.clone()); this.mag = show(G.mag.clone()); this.mag.position.copy(G.model.magHome); this.mag.rotation.copy(G.model.magHomeRot); this.mag.visible = G.magIdle;
+    const hand = (g) => { const m = new THREE.Mesh(g, glove); m.castShadow = this.shadows; return m; };
+    this.handR = hand(G.hands.R); this.handL = hand(G.hands.L); this.handM = hand(G.hands.M); this.handM.visible = false;
+    this.handR.position.copy(G.fit.right.pos); this.handR.quaternion.copy(G.fit.right.rot);
+    this.gun.add(this.gunBody, this.mag, this.handR, this.handL, this.handM); this.muzzle.position.copy(G.muzzle);
+    this.model = { ...G.model, mag: this.mag };
+    if (this.first) for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) { if (!this.shadows) o.visible = false; else o.traverse((q) => { if (q.isMesh) shadowOnly(q); }); }
   }
-  // three magazine pouches with flaps, bungee retention and magazine tops
-  for (const x of [-0.102, 0, 0.102]) {
-    box(g, 0.088, 0.14, 0.046, M.pouch, x, 0.392, -0.176);
-    box(g, 0.092, 0.042, 0.052, M.vest, x, 0.455, -0.178, 0.1);
-    box(g, 0.094, 0.018, 0.056, M.webbing, x, 0.431, -0.178);
-    box(g, 0.06, 0.026, 0.03, M.gun, x, 0.471, -0.17);
-    box(g, 0.014, 0.034, 0.012, M.plate, x, 0.445, -0.206);
-    for (const sx of [-1, 1]) tube(g, [x + sx * 0.034, 0.44, -0.201], [x + sx * 0.03, 0.36, -0.201], 0.0035, 0.0035, M.strap, 6, false);
+  reset() {
+    Object.assign(this, { phase: 0, crouch: 0, move: 0, run: 0, aim: 0, kick: 0, kickV: 0, fwd: 0, side: 0, air: 0, slide: 0, rel: 0, t: Math.random() * 20, dead: null, drop: 0 });
+    this.group.position.y = 0; this.gun.visible = true;
   }
-  // admin pouch, zipper, team patch and IR tab
-  box(g, 0.17, 0.072, 0.026, M.pouch, 0.04, 0.505, -0.182);
-  box(g, 0.172, 0.012, 0.03, M.strap, 0.04, 0.535, -0.183);
-  box(g, 0.158, 0.005, 0.006, M.gun, 0.04, 0.496, -0.197);
-  box(g, 0.046, 0.03, 0.006, M.accent, 0.088, 0.508, -0.197);
-  // radio on the left chest with speaker grille, knobs, antenna and PTT
-  box(g, 0.056, 0.125, 0.04, M.gun, -0.168, 0.63, -0.172, 0, 0.2);
-  box(g, 0.042, 0.06, 0.008, M.plate, -0.172, 0.642, -0.194, 0, 0.2);
-  for (let i = 0; i < 4; i++) box(g, 0.038, 0.004, 0.006, M.strap, -0.173, 0.622 + i * 0.008, -0.198, 0, 0.2);
-  vcyl(g, 0.009, 0.014, M.strap, -0.186, 0.702, -0.166, 8);
-  vcyl(g, 0.0045, 0.23, M.rubber, -0.192, 0.815, -0.166, 6);
-  ball(g, 0.007, M.rubber, -0.192, 0.932, -0.166);
-  box(g, 0.032, 0.062, 0.024, M.gun, -0.115, 0.705, -0.142, 0.32);
-  tube(g, [-0.16, 0.69, -0.185], [-0.125, 0.715, -0.17], 0.004, 0.004, M.rubber, 6, false);
-  // hydration pack: main bag, bladder bulge, compression straps, MOLLE, hose
-  box(g, 0.3, 0.36, 0.14, M.pouch, 0, 0.53, 0.235);
-  const bladder = ball(g, 0.13, M.pouch, 0, 0.5, 0.3); bladder.scale.set(1.08, 1.16, 0.46);
-  box(g, 0.27, 0.06, 0.13, M.vest, 0, 0.7, 0.23);
-  box(g, 0.2, 0.035, 0.045, M.strap, 0, 0.762, 0.222);
-  box(g, 0.05, 0.04, 0.04, M.rubber, 0, 0.77, 0.252);
-  for (const sx of [-1, 1]) {
-    box(g, 0.028, 0.37, 0.15, M.strap, sx * 0.128, 0.53, 0.235);
-    box(g, 0.036, 0.032, 0.06, M.plate, sx * 0.148, 0.585, 0.235);
-    box(g, 0.036, 0.032, 0.06, M.plate, sx * 0.148, 0.455, 0.235);
-  }
-  for (let i = 0; i < 4; i++) box(g, 0.21, 0.014, 0.008, M.webbing, 0, 0.44 + i * 0.05, 0.305);
-  box(g, 0.17, 0.1, 0.045, M.vest, 0, 0.41, 0.325);
-  box(g, 0.172, 0.02, 0.05, M.strap, 0, 0.445, 0.326);
-  box(g, 0.01, 0.32, 0.01, M.gun, 0.058, 0.555, 0.308);
-  tube(g, [0.1, 0.725, 0.258], [0.142, 0.79, 0.1], 0.0075, 0.0075, M.rubber, 7, false);
-  tube(g, [0.142, 0.79, 0.1], [0.108, 0.762, -0.06], 0.0075, 0.0075, M.rubber, 7, false);
-  tube(g, [0.108, 0.762, -0.06], [0.13, 0.67, -0.145], 0.0075, 0.0075, M.rubber, 7, false);
-  ball(g, 0.012, M.plate, 0.13, 0.66, -0.15);
-  // frag grenades on the right hip, smoke grenade on the left
-  for (let i = 0; i < 2; i++) {
-    const gx = 0.135 + i * 0.046;
-    vcyl(g, 0.024, 0.07, M.plate, gx, 0.235, 0.186, 10);
-    const cap = ball(g, 0.024, M.plate, gx, 0.27, 0.186); cap.scale.set(1, 0.7, 1);
-    vcyl(g, 0.012, 0.02, M.metal, gx, 0.292, 0.186, 8);
-    box(g, 0.008, 0.052, 0.012, M.metal, gx + 0.018, 0.275, 0.186, 0, 0, 0.15);
-    ring(g, 0.008, 0.0018, M.metal, gx - 0.014, 0.302, 0.186, 10);
-    box(g, 0.03, 0.014, 0.05, M.strap, gx, 0.24, 0.186);
-  }
-  vcyl(g, 0.023, 0.088, M.pouch, -0.135, 0.232, 0.182, 10);
-  vcyl(g, 0.01, 0.022, M.plate, -0.135, 0.287, 0.182, 8);
-  box(g, 0.008, 0.046, 0.012, M.metal, -0.152, 0.272, 0.182, 0, 0, -0.15);
-  ring(g, 0.008, 0.0018, M.metal, -0.12, 0.3, 0.182, 10);
-  // dump pouch, carabiner and tourniquet on the belt
-  box(g, 0.2, 0.11, 0.07, M.pouch, 0, 0.2, 0.185);
-  box(g, 0.205, 0.03, 0.075, M.vest, 0, 0.252, 0.185);
-  ring(g, 0.014, 0.004, M.metal, -0.17, 0.155, 0.095, 10).rotation.y = Math.PI / 2;
-  box(g, 0.02, 0.1, 0.03, M.rubber, -0.186, 0.14, -0.03, 0.1);
-  return g;
-}
+  shot() { this.kickV += 5; }
 
-// Head geometry is built around the head pivot (neck top at y = -0.08).
-function buildHead(M) {
-  const g = new THREE.Group();
-  // skull in a balaclava with an eye opening, nose and mask
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.104, 18, 14), M.cloth);
-  skull.scale.set(0.9, 1.08, 1.0); skull.position.set(0, 0.045, 0.004); g.add(skull);
-  const jaw = ball(g, 0.086, M.cloth, 0, -0.05, 0.0); jaw.scale.set(1.02, 0.95, 1.06);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), M.skin);
-  face.scale.set(0.82, 0.42, 0.98); face.position.set(0, 0.036, -0.012); g.add(face);
-  const nose = ball(g, 0.02, M.skin, 0, 0.018, -0.103); nose.scale.set(0.85, 1.15, 0.9);
-  box(g, 0.085, 0.055, 0.022, M.cloth, 0, -0.024, -0.088, 0.15);
-  box(g, 0.07, 0.06, 0.03, M.cloth, 0, -0.075, -0.058, 0.3);
-  // goggles: rubber frame, tinted lens, dark iris band, strap and side clips
-  box(g, 0.185, 0.066, 0.03, M.rubber, 0, 0.05, -0.101);
-  box(g, 0.168, 0.046, 0.016, M.goggles, 0, 0.05, -0.118);
-  box(g, 0.094, 0.014, 0.007, M.lens, 0, 0.056, -0.127);
-  for (const sx of [-1, 1]) {
-    box(g, 0.022, 0.052, 0.036, M.rubber, sx * 0.097, 0.05, -0.09, 0, sx * 0.45);
-    box(g, 0.014, 0.052, 0.052, M.rubber, sx * 0.104, 0.05, -0.028, 0, sx * 0.25);
+  // Bends one leg so the ankle reaches (x, y, z) in body space; toe pitches the foot.
+  leg(side, x, y, z, toe, out, toeOut, rise = 0) {
+    const L = side < 0 ? B.legL : B.legR, b = this.bones, P = b[B.pelvis];
+    _m.compose(P.position, P.quaternion, ONE); const hip = _a.copy(b[L].position).applyMatrix4(_m), ankle = _b.set(x, y, z);
+    solveElbow(hip, ankle, THIGH, SHIN, _pole.set(out * side, 0.12 + rise, -1), _c, false);
+    // thigh, shin and foot all keep their knees and toes facing the same way
+    const face = _d.set(out * side, 0, -1); _q2.copy(P.quaternion).invert();
+    const up = _e.subVectors(_c, hip); boneDown(up, face, _q); b[L].quaternion.copy(_q2).multiply(_q);
+    const thighQ = _q.clone(); boneDown(_e.subVectors(ankle, _c), face, _q); b[L + 1].quaternion.copy(thighQ.invert()).multiply(_q);
+    _q2.copy(_q).invert(); _q.setFromEuler(_eu.set(toe, -toeOut * side, 0, 'YXZ')); b[L + 2].quaternion.copy(_q2).multiply(_q);
   }
-  const gstrap = ring(g, 0.1, 0.008, M.strap, 0, 0.05, 0.006, 18); gstrap.rotation.x = Math.PI / 2; gstrap.scale.set(1, 1.1, 1);
-  // FAST helmet: high-cut dome, rim, retention band, side rails, NVG shroud, counterweight
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.136, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M.helmet);
-  helm.scale.set(1.0, 0.86, 1.08); helm.position.set(0, 0.062, 0.014); g.add(helm);
-  const rim = ring(g, 0.134, 0.012, M.helmet, 0, 0.068, 0.014, 24); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.08, 1);
-  const band = ring(g, 0.129, 0.007, M.strap, 0, 0.106, 0.014, 24); band.rotation.x = Math.PI / 2; band.scale.set(1, 1.08, 1);
-  for (const sx of [-1, 1]) {
-    box(g, 0.018, 0.032, 0.115, M.gun, sx * 0.124, 0.108, 0.022);
-    for (let i = 0; i < 4; i++) box(g, 0.021, 0.012, 0.016, M.strap, sx * 0.125, 0.108, -0.018 + i * 0.028);
-    rivet(g, 0.0042, M.metal, sx * 0.126, 0.134, 0.07, 'x', 0.007);
-    box(g, 0.006, 0.045, 0.05, M.accent, sx * 0.122, 0.09, 0.088, 0, sx * -0.35, 0);
-    box(g, 0.008, 0.012, 0.05, M.strap, sx * 0.123, 0.15, 0.022);
+  // Places an arm between the shoulder and a wrist given in body space.
+  arm(side, wrist, chestM, chestQ, pole) {
+    const A = side < 0 ? B.armL : B.armR, b = this.bones, sh = _a.set(SHOULDER[0] * side, SHOULDER[1] - CHEST_Y, SHOULDER[2]).applyMatrix4(chestM);
+    solveElbow(sh, wrist, UP_LEN, FORE_LEN, pole, _c, true);
+    const inv = _m.copy(chestM).invert(); _q2.copy(chestQ).invert();
+    const ref = _d.set(0, 0, -1).applyQuaternion(chestQ);
+    b[A].position.copy(sh).applyMatrix4(inv); aimQuat(_e.subVectors(_c, sh), ref, _q); b[A].quaternion.copy(_q2).multiply(_q);
+    b[A + 1].position.copy(_c).applyMatrix4(inv); aimQuat(_e.subVectors(wrist, _c), ref, _q); b[A + 1].quaternion.copy(_q2).multiply(_q);
   }
-  box(g, 0.054, 0.05, 0.028, M.gun, 0, 0.146, -0.098, -0.52);
-  box(g, 0.032, 0.02, 0.014, M.metal, 0, 0.158, -0.118, -0.52);
-  for (const sx of [-1, 1]) rivet(g, 0.0032, M.metal, sx * 0.019, 0.136, -0.11, 'z', 0.006);
-  box(g, 0.1, 0.008, 0.075, M.strap, 0, 0.177, 0.022);
-  box(g, 0.108, 0.062, 0.036, M.pouch, 0, 0.115, 0.156);
-  box(g, 0.112, 0.016, 0.04, M.vest, 0, 0.143, 0.156);
-  ball(g, 0.005, M.metal, 0, 0.136, 0.176);
-  // bungee cords over the helmet
-  for (const sx of [-1, 1]) {
-    tube(g, [sx * 0.124, 0.122, -0.02], [sx * 0.07, 0.17, 0.03], 0.0035, 0.0035, M.strap, 6, false);
-    tube(g, [sx * 0.124, 0.122, 0.06], [sx * 0.06, 0.172, 0.05], 0.0035, 0.0035, M.strap, 6, false);
-  }
-  // headset: ear cups, pads, neckband, boom microphone and cable
-  for (const sx of [-1, 1]) {
-    xcyl(g, 0.036, 0.032, M.gun, sx * 0.112, 0.012, 0.014, 14);
-    xcyl(g, 0.038, 0.012, M.rubber, sx * 0.097, 0.012, 0.014, 14);
-    xcyl(g, 0.02, 0.012, M.plate, sx * 0.13, 0.012, 0.014, 10);
-    box(g, 0.012, 0.06, 0.014, M.strap, sx * 0.108, 0.05, 0.014);
-  }
-  tube(g, [0.112, 0.0, 0.04], [0.09, -0.02, 0.092], 0.007, 0.007, M.gun, 7, false);
-  tube(g, [0.09, -0.02, 0.092], [0, -0.024, 0.112], 0.007, 0.007, M.gun, 7, false);
-  tube(g, [-0.09, -0.02, 0.092], [-0.112, 0.0, 0.04], 0.007, 0.007, M.gun, 7, false);
-  tube(g, [-0.112, 0.0, -0.022], [-0.09, -0.052, -0.086], 0.0045, 0.0045, M.gun, 7, false);
-  tube(g, [-0.09, -0.052, -0.086], [-0.032, -0.058, -0.11], 0.0045, 0.0045, M.gun, 7, false);
-  ball(g, 0.011, M.rubber, -0.028, -0.058, -0.112);
-  tube(g, [0.122, 0.0, 0.03], [0.118, -0.06, 0.06], 0.0035, 0.0035, M.rubber, 6, false);
-  // chin strap
-  for (const sx of [-1, 1]) {
-    tube(g, [sx * 0.102, 0.06, -0.012], [sx * 0.064, -0.088, -0.03], 0.006, 0.006, M.strap, 6, false);
-  }
-  const chin = ball(g, 0.02, M.strap, 0, -0.098, -0.022); chin.scale.set(1.3, 0.55, 1.1);
-  return g;
-}
 
-const partCache = {};
-export function getSoldierParts(team) {
-  if (partCache[team]) return partCache[team];
-  const M = teamMats(team);
-  const parts = {
-    thighL: bake(buildThigh(M, -1)),
-    thighR: bake(buildThigh(M, 1)),
-    shinL: bake(buildShin(M, -1)),
-    shinR: bake(buildShin(M, 1)),
-    torso: bake(buildTorso(M)),
-    head: bake(buildHead(M))
-  };
-  partCache[team] = parts;
-  return parts;
-}
+  // s: { speed, fwd, side, crouch, aiming, pitch, reload (0..1 or -1), empty, grounded, sprint }
+  update(dt, s) {
+    const b = this.bones, G = this.G; this.t += dt; const t = this.t;
+    this.crouch = damp(this.crouch, s.crouch ? 1 : 0, 9, dt); this.aim = damp(this.aim, s.aiming ? 1 : 0, s.aiming ? 13 : 5, dt); this.slide = damp(this.slide, s.slide ? 1 : 0, 11, dt); const sl = this.slide; this.air = damp(this.air, s.grounded === false ? 1 : 0, 10, dt);
+    this.fwd = damp(this.fwd, s.fwd || 0, 9, dt); this.side = damp(this.side, s.side || 0, 9, dt); this.rel = damp(this.rel, s.reload >= 0 ? 1 : 0, 9, dt);
+    const speed = Math.hypot(this.fwd, this.side), mv = this.move = sstep(0.15, 1.1, speed) * (1 - sl), run = this.run = sstep(2.6, 5.6, speed), cr = this.crouch;
+    this.kickV += (-this.kick * 260 - this.kickV * 24) * Math.min(dt, 0.03); this.kick += this.kickV * Math.min(dt, 0.03); const kick = Math.max(0, this.kick);
 
-const armCache = new Map();
-// Arms, hands and a real gun model baked together in arms-group space.
-export function getArmsAndGun(team, gunId) {
-  const key = team + ':' + gunId;
-  if (armCache.has(key)) return armCache.get(key);
-  const M = teamMats(team);
-  const gun = GUNS[gunId] || GUNS.m4;
-  const model = buildGunModel(gun, defaultBuild(gun.id), { arms: false, low: true });
-  const root = new THREE.Group();
-  const holder = new THREE.Group();
-  root.add(holder);
-  holder.add(model.group);
-  model.group.updateMatrixWorld(true);
-  const bb = new THREE.Box3();
-  model.group.traverse((o) => { if (o.isMesh && o.visible) bb.expandByObject(o); });
-  const pistol = gun.cat === 'pistol';
-  const G = new THREE.Vector3(pistol ? 0.06 : 0.1, pistol ? -0.14 : -0.1, pistol ? -0.34 : 0.04 - bb.max.z);
-  holder.position.copy(G);
-  hands(model.group, model.rightGrip, model.leftGrip, { sleeve: M.uniform, glove: M.glove, accent: M.gloveDark, sleeveDark: M.pouch, noArm: true });
-  holder.updateMatrixWorld(true);
-  const toRoot = (p) => new THREE.Vector3(...p).add(G);
-  const rh = toRoot(model.rightGrip).add(new THREE.Vector3(0.02, 0.0, 0.03));
-  const lh = toRoot(model.leftGrip).add(new THREE.Vector3(-0.03, -0.03, 0.04));
-  const sR = [0.26, 0.0, 0.02], sL = [-0.26, 0.0, 0.02];
-  const eR = [(sR[0] + rh.x) / 2 + 0.09, (sR[1] + rh.y) / 2 - 0.14, (sR[2] + rh.z) / 2 + 0.1];
-  const eL = [(sL[0] + lh.x) / 2 - 0.06, (sL[1] + lh.y) / 2 - 0.15, (sL[2] + lh.z) / 2 + 0.08];
-  const addArm = (s, e, h, side) => {
-    // shoulder ball, upper arm, elbow, forearm and bloused cuff
-    ball(root, 0.08, M.uniform, s[0] - side * 0.012, s[1] + 0.006, s[2] + 0.004);
-    tube(root, s, e, 0.066, 0.055, M.uniform, 12, false);
-    ball(root, 0.056, M.uniform, e[0], e[1], e[2]);
-    tube(root, e, h, 0.055, 0.045, M.uniform, 12, false);
-    const back = [h[0] - e[0], h[1] - e[1], h[2] - e[2]];
-    const bl = Math.hypot(back[0], back[1], back[2]) || 1;
-    const cuff = [e[0] + back[0] * (1 - 0.085 / bl), e[1] + back[1] * (1 - 0.085 / bl), e[2] + back[2] * (1 - 0.085 / bl)];
-    capsule(root, cuff, [cuff[0] + back[0] * 0.035 / bl, cuff[1] + back[1] * 0.035 / bl, cuff[2] + back[2] * 0.035 / bl], 0.049, M.uniform, 9);
-    // elbow pad on the back of the elbow
-    box(root, 0.08, 0.085, 0.042, M.pouch, e[0] + side * 0.02, e[1] + 0.012, e[2] + 0.045, -0.5, side * 0.4, side * 0.22);
-    box(root, 0.05, 0.055, 0.03, M.plate, e[0] + side * 0.026, e[1] + 0.017, e[2] + 0.062, -0.5, side * 0.4, side * 0.22);
-    // shoulder pocket with flap and team patch
-    const px = s[0] + side * 0.05, py = s[1] - 0.06, pz = s[2] + 0.004;
-    box(root, 0.03, 0.085, 0.092, M.uniform, px, py, pz, 0, 0, side * 0.12);
-    box(root, 0.032, 0.026, 0.096, M.pants, px + side * 0.002, py + 0.034, pz, 0, 0, side * 0.12);
-    box(root, 0.006, 0.05, 0.05, M.accent, px + side * 0.014, py - 0.008, pz - 0.004, 0, 0, side * 0.12);
-    // Velcro cuff tab at the wrist
-    const wx = h[0] - back[0] * 0.06, wy = h[1] - back[1] * 0.06, wz = h[2] - back[2] * 0.06;
-    box(root, 0.03, 0.026, 0.03, M.strap, wx + side * 0.036, wy + 0.01, wz);
-  };
-  addArm(sR, eR, [rh.x, rh.y, rh.z], 1);
-  addArm(sL, eL, [lh.x, lh.y, lh.z], -1);
-  const baked = bake(root);
-  baked.userData.muzzle = model.muzzle.position.clone().add(G);
-  baked.userData.flashSize = model.flashSize;
-  armCache.set(key, baked);
-  return baked;
+    // ---- gait: each foot is planted while the body passes over it, then swings through
+    const duty = mix(0.62, 0.36, run), stride = (0.85 + speed * 0.36) * (1 - cr * 0.3); this.phase = (this.phase + (dt * speed) / stride) % 1;
+    const dx = speed > 0.01 ? this.side / speed : 0, dz = speed > 0.01 ? -this.fwd / speed : -1, reach = Math.min(0.52, (stride * duty) / 2) * (1 - cr * 0.25), ph = this.phase * Math.PI * 2;
+    const bounce = Math.cos(ph * 2 + 0.5) * mix(0.014, 0.034, run) * mv, sit = 0.385 * cr + mv * mix(0.022, 0.05, run) + 0.016;
+    const lean = mv * mix(0.05, 0.20, run) * (this.fwd / Math.max(0.5, speed)) + cr * 0.16, P = b[B.pelvis];
+    P.position.set(Math.sin(ph) * 0.018 * mv + this.side * 0.004, PELVIS_Y - sit + bounce - this.air * 0.02, cr * 0.05 - lean * 0.10);
+    P.position.y = mix(P.position.y, 0.27, sl); P.position.z = mix(P.position.z, 0.20, sl);
+    const twist = Math.sin(ph) * mix(0.07, 0.16, run) * mv, stand = (1 - mv) * -0.16;
+    P.quaternion.setFromEuler(_eu.set(-lean * 0.45 + 0.42 * sl, stand * (1 - sl) + twist * (this.fwd >= 0 ? 1 : -1), Math.sin(ph) * -0.035 * mv, 'YXZ'));
+    for (const sd of [-1, 1]) {
+      const u = (this.phase + (sd < 0 ? 0 : 0.5)) % 1; let k, lift = 0, toe = 0;
+      if (u < duty) { k = 1 - (2 * u) / duty; toe = sstep(-0.35, -1, k) * -mix(0.35, 0.6, run) + sstep(0.72, 1, k) * 0.24; lift = sstep(-0.45, -1, k) * mix(0.045, 0.075, run); }
+      else { const w = (u - duty) / (1 - duty), e = w * w * (3 - 2 * w); k = -1 + 2 * e; const up = Math.sin(Math.PI * Math.pow(w, 0.8)); lift = mix(0.045, 0.075, run) * (1 - w) * (1 - w) + up * mix(0.075, 0.24, run); toe = -mix(0.35, 0.75, run) * (1 - w) * (1 - w) + 0.24 * sstep(0.6, 1, w); }
+      // standing: left foot leads, right foot back and turned out
+      const sx = sd * mix(0.135, 0.17, cr), sz = sd < 0 ? mix(-0.13, -0.25, cr) : mix(0.13, 0.20, cr), sToe = sd > 0 ? -0.75 * cr : 0, sLift = sd > 0 ? 0.055 * cr : 0;
+      const x = mix(sx, sd * mix(0.10, 0.075, run) + dx * k * reach, mv), z = mix(sz, dz * k * reach + 0.01, mv), y = ANKLE_Y + mix(sLift, lift, mv) + this.air * (sd < 0 ? 0.20 : 0.08);
+      if (sl > 0.01) { // sliding: left leg out in front, right leg folded underneath
+        this.leg(sd, mix(x, sd < 0 ? -0.13 : 0.10, sl), mix(y, sd < 0 ? 0.13 : 0.10, sl), mix(z, sd < 0 ? -0.68 : -0.22, sl), mix(sToe, sd < 0 ? 0.75 : -0.5, sl), 0.12 + 0.5 * sl, 0.12, sl); continue;
+      }
+      this.leg(sd, x, y, z + this.air * (sd < 0 ? -0.12 : 0.1), mix(sToe, toe * (dz < 0 ? 1 : -0.6), mv) - this.air * 0.4, 0.12 + cr * 0.14, mix(sd < 0 ? 0.12 : 0.5, 0.08, mv));
+    }
+
+    // ---- spine: leans into a run, turns the gun shoulder back to aim, counters the hips
+    const relW = this.rel, aim = Math.max(this.aim, relW * 0.35), carry = run * (1 - this.aim) * (1 - relW), rest = (1 - aim) * (1 - carry), pitch = (s.pitch || 0) * aim;
+    const breathe = Math.sin(t * 1.7), blade = -0.30 * aim * (G.pistol ? 0.35 : 1) + 0.05 * rest;
+    b[B.torso].quaternion.setFromEuler(_eu.set(-lean * 0.35 + pitch * 0.18 - relW * 0.05 - kick * 0.03, blade * 0.35 - twist * 0.8 - stand * 0.6, Math.sin(ph) * 0.03 * mv - this.side * 0.012, 'YXZ'));
+    b[B.chest].quaternion.setFromEuler(_eu.set(-lean * 0.25 + pitch * 0.22 + breathe * 0.008 - aim * 0.05 - relW * 0.05 + kick * 0.05, blade * 0.65 - twist * 0.9 - stand * 0.4, 0, 'YXZ'));
+    b[B.chest].position.y = CHEST_Y - TORSO_Y + breathe * 0.0018;
+    // chest in body space
+    const M = _m2.compose(P.position, P.quaternion, ONE); for (const i of [B.torso, B.chest]) M.multiply(_m.compose(b[i].position, b[i].quaternion, ONE));
+    const chestM = (this._cm ||= new THREE.Matrix4()).copy(M), chestQ = (this._cq ||= new THREE.Quaternion()).setFromRotationMatrix(M);
+    // head stays level on the target; it drops to the sights when aiming and looks down to reload
+    _q.setFromEuler(_eu.set((s.pitch || 0) * 0.85 - aim * 0.03 - relW * 0.38 + Math.sin(t * 0.6) * 0.02 * rest, Math.sin(t * 0.37 + 1) * 0.16 * rest * (1 - mv) - relW * 0.10, aim * (G.pistol ? 0.03 : 0.13) * (1 - relW), 'YXZ'));
+    b[B.head].position.set(0.024 * aim * (1 - relW), HEAD_Y - CHEST_Y - 0.03 * aim, 0.004 - 0.035 * aim);
+    b[B.head].quaternion.copy(chestQ).invert().multiply(_q);
+
+    // ---- the gun: shouldered, carried low, or across the chest at a run
+    const sh = _a.set(0.108, 0.262, -0.055).applyMatrix4(chestM), g = this.gun, sw = Math.sin(ph), aimP = (s.pitch || 0) * aim;
+    if (G.pistol) g.position.set(mix(0.10, 0.02, aim), sh.y + mix(-0.17, 0.115, aim), -mix(0.27, 0.49, aim) + P.position.z);
+    else g.position.set(sh.x - 0.018 * aim, sh.y + mix(-0.075, 0.088, aim), sh.z - G.back * mix(0.93, 1, aim));
+    // turning about the shoulder keeps the butt in place
+    const rx = aimP - rest * 0.52 - carry * 0.42 + kick * 0.10 + breathe * 0.004, ry = rest * 0.34 + carry * 0.85, rz = carry * 0.30 + rest * 0.12;
+    _q.setFromEuler(_eu.set(rx, ry + sw * 0.06 * carry, rz + sw * 0.05 * carry, 'YXZ'));
+    const piv = _b.set(0, 0.0, G.pistol ? 0.40 : G.back), off = _c.copy(piv).applyQuaternion(_q); g.position.add(piv).sub(off); g.quaternion.copy(_q);
+    g.position.x += carry * 0.075; g.position.y += carry * -0.045 + Math.abs(sw) * 0.016 * carry; g.position.z += carry * -0.075 - 0.02 * rest + kick * 0.035;
+
+    // ---- reloading uses the same choreography as the first-person view
+    const md = this.model, o = this.pose; let left = G.fit.left, inHand = false;
+    if (s.reload >= 0) {
+      this.posed = true; o.gun.fill(0);
+      if (md.reload === 'shell' || md.reload === 'break') { const q = s.reload * 4; if (md.barrels) md.barrels.rotation.x = 0; shellPose(md, sstep(0, 0.12, s.reload) * (1 - sstep(0.9, 1, s.reload)), s.reload < 0.92 && s.reload > 0.05 && !md.barrels ? q % 1 : -1, o); }
+      else reloadPose(md, s.reload, !!s.empty, o);
+      _q.setFromEuler(_eu.set(o.gun[3] * 0.7 - 0.12, o.gun[4] * 0.8 + 0.10, o.gun[5] * 0.75, 'XYZ')); g.quaternion.multiply(_q);
+      g.position.x += o.gun[0] * 0.6 - 0.02; g.position.y += o.gun[1] * 0.6 - 0.03; g.position.z += o.gun[2] - 0.05;
+      if (o.left.on) { left = o.left; inHand = o.left.pose && md.mag.visible && o.left.pos.distanceTo(_d.copy(G.fit.mag.pos).applyEuler(md.mag.rotation).add(md.mag.position)) < 0.05; }
+    } else if (this.posed) { this.posed = false; this.mag.position.copy(md.magHome); this.mag.rotation.copy(md.magHomeRot); this.mag.visible = G.magIdle; }
+    this.handL.visible = !inHand; this.handM.visible = inHand;
+    for (const h of [this.handL, this.handM]) { h.position.copy(left.pos); h.quaternion.copy(left.rot); }
+    const right = o.right.on && s.reload >= 0 ? o.right : G.fit.right; this.handR.position.copy(right.pos); this.handR.quaternion.copy(right.rot);
+
+    // ---- arms follow the hands
+    const wr = (this._w ||= V());
+    wr.copy(right.pos).applyQuaternion(g.quaternion).add(g.position); this.arm(1, wr, chestM, chestQ, _pole.set(0.75, -1, 0.35));
+    wr.copy(left.pos).applyQuaternion(g.quaternion).add(g.position); this.arm(-1, wr, chestM, chestQ, _pole.set(-0.45, -1, 0.1));
+    this.drop = PELVIS_Y - P.position.y;
+  }
+
+  // Falling after a fatal hit. t: seconds since, dir: +1 forwards, -1 backwards
+  die(t, dir) {
+    const b = this.bones, P = b[B.pelvis];
+    if (!this.dead) {
+      const w = (o) => ({ p: o.position.clone(), q: o.quaternion.clone() });
+      this.dead = { from: b.map(w), gun: w(this.gun), side: Math.random() < 0.5 ? -1 : 1, r: Array.from({ length: 6 }, Math.random) };
+      if (this.posed) { this.mag.visible = this.G.magIdle; this.mag.position.copy(this.model.magHome); this.mag.rotation.copy(this.model.magHomeRot); }
+      this.handL.visible = this.handR.visible = this.handM.visible = false;
+      this.handL.visible = true; this.group.add(this.handL, this.handR); this.handR.visible = true;
+    }
+    const D = this.dead, r = D.r, sd = D.side;
+    // knees give first, then the body tips, lands, bounces a little and goes limp
+    const buckle = sstep(0, 0.32, t), tip = Math.pow(clamp((t - 0.10) / 0.62), 1.9), hit = clamp((t - 0.72) / 0.35), limp = sstep(0.05, 0.75, t), settle = Math.sin(hit * Math.PI) * (1 - hit) * 0.07;
+    const set = (i, x, y, z, k) => { b[i].quaternion.copy(D.from[i].q).slerp(_q.setFromEuler(_eu.set(x, y, z, 'YXZ')), k); };
+    const ground = 0.13, height = mix(PELVIS_Y - this.drop, 0.56, buckle * (1 - tip) + tip) * (1 - tip) + ground * tip + settle;
+    P.position.set(D.from[0].p.x + sd * 0.05 * tip, Math.min(D.from[0].p.y, height), D.from[0].p.z - dir * mix(0.05, 0.52, tip));
+    // facing down for a forward fall, up for a backward one, turned slightly to one side
+    P.quaternion.copy(D.from[0].q).slerp(_q.setFromEuler(_eu.set(-dir * (Math.PI / 2 - 0.05) , sd * 0.30 * tip, sd * (0.10 + r[0] * 0.22), 'YXZ')), Math.max(buckle * 0.18, tip));
+    const flex = buckle * (1 - tip * 0.75), F = dir > 0, loose = sstep(0.04, 0.55, tip);
+    // boots stay planted while the knees give, then the legs go slack
+    for (const s of [-1, 1]) {
+      const L = s < 0 ? B.legL : B.legR, k = s < 0 ? r[1] : r[2];
+      if (!D['f' + s]) { _m.identity(); for (const i of [0, L, L + 1]) _m.multiply(_m2.compose(D.from[i].p, D.from[i].q, ONE)); D['f' + s] = V().copy(b[L + 2].position).applyMatrix4(_m); }
+      const f = D['f' + s]; this.leg(s, f.x, Math.max(ANKLE_Y, f.y * (1 - buckle) + ANKLE_Y * buckle), f.z, 0, 0.25, 0.2);
+      const limb3 = [[(F ? 0.03 : 0.2 + k * 0.3), 0.1 * -s, s * (0.10 + k * 0.18)], [-(0.18 + k * 0.45), 0, 0], [-0.5, 0.35 * -s, 0]];
+      for (let i = 0; i < 3; i++) b[L + i].quaternion.slerp(_q.setFromEuler(_eu.set(...limb3[i], 'YXZ')), loose);
+    }
+    // whatever is lowest rests on the ground instead of sinking through it
+    let low = 0;
+    for (const L of [B.legL, B.legR]) {
+      _m.compose(P.position, P.quaternion, ONE);
+      for (let i = 0; i < 3; i++) { _m.multiply(_m2.compose(b[L + i].position, b[L + i].quaternion, ONE)); if (i) low = Math.max(low, (i === 1 ? 0.075 : 0.07) - _m.elements[13]); }
+      low = Math.max(low, 0.03 - _a.set(0, -0.05, -0.14).applyMatrix4(_m).y, 0.03 - _a.set(0, -0.06, 0.06).applyMatrix4(_m).y);
+    }
+    P.position.y += low;
+    set(B.torso, (F ? 0.05 : -0.05) - 0.3 * flex, 0.12 * sd * tip, 0.06 * sd * tip, limp); set(B.chest, -0.22 * flex + (F ? 0.06 : 0.02) * tip, 0.1 * sd * tip, 0, limp); set(B.head, F ? 0.25 : 0.12, sd * (0.4 + r[3] * 0.5) * tip, 0.12 * sd * tip, limp);
+    // arms drop from the gun and trail behind the fall
+    const M = _m2.compose(P.position, P.quaternion, ONE); for (const i of [B.torso, B.chest]) M.multiply(_m.compose(b[i].position, b[i].quaternion, ONE));
+    const cm = this._cm.copy(M), cq = this._cq.setFromRotationMatrix(M), w = this._w;
+    for (const s of [-1, 1]) {
+      const h = s < 0 ? this.handL : this.handR, k = s < 0 ? r[4] : r[5], start = (this._ws ||= {})[s] ||= V();
+      if (!D['w' + s]) { D['w' + s] = V().copy(h.position).applyQuaternion(D.gun.q).add(D.gun.p); D['q' + s] = D.gun.q.clone().multiply(h.quaternion); }
+      start.copy(D['w' + s]); w.set(s * (0.40 + k * 0.10), 0.12 + k * 0.30, (F ? -0.04 : 0.03)).applyMatrix4(cm); w.lerpVectors(start, w, sstep(0, 0.6, t)); w.y = Math.max(0.045, w.y);
+      this.arm(s, w, cm, cq, _pole.set(s, -0.2, F ? -0.3 : 0.6).applyQuaternion(cq)); h.position.copy(w);
+      _e.set(0, 0, -1).applyQuaternion(b[s < 0 ? B.foreL : B.foreR].quaternion).applyQuaternion(cq); aimQuat(_e, _d.set(0, F ? 1 : 1, 0.15), _q); h.quaternion.copy(D['q' + s]).slerp(_q, sstep(0, 0.5, t));
+    }
+    // the gun slips out of the hands and lands flat beside the body
+    const gd = clamp((t - 0.08) / 0.55), g = this.gun, land = V(0.42 * sd, 0.035, D.gun.p.z * 0.5 - dir * 0.25);
+    g.position.lerpVectors(D.gun.p, land, gd); g.position.y = mix(D.gun.p.y, land.y, gd * gd) + Math.sin(clamp((t - 0.63) / 0.2) * Math.PI) * 0.03;
+    g.quaternion.copy(D.gun.q).slerp(_q.setFromEuler(_eu.set(0, 0.7 * sd, 1.5 * sd, 'YXZ')), sstep(0, 1, gd));
+  }
+  // back on their feet: hands return to the gun
+  revive() { this.gun.add(this.handR, this.handL); this.reset(); this.handR.visible = this.handL.visible = true; }
+}
+// orientation of a leg bone: -Y runs along dir, the front of the knee looks towards face
+const _bx = V(), _by = V(), _bz = V();
+function boneDown(dir, face, out) {
+  _by.copy(dir).normalize().negate(); _bz.copy(face).negate(); _bz.addScaledVector(_by, -_bz.dot(_by));
+  if (_bz.lengthSq() < 1e-6) _bz.set(0, 0, 1); _bz.normalize(); _bx.crossVectors(_by, _bz);
+  return out.setFromRotationMatrix(_m.makeBasis(_bx, _by, _bz));
 }

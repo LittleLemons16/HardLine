@@ -2,7 +2,6 @@
 // procedural surface textures, hands, optics, muzzle devices and magazines.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------------------------------------------------------------- textures
 function makeTex(size, draw, srgb = false) {
@@ -148,18 +147,14 @@ export function colorTex(kind) {
     for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? 70 : 255},${Math.random() < 0.5 ? 70 : 255},${Math.random() < 0.5 ? 70 : 255},0.07)`; const x = Math.random() * S, y = Math.random() * S; g.beginPath(); g.ellipse(x, y, 8 + Math.random() * 30, 4 + Math.random() * 14, Math.random() * 3, 0, 7); g.fill(); }
     for (let i = 0; i < 70; i++) { g.strokeStyle = Math.random() < 0.6 ? 'rgba(255,255,255,0.22)' : 'rgba(60,60,60,0.18)'; g.lineWidth = 0.6 + Math.random(); const x = Math.random() * S, y = Math.random() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 46, y + (Math.random() - 0.5) * 10); g.stroke(); }
   } else {
-    const base = { sleeve: ['#55613f', ['#48533a', '#687253', '#7b6c4c', '#3b4430', '#5e5a3f']], glove: ['#6d6151', ['#7d705e', '#574c3f', '#8a7c69', '#4a4036']], weaveCamo: ['#d8d8d2', ['#b9bcae', '#efefe6', '#9ea391', '#cbc7b4']] }[kind] || ['#808080', ['#707070', '#909090']];
+    const base = { weaveCamo: ['#d8d8d2', ['#b9bcae', '#efefe6', '#9ea391', '#cbc7b4']] }[kind] || ['#808080', ['#707070', '#909090']];
     g.fillStyle = base[0]; g.fillRect(0, 0, S, S);
-    const cols = base[1], n = kind === 'glove' ? 1700 : 110;
-    for (let i = 0; i < n; i++) {
-      const x = Math.random() * S, y = Math.random() * S;
-      if (kind === 'glove') { const v = 90 + Math.random() * 80 | 0; g.fillStyle = `rgba(${v},${v - 8},${v - 16},${(0.1 + Math.random() * 0.2).toFixed(2)})`; g.beginPath(); g.arc(x, y, 1 + Math.random() * 3, 0, 7); g.fill(); }
-      else {
-        const rx = kind === 'sleeve' ? 8 + Math.random() * 26 : 10 + Math.random() * 34, ry = kind === 'sleeve' ? 5 + Math.random() * 13 : 6 + Math.random() * 16, a = Math.random() * 3;
-        g.fillStyle = cols[i % cols.length]; g.globalAlpha = 0.62 + Math.random() * 0.3;
-        for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, 7); g.fill(); }
-        g.globalAlpha = 1;
-      }
+    const cols = base[1];
+    for (let i = 0; i < 110; i++) {
+      const x = Math.random() * S, y = Math.random() * S, rx = 10 + Math.random() * 34, ry = 6 + Math.random() * 16, a = Math.random() * 3;
+      g.fillStyle = cols[i % cols.length]; g.globalAlpha = 0.62 + Math.random() * 0.3;
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, 7); g.fill(); }
+      g.globalAlpha = 1;
     }
     for (let y = 0; y < S; y += 2) { g.fillStyle = y % 4 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)'; g.fillRect(0, y, S, 1); }
     for (let x = 0; x < S; x += 2) { g.fillStyle = x % 4 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.04)'; g.fillRect(x, 0, 1, S); }
@@ -188,10 +183,7 @@ export const MAT = {
   steel: texMat(0xbcc2ca, 1, 0.24, 'parker', 0.25, 1, { envMapIntensity: 1.6 }),
   blackPoly: texMat(0x26272a, 0.1, 0.62, 'stipple', 0.65, 1, { envMapIntensity: 0.95 }),
   rubber: texMat(0x18181a, 0, 0.93, 'knurl', 0.8, 1, { envMapIntensity: 0.4 }),
-  sleeve: texMat(0xffffff, 0, 0.97, 'weave', 0.75, 1, { map: colorTex('sleeve'), envMapIntensity: 0.45 }),
   sleeveDark: texMat(0x4a4f42, 0, 0.97, 'weave', 0.75, 1, { envMapIntensity: 0.4 }),
-  glove: texMat(0xc2b8a8, 0.02, 0.86, 'leather', 0.4, 1, { map: colorTex('glove'), envMapIntensity: 0.55 }),
-  gloveAccent: texMat(0x242322, 0.1, 0.55, 'stipple', 0.45, 1, { envMapIntensity: 1.0 }),
   skin: std(0x9a755b, 0, 0.78),
   lens: std(0x223344, 0.9, 0.1, { transparent: true, opacity: 0.55 }),
   lensClear: std(0x3b6a94, 0.95, 0.04, { transparent: true, opacity: 0.2, envMapIntensity: 1.8 }),
@@ -339,119 +331,6 @@ export function rivet(parent, r, mat, x, y, z, axis = 'x', h = 0.005) {
   if (axis === 'x') return xcyl(parent, r, h, mat, x, y, z, 8);
   if (axis === 'y') return vcyl(parent, r, h, mat, x, y, z, 8);
   return cyl(parent, r, h, mat, x, y, z, 8);
-}
-
-// ---------------------------------------------------------------- hands & arms
-// One hand holding the pistol grip, one under the handguard. mats override the
-// sleeve/glove materials (soldier bodies pass team colours).
-export function hands(g, R, L, mats = {}) {
-  const sleeve = mats.sleeve || MAT.sleeve, glove = mats.glove || MAT.glove;
-  const accent = mats.accent || MAT.gloveAccent, sleeveDark = mats.sleeveDark || MAT.sleeveDark;
-  const [rx, ry, rz] = R, [lx, ly, lz] = L;
-  // Hands live in their own groups so the viewmodel can move the support hand
-  // (magazine swaps, pump, bolt) without moving the gun.
-  const RG = new THREE.Group(), LG = new THREE.Group();
-  g.add(RG, LG);
-  // Joints: groups that pivot at a knuckle but are drawn in gun space.
-  const joint = (parent, x, y, z) => {
-    const j = new THREE.Group(); j.position.set(x, y, z);
-    const inner = new THREE.Group(); inner.position.set(-x, -y, -z);
-    j.add(inner); parent.add(j); j.userData.joint = true; j.inner = inner; return j;
-  };
-  const index = joint(RG, rx + 0.036, ry + 0.039, rz - 0.008), fingersR = joint(RG, rx + 0.036, ry, rz - 0.012), thumbR = joint(RG, rx + 0.026, ry + 0.034, rz + 0.022);
-  const knuckles = joint(LG, lx + 0.008, ly - 0.040, lz), tips = joint(knuckles.inner, lx + 0.036, ly - 0.013, lz), thumbL = joint(LG, lx - 0.030, ly - 0.022, lz + 0.042);
-
-  // ---- right hand: firing grip. Palm on the right of the grip, fingers wrap
-  // around the front to the left, index finger rests along the trigger guard.
-  box(RG, 0.042, 0.082, 0.062, glove, rx + 0.019, ry + 0.002, rz + 0.016, -0.3);
-  // padded knuckle guard, palm pad and seam ridges on the back of the hand
-  for (let i = 0; i < 3; i++) box(RG, 0.011, 0.02, 0.018, accent, rx + 0.042, ry + 0.026 - i * 0.011, rz + 0.031 - i * 0.021, -0.3);
-  box(RG, 0.012, 0.032, 0.048, accent, rx + 0.041, ry - 0.02, rz + 0.014, -0.3);
-  capsule(RG, [rx + 0.039, ry + 0.035, rz + 0.032], [rx + 0.032, ry + 0.030, rz + 0.006], 0.019, glove);
-  const fy = [0.024, 0.003, -0.018];
-  for (let i = 0; i < 3; i++) {
-    const y = ry + fy[i];
-    ball(RG, 0.0092, accent, rx + 0.044, y, rz - 0.008);
-    capsule(RG, [rx + 0.040, y, rz - 0.008], [rx + 0.035, y, rz - 0.024], 0.0112, glove);
-    capsule(fingersR.inner, [rx + 0.035, y, rz - 0.024], [rx + 0.012, y - 0.002, rz - 0.031], 0.0107, glove);
-    capsule(fingersR.inner, [rx + 0.012, y - 0.002, rz - 0.031], [rx - 0.017, y - 0.003, rz - 0.022], 0.0098, glove);
-    ball(fingersR.inner, 0.0099, glove, rx - 0.017, y - 0.003, rz - 0.022);
-  }
-  // trigger finger rests along the receiver inside the guard
-  ball(RG, 0.0095, accent, rx + 0.041, ry + 0.040, rz - 0.004);
-  capsule(RG, [rx + 0.038, ry + 0.039, rz - 0.006], [rx + 0.034, ry + 0.040, rz - 0.026], 0.0108, glove);
-  capsule(index.inner, [rx + 0.034, ry + 0.040, rz - 0.026], [rx + 0.022, ry + 0.034, rz - 0.044], 0.0102, glove);
-  capsule(index.inner, [rx + 0.022, ry + 0.034, rz - 0.044], [rx + 0.008, ry + 0.028, rz - 0.052], 0.0094, glove);
-  // thumb wraps over the left side
-  capsule(RG, [rx + 0.026, ry + 0.034, rz + 0.022], [rx + 0.027, ry + 0.047, rz - 0.004], 0.0126, glove);
-  capsule(thumbR.inner, [rx + 0.027, ry + 0.047, rz - 0.004], [rx - 0.002, ry + 0.044, rz - 0.020], 0.0116, glove);
-  capsule(thumbR.inner, [rx - 0.002, ry + 0.044, rz - 0.020], [rx - 0.024, ry + 0.030, rz - 0.025], 0.0104, glove);
-  ball(thumbR.inner, 0.0105, glove, rx - 0.024, ry + 0.030, rz - 0.025);
-  // wrist, cuff strap and sleeve folds
-  const rw1 = [rx + 0.070, ry - 0.056, rz + 0.122];
-  capsule(RG, [rx + 0.030, ry - 0.008, rz + 0.042], rw1, 0.034, glove);
-  tube(RG, [rx + 0.050, ry - 0.031, rz + 0.079], [rx + 0.068, ry - 0.053, rz + 0.118], 0.0372, 0.0382, accent, 10, false);
-  box(RG, 0.03, 0.024, 0.026, accent, rx + 0.062, ry - 0.045, rz + 0.1, 0.68, 0, -0.35);
-  if (!mats.noArm) {
-    const e1 = [rx + 0.102, ry - 0.098, rz + 0.255], e2 = [rx + 0.142, ry - 0.145, rz + 0.46];
-    tube(RG, rw1, e1, 0.038, 0.049, sleeve, 12, false);
-    tube(RG, e1, e2, 0.049, 0.057, sleeve, 12, true);
-    tube(RG, [rx + 0.083, ry - 0.076, rz + 0.185], [rx + 0.091, ry - 0.085, rz + 0.2], 0.0465, 0.0475, sleeveDark, 12, false);
-    tube(RG, [rx + 0.123, ry - 0.121, rz + 0.365], [rx + 0.130, ry - 0.130, rz + 0.38], 0.0555, 0.0565, sleeveDark, 12, false);
-  }
-
-  // ---- left hand: support grip. Palm cupped under the handguard, fingers wrap
-  // from under the palm round the right side and up, thumb lies along the left.
-  box(LG, 0.056, 0.034, 0.09, glove, lx - 0.004, ly - 0.026, lz + 0.004, 0, 0, 0.2);
-  box(LG, 0.044, 0.012, 0.062, accent, lx - 0.014, ly - 0.045, lz + 0.008, 0, 0, 0.2);
-  for (let i = 0; i < 4; i++) {
-    const z = lz + 0.036 - i * 0.022;
-    ball(LG, 0.0094, accent, lx - 0.032, ly - 0.036, z);
-    capsule(LG, [lx - 0.032, ly - 0.036, z], [lx - 0.004, ly - 0.042, z], 0.011, glove);
-    capsule(knuckles.inner, [lx - 0.004, ly - 0.042, z], [lx + 0.024, ly - 0.033, z], 0.0106, glove);
-    capsule(knuckles.inner, [lx + 0.024, ly - 0.033, z], [lx + 0.036, ly - 0.013, z], 0.0102, glove);
-    capsule(tips.inner, [lx + 0.036, ly - 0.013, z], [lx + 0.028, ly + 0.008, z], 0.0096, glove);
-    ball(tips.inner, 0.0097, glove, lx + 0.028, ly + 0.008, z);
-  }
-  // thumb lies along the left side of the handguard
-  capsule(thumbL.inner, [lx - 0.030, ly - 0.022, lz + 0.042], [lx - 0.044, ly - 0.004, lz + 0.02], 0.0124, glove);
-  capsule(thumbL.inner, [lx - 0.044, ly - 0.004, lz + 0.02], [lx - 0.040, ly + 0.012, lz - 0.01], 0.0114, glove);
-  capsule(thumbL.inner, [lx - 0.040, ly + 0.012, lz - 0.01], [lx - 0.026, ly + 0.02, lz - 0.032], 0.0102, glove);
-  ball(thumbL.inner, 0.0103, glove, lx - 0.026, ly + 0.02, lz - 0.032);
-  // knuckle guard on the back of the hand
-  for (let i = 0; i < 3; i++) box(LG, 0.012, 0.02, 0.024, accent, lx - 0.034, ly - 0.028, lz + 0.03 - i * 0.023, 0, 0, 0.2);
-  // wrist, cuff strap and sleeve folds
-  const lw1 = [lx - 0.076, ly - 0.086, lz + 0.125];
-  capsule(LG, [lx - 0.036, ly - 0.040, lz + 0.050], lw1, 0.034, glove);
-  tube(LG, [lx - 0.054, ly - 0.060, lz + 0.083], [lx - 0.074, ly - 0.083, lz + 0.120], 0.0372, 0.0382, accent, 10, false);
-  box(LG, 0.03, 0.024, 0.026, accent, lx - 0.068, ly - 0.074, lz + 0.1, 0.68, 0, 0.35);
-  if (!mats.noArm) {
-    const e1 = [lx - 0.112, ly - 0.122, lz + 0.255], e2 = [lx - 0.172, ly - 0.172, lz + 0.465];
-    tube(LG, lw1, e1, 0.038, 0.049, sleeve, 12, false);
-    tube(LG, e1, e2, 0.049, 0.057, sleeve, 12, true);
-    tube(LG, [lx - 0.092, ly - 0.101, lz + 0.185], [lx - 0.100, ly - 0.110, lz + 0.2], 0.0465, 0.0475, sleeveDark, 12, false);
-    tube(LG, [lx - 0.149, ly - 0.148, lz + 0.368], [lx - 0.156, ly - 0.156, lz + 0.384], 0.0555, 0.0565, sleeveDark, 12, false);
-  }
-  if (mats.rig) {
-    mergeHand(RG); mergeHand(LG);
-    Object.assign(mats.rig, { handL: LG, handR: RG, fingers: { knuckles, tips, thumbL, index, fingersR, thumbR } });
-  }
-}
-
-// One mesh per material per joint.
-function mergeHand(group) {
-  const byMat = new Map(), joints = [], drop = [];
-  const inv = new THREE.Matrix4();
-  group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
-  (function walk(o) { for (const c of o.children) { if (c.userData.joint) joints.push(c); else if (c.isMesh) { if (!byMat.has(c.material)) byMat.set(c.material, []); byMat.get(c.material).push(c); drop.push(c); } else walk(c); } })(group);
-  for (const [mat, list] of byMat) {
-    const geos = list.map((o) => { const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return q.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); });
-    const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
-    geos.forEach((q) => q.dispose());
-    group.add(mesh);
-  }
-  for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
-  joints.forEach(mergeHand);
 }
 
 // ---------------------------------------------------------------- muzzle flash

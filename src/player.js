@@ -1,6 +1,7 @@
 // First-person controller: walk / sprint / tactical sprint / slide /
 // crouch / jump, camera bob, ADS FOV, recoil, flinch, health regen.
 import * as THREE from 'three';
+import { SoldierRig } from './soldier.js';
 
 const STAND_EYE = 1.62, CROUCH_EYE = 1.05, SLIDE_EYE = 0.82;
 const STAND_H = 1.8, CROUCH_H = 1.2;
@@ -24,6 +25,31 @@ export class Player {
     this._slideDir = new THREE.Vector3();
   }
 
+  // Your own body: legs and vest when you look down, and a full soldier's shadow on the ground.
+  buildBody() {
+    if (this.body) return;
+    const q = this.game.quality;
+    this.body = new SoldierRig('blue', 'm4', { shadows: q.shadows, low: q.mobile, first: true });
+    this.body.group.scale.setScalar(0.95);
+    this.game.scene.add(this.body.group);
+  }
+
+  updateBody(dt) {
+    const b = this.body, w = this.game.weapons;
+    if (!b) return;
+    b.group.visible = this.alive;
+    if (!this.alive) return;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = this.vel;
+    b.update(dt, {
+      fwd: -v.x * s - v.z * c, side: v.x * c - v.z * s, crouch: this.crouching, slide: this.sliding, grounded: this.grounded,
+      aiming: !this.sprinting, pitch: Math.max(-0.35, Math.min(0.5, this.pitch)), reload: -1
+    });
+    // the body stands a little behind the eyes, as a neck and shoulders would put it
+    const back = 0.25 + b.run * 0.08 + b.crouch * 0.10 + b.slide * 0.12 + Math.max(0, -this.pitch) * 0.05, side = this.leanOffset * 0.5;
+    b.group.position.set(this.pos.x + s * back + c * side, this.pos.y, this.pos.z + c * back - s * side);
+    b.group.rotation.set(0, this.yaw, 0);
+  }
+
   reset(spawn) {
     this.pos.set(spawn.x, 0, spawn.z);
     this.vel.set(0, 0, 0);
@@ -45,6 +71,7 @@ export class Player {
     this.recoilPitch = 0; this.recoilYaw = 0;
     this.flinchPitch = 0; this.flinchYaw = 0;
     this.swayPitch = 0; this.swayYaw = 0;
+    this.workPitch = 0; this.workRoll = 0;
     this.shake = 0;
     this.bobPhase = 0;
     this.bobAmount = 0;
@@ -107,6 +134,7 @@ export class Player {
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
 
     if (!this.alive) {
+      if (this.body) this.body.group.visible = false;
       this.updateDeathCamera(dt);
       return;
     }
@@ -268,6 +296,7 @@ export class Player {
     this.landDip = damp(this.landDip, 0, 8, dt);
 
     this.updateCamera(dt, input);
+    this.updateBody(dt);
   }
 
   startSlide() {
@@ -334,9 +363,9 @@ export class Player {
     );
     cam.rotation.order = 'YXZ';
     cam.rotation.set(
-      this.pitch + this.recoilPitch + this.flinchPitch + this.swayPitch + sy,
+      this.pitch + this.recoilPitch + this.flinchPitch + this.swayPitch + this.workPitch * (settings.headBob ?? 1) + sy,
       this.yaw - this.recoilYaw + this.flinchYaw + this.swayYaw + sx,
-      this.roll - this.lean * 0.2
+      this.roll - this.lean * 0.2 + this.workRoll * (settings.headBob ?? 1)
     );
 
     // FOV

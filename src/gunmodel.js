@@ -3,7 +3,8 @@
 // Convention: barrel points to -Z, origin on the bore line.
 import * as THREE from 'three';
 import { CAMOS, ATTACHMENTS } from './weapondata.js';
-import { std, MAT, finishMat, hands, muzzleFlash } from './gunparts.js';
+import { std, MAT, finishMat, muzzleFlash } from './gunparts.js';
+import { Arms } from './hands.js';
 import { Kit, finishGun } from './gunkit.js';
 import { RECIPES } from './gunrecipes.js';
 
@@ -151,7 +152,7 @@ export function buildGunModel(gun, build, opts = {}) {
     bolt: null, stock: null, stockFixed: false, pump: null, slide: null, slideTravel: 0, charge: null, portBolt: null, trigger: null, hammer: null,
     cover: null, belt: null, barrels: null, crane: null, cylinder: null, rounds: null, laser: null, flash: null,
     sightY: 0, hip: new THREE.Vector3(), adsZ: -0.25, eject: new THREE.Vector3(), magHomeRot: new THREE.Euler(),
-    rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], handL: null, handR: null, flashSize: 0.16, reload: 'ar', rack: null, travel: 0.06, recip: false
+    rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], arms: null, vertGrip: false, magInGrip: false, beltFed: false, flashSize: 0.16, reload: 'ar', rack: null, travel: 0.06, recip: false
   };
   const att = { ...build.att };
   for (const slot of Object.keys(att)) { const look = ATTACHMENTS[slot]?.[att[slot]]?.look; if (look) att[slot] = look; }
@@ -162,7 +163,9 @@ export function buildGunModel(gun, build, opts = {}) {
   out.mag.visible = out.magIdleVisible;
   finishGun(out.group, camo, !!opts.low);
   out.magRounds = out.mag.children.filter((c) => { const b = c.material?.userData.base || c.material; return b === MAT.brass || b === MAT.copper; });
-  if (opts.arms !== false) hands(out.group, out.rightGrip, out.leftGrip, { rig: out });
+  out.vertGrip = att.under === 'vgrip';
+  out.magInGrip = Math.abs(out.mag.position.z - out.rightGrip[2]) < 0.035 && out.magIdleVisible;
+  if (opts.arms !== false) out.arms = new Arms(out, gun.id + JSON.stringify(att), gun.cat === 'pistol');
   const suppressed = att.muzzle === 'suppressor';
   out.flash = muzzleFlash(out.muzzle, out.flashSize * (suppressed ? 0.45 : att.muzzle === 'flash' ? 0.35 : att.muzzle === 'comp' || att.muzzle === 'brake' ? 1.2 : 1));
   out.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -171,5 +174,6 @@ export function buildGunModel(gun, build, opts = {}) {
 
 // Frees per-model geometry (materials are shared and cached).
 export function disposeGunModel(model) {
-  model.group.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+  model.arms?.dispose();
+  model.group.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); });
 }
