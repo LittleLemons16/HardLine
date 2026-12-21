@@ -2,6 +2,7 @@
 // procedural surface textures, hands, optics, muzzle devices and magazines.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------------------------------------------------------------- textures
 function makeTex(size, draw, srgb = false) {
@@ -177,18 +178,19 @@ function texMat(color, metalness, roughness, bump, scale = 1, rep = 1, extra = {
     color, metalness, roughness,
     normalMap: normalFrom(bump, scale * 1.7), roughnessMap: roughFrom(bump, 0.88, 0.32), envMapIntensity: 1.2, ...extra
   });
+  m.userData.tile = { stipple: 0.022, knurl: 0.016, leather: 0.05 }[bump] || 0.09;
   return m;
 }
 
 export const MAT = {
-  metal: texMat(0x676c75, 0.9, 0.4, 'parker', 0.5, 1, { map: colorTex('parker'), envMapIntensity: 1.45 }),
-  dark: texMat(0x25272c, 0.68, 0.48, 'parker', 0.45, 1, { map: colorTex('parker'), envMapIntensity: 1.15 }),
+  metal: texMat(0x4a4d52, 0.88, 0.4, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.25 }),
+  dark: texMat(0x25272c, 0.68, 0.48, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.15 }),
   steel: texMat(0xbcc2ca, 1, 0.24, 'parker', 0.25, 1, { envMapIntensity: 1.6 }),
   blackPoly: texMat(0x26272a, 0.1, 0.62, 'stipple', 0.65, 1, { envMapIntensity: 0.95 }),
   rubber: texMat(0x18181a, 0, 0.93, 'knurl', 0.8, 1, { envMapIntensity: 0.4 }),
   sleeve: texMat(0xffffff, 0, 0.97, 'weave', 0.75, 1, { map: colorTex('sleeve'), envMapIntensity: 0.45 }),
   sleeveDark: texMat(0x4a4f42, 0, 0.97, 'weave', 0.75, 1, { envMapIntensity: 0.4 }),
-  glove: texMat(0xffffff, 0.02, 0.84, 'leather', 0.75, 1, { map: colorTex('glove'), envMapIntensity: 0.55 }),
+  glove: texMat(0xc2b8a8, 0.02, 0.86, 'leather', 0.4, 1, { map: colorTex('glove'), envMapIntensity: 0.55 }),
   gloveAccent: texMat(0x242322, 0.1, 0.55, 'stipple', 0.45, 1, { envMapIntensity: 1.0 }),
   skin: std(0x9a755b, 0, 0.78),
   lens: std(0x223344, 0.9, 0.1, { transparent: true, opacity: 0.55 }),
@@ -201,17 +203,41 @@ export const MAT = {
   shell: std(0xa8221c, 0.15, 0.5),
   beam: new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
 };
+// extra finishes for magazines, small parts and period furniture
+Object.assign(MAT, {
+  alu: texMat(0x5d6166, 0.75, 0.45, 'parker', 0.1, 1, { envMapIntensity: 1.1 }),
+  blued: texMat(0x1a1c21, 0.86, 0.32, 'parker', 0.07, 1, { envMapIntensity: 1.3 }),
+  parked: texMat(0x323437, 0.6, 0.6, 'parker', 0.35, 1, { envMapIntensity: 0.95 }),
+  copper: std(0xb4693c, 0.9, 0.3),
+  fde: texMat(0x8a7452, 0.05, 0.7, 'stipple', 0.4, 1),
+  olive: texMat(0x43492f, 0.05, 0.75, 'stipple', 0.4, 1),
+  smoke: std(0x2f2a22, 0.05, 0.28, { envMapIntensity: 1.2 }),
+  bakelite: std(0x6e2c12, 0.05, 0.36, { envMapIntensity: 1.1 }),
+  bakelite2: std(0x3b2416, 0.05, 0.5),
+  leather: texMat(0x3a2517, 0, 0.75, 'leather', 0.6, 1, { envMapIntensity: 0.6 }),
+  red2: std(0xb3201a, 0.1, 0.5)
+});
+for (const m of ['metal', 'dark', 'blued', 'parked']) MAT[m].userData.wear = 1.7;
+for (const m of ['steel', 'alu']) MAT[m].userData.wear = 0.5;
 MAT.tubeSide = std(0x17181a, 0.55, 0.52, { side: THREE.DoubleSide, envMapIntensity: 0.6 });
 
+const worn = (m, wear) => { m.userData.wear = wear; return m; };
+const woodFin = (tint, rough = 0.5) => { const m = new THREE.MeshPhysicalMaterial({ color: tint, map: tex('woodMap'), normalMap: normalFrom('woodBump', 0.4), roughnessMap: roughFrom('woodBump', 0.8, 0.3), roughness: rough, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.32, envMapIntensity: 0.9 }); m.userData.wood = true; m.userData.wear = 0.25; return m; };
 export const FINISH = {
-  metal: () => texMat(0x4b5058, 0.88, 0.42, 'parker', 0.5, 1, { map: colorTex('parker'), envMapIntensity: 1.35 }),
-  dark: () => texMat(0x202226, 0.58, 0.52, 'parker', 0.45, 1, { map: colorTex('parker') }),
-  polymer: () => texMat(0x2b2c2e, 0.06, 0.64, 'stipple', 0.65, 1),
-  tan: () => texMat(0x8c7a58, 0.06, 0.72, 'stipple', 0.65, 1),
-  wood: () => new THREE.MeshPhysicalMaterial({ map: tex('woodMap'), normalMap: normalFrom('woodBump', 0.55), roughnessMap: roughFrom('woodBump', 0.8, 0.3), roughness: 0.55, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.32, envMapIntensity: 1.0 }),
-  chrome: () => new THREE.MeshPhysicalMaterial({ color: 0xd0d4da, metalness: 1, roughness: 0.14, normalMap: normalFrom('parker', 0.3), clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 1.6 }),
-  olive: () => texMat(0x4c5238, 0.06, 0.72, 'stipple', 0.65, 1),
-  nickel: () => new THREE.MeshPhysicalMaterial({ color: 0xb2b6bc, metalness: 0.95, roughness: 0.26, normalMap: normalFrom('parker', 0.3), clearcoat: 0.4, clearcoatRoughness: 0.14, envMapIntensity: 1.5 })
+  metal: () => worn(texMat(0x2e3135, 0.72, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.15 }), 1.9),
+  dark: () => worn(texMat(0x1f2125, 0.68, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.1 }), 2.1),
+  blued: () => worn(texMat(0x1a1c22, 0.86, 0.3, 'parker', 0.07, 1, { envMapIntensity: 1.4 }), 1.9),
+  parked: () => worn(texMat(0x36373a, 0.58, 0.6, 'parker', 0.16, 1, { envMapIntensity: 0.95 }), 1.3),
+  gray: () => worn(texMat(0x46494d, 0.55, 0.52, 'parker', 0.13, 1, { envMapIntensity: 1.05 }), 1.0),
+  polymer: () => worn(texMat(0x222325, 0.05, 0.64, 'stipple', 0.3, 1), 0.5),
+  graypoly: () => worn(texMat(0x3b3e3f, 0.05, 0.68, 'stipple', 0.3, 1), 0.35),
+  tan: () => worn(texMat(0x786443, 0.08, 0.66, 'stipple', 0.35, 1), 0.35),
+  sand: () => worn(texMat(0x857553, 0.08, 0.68, 'stipple', 0.35, 1), 0.3),
+  olive: () => worn(texMat(0x454b34, 0.06, 0.7, 'stipple', 0.4, 1), 0.35),
+  plum: () => worn(texMat(0x35202a, 0.05, 0.48, 'stipple', 0.25, 1), 0.4),
+  wood: () => woodFin(0xd8c0b0), redwood: () => woodFin(0xc07050, 0.45), walnut: () => woodFin(0x7d6454, 0.55), blond: () => woodFin(0xffdca8, 0.5),
+  chrome: () => worn(new THREE.MeshPhysicalMaterial({ color: 0x8b9096, metalness: 1, roughness: 0.2, normalMap: normalFrom('parker', 0.05), clearcoat: 0.4, clearcoatRoughness: 0.1, envMapIntensity: 1.15 }), 0.3),
+  nickel: () => worn(new THREE.MeshPhysicalMaterial({ color: 0x74787d, metalness: 0.95, roughness: 0.32, normalMap: normalFrom('parker', 0.06), clearcoat: 0.25, clearcoatRoughness: 0.2, envMapIntensity: 1.1 }), 0.35)
 };
 const finishCache = new Map();
 export function finishMat(key) {
@@ -222,7 +248,8 @@ export function finishMat(key) {
 // ---------------------------------------------------------------- primitives
 export function box(parent, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const r = Math.min(0.0035, Math.min(w, h, d) * 0.32);
-  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+  // bevels on tiny parts are invisible, so those stay plain boxes
+  const m = new THREE.Mesh(Math.min(w, h, d) < 0.0045 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, r > 0.0025 ? 2 : 1, r), mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   parent.add(m);
@@ -262,7 +289,7 @@ export function ball(parent, r, mat, x, y, z) {
 }
 
 export function ring(parent, r, tube, mat, x, y, z, seg = 24) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, seg), mat);
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, seg), mat);
   m.position.set(x, y, z);
   parent.add(m);
   return m;
@@ -325,6 +352,14 @@ export function hands(g, R, L, mats = {}) {
   // (magazine swaps, pump, bolt) without moving the gun.
   const RG = new THREE.Group(), LG = new THREE.Group();
   g.add(RG, LG);
+  // Joints: groups that pivot at a knuckle but are drawn in gun space.
+  const joint = (parent, x, y, z) => {
+    const j = new THREE.Group(); j.position.set(x, y, z);
+    const inner = new THREE.Group(); inner.position.set(-x, -y, -z);
+    j.add(inner); parent.add(j); j.userData.joint = true; j.inner = inner; return j;
+  };
+  const index = joint(RG, rx + 0.036, ry + 0.039, rz - 0.008), fingersR = joint(RG, rx + 0.036, ry, rz - 0.012), thumbR = joint(RG, rx + 0.026, ry + 0.034, rz + 0.022);
+  const knuckles = joint(LG, lx + 0.008, ly - 0.040, lz), tips = joint(knuckles.inner, lx + 0.036, ly - 0.013, lz), thumbL = joint(LG, lx - 0.030, ly - 0.022, lz + 0.042);
 
   // ---- right hand: firing grip. Palm on the right of the grip, fingers wrap
   // around the front to the left, index finger rests along the trigger guard.
@@ -338,20 +373,20 @@ export function hands(g, R, L, mats = {}) {
     const y = ry + fy[i];
     ball(RG, 0.0092, accent, rx + 0.044, y, rz - 0.008);
     capsule(RG, [rx + 0.040, y, rz - 0.008], [rx + 0.035, y, rz - 0.024], 0.0112, glove);
-    capsule(RG, [rx + 0.035, y, rz - 0.024], [rx + 0.012, y - 0.002, rz - 0.031], 0.0107, glove);
-    capsule(RG, [rx + 0.012, y - 0.002, rz - 0.031], [rx - 0.017, y - 0.003, rz - 0.022], 0.0098, glove);
-    ball(RG, 0.0102, accent, rx - 0.017, y - 0.003, rz - 0.022);
+    capsule(fingersR.inner, [rx + 0.035, y, rz - 0.024], [rx + 0.012, y - 0.002, rz - 0.031], 0.0107, glove);
+    capsule(fingersR.inner, [rx + 0.012, y - 0.002, rz - 0.031], [rx - 0.017, y - 0.003, rz - 0.022], 0.0098, glove);
+    ball(fingersR.inner, 0.0099, glove, rx - 0.017, y - 0.003, rz - 0.022);
   }
   // trigger finger rests along the receiver inside the guard
   ball(RG, 0.0095, accent, rx + 0.041, ry + 0.040, rz - 0.004);
   capsule(RG, [rx + 0.038, ry + 0.039, rz - 0.006], [rx + 0.034, ry + 0.040, rz - 0.026], 0.0108, glove);
-  capsule(RG, [rx + 0.034, ry + 0.040, rz - 0.026], [rx + 0.022, ry + 0.034, rz - 0.044], 0.0102, glove);
-  capsule(RG, [rx + 0.022, ry + 0.034, rz - 0.044], [rx + 0.008, ry + 0.028, rz - 0.052], 0.0094, glove);
+  capsule(index.inner, [rx + 0.034, ry + 0.040, rz - 0.026], [rx + 0.022, ry + 0.034, rz - 0.044], 0.0102, glove);
+  capsule(index.inner, [rx + 0.022, ry + 0.034, rz - 0.044], [rx + 0.008, ry + 0.028, rz - 0.052], 0.0094, glove);
   // thumb wraps over the left side
   capsule(RG, [rx + 0.026, ry + 0.034, rz + 0.022], [rx + 0.027, ry + 0.047, rz - 0.004], 0.0126, glove);
-  capsule(RG, [rx + 0.027, ry + 0.047, rz - 0.004], [rx - 0.002, ry + 0.044, rz - 0.020], 0.0116, glove);
-  capsule(RG, [rx - 0.002, ry + 0.044, rz - 0.020], [rx - 0.024, ry + 0.030, rz - 0.025], 0.0104, glove);
-  ball(RG, 0.0106, accent, rx - 0.024, ry + 0.030, rz - 0.025);
+  capsule(thumbR.inner, [rx + 0.027, ry + 0.047, rz - 0.004], [rx - 0.002, ry + 0.044, rz - 0.020], 0.0116, glove);
+  capsule(thumbR.inner, [rx - 0.002, ry + 0.044, rz - 0.020], [rx - 0.024, ry + 0.030, rz - 0.025], 0.0104, glove);
+  ball(thumbR.inner, 0.0105, glove, rx - 0.024, ry + 0.030, rz - 0.025);
   // wrist, cuff strap and sleeve folds
   const rw1 = [rx + 0.070, ry - 0.056, rz + 0.122];
   capsule(RG, [rx + 0.030, ry - 0.008, rz + 0.042], rw1, 0.034, glove);
@@ -373,16 +408,16 @@ export function hands(g, R, L, mats = {}) {
     const z = lz + 0.036 - i * 0.022;
     ball(LG, 0.0094, accent, lx - 0.032, ly - 0.036, z);
     capsule(LG, [lx - 0.032, ly - 0.036, z], [lx - 0.004, ly - 0.042, z], 0.011, glove);
-    capsule(LG, [lx - 0.004, ly - 0.042, z], [lx + 0.024, ly - 0.033, z], 0.0106, glove);
-    capsule(LG, [lx + 0.024, ly - 0.033, z], [lx + 0.036, ly - 0.013, z], 0.0102, glove);
-    capsule(LG, [lx + 0.036, ly - 0.013, z], [lx + 0.028, ly + 0.008, z], 0.0096, glove);
-    ball(LG, 0.0098, accent, lx + 0.028, ly + 0.008, z);
+    capsule(knuckles.inner, [lx - 0.004, ly - 0.042, z], [lx + 0.024, ly - 0.033, z], 0.0106, glove);
+    capsule(knuckles.inner, [lx + 0.024, ly - 0.033, z], [lx + 0.036, ly - 0.013, z], 0.0102, glove);
+    capsule(tips.inner, [lx + 0.036, ly - 0.013, z], [lx + 0.028, ly + 0.008, z], 0.0096, glove);
+    ball(tips.inner, 0.0097, glove, lx + 0.028, ly + 0.008, z);
   }
   // thumb lies along the left side of the handguard
-  capsule(LG, [lx - 0.030, ly - 0.022, lz + 0.042], [lx - 0.044, ly - 0.004, lz + 0.02], 0.0124, glove);
-  capsule(LG, [lx - 0.044, ly - 0.004, lz + 0.02], [lx - 0.040, ly + 0.012, lz - 0.01], 0.0114, glove);
-  capsule(LG, [lx - 0.040, ly + 0.012, lz - 0.01], [lx - 0.026, ly + 0.02, lz - 0.032], 0.0102, glove);
-  ball(LG, 0.0106, accent, lx - 0.026, ly + 0.02, lz - 0.032);
+  capsule(thumbL.inner, [lx - 0.030, ly - 0.022, lz + 0.042], [lx - 0.044, ly - 0.004, lz + 0.02], 0.0124, glove);
+  capsule(thumbL.inner, [lx - 0.044, ly - 0.004, lz + 0.02], [lx - 0.040, ly + 0.012, lz - 0.01], 0.0114, glove);
+  capsule(thumbL.inner, [lx - 0.040, ly + 0.012, lz - 0.01], [lx - 0.026, ly + 0.02, lz - 0.032], 0.0102, glove);
+  ball(thumbL.inner, 0.0103, glove, lx - 0.026, ly + 0.02, lz - 0.032);
   // knuckle guard on the back of the hand
   for (let i = 0; i < 3; i++) box(LG, 0.012, 0.02, 0.024, accent, lx - 0.034, ly - 0.028, lz + 0.03 - i * 0.023, 0, 0, 0.2);
   // wrist, cuff strap and sleeve folds
@@ -397,7 +432,26 @@ export function hands(g, R, L, mats = {}) {
     tube(LG, [lx - 0.092, ly - 0.101, lz + 0.185], [lx - 0.100, ly - 0.110, lz + 0.2], 0.0465, 0.0475, sleeveDark, 12, false);
     tube(LG, [lx - 0.149, ly - 0.148, lz + 0.368], [lx - 0.156, ly - 0.156, lz + 0.384], 0.0555, 0.0565, sleeveDark, 12, false);
   }
-  g.userData.handL = LG;
+  if (mats.rig) {
+    mergeHand(RG); mergeHand(LG);
+    Object.assign(mats.rig, { handL: LG, handR: RG, fingers: { knuckles, tips, thumbL, index, fingersR, thumbR } });
+  }
+}
+
+// One mesh per material per joint.
+function mergeHand(group) {
+  const byMat = new Map(), joints = [], drop = [];
+  const inv = new THREE.Matrix4();
+  group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
+  (function walk(o) { for (const c of o.children) { if (c.userData.joint) joints.push(c); else if (c.isMesh) { if (!byMat.has(c.material)) byMat.set(c.material, []); byMat.get(c.material).push(c); drop.push(c); } else walk(c); } })(group);
+  for (const [mat, list] of byMat) {
+    const geos = list.map((o) => { const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); return q.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); });
+    const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
+    geos.forEach((q) => q.dispose());
+    group.add(mesh);
+  }
+  for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
+  joints.forEach(mergeHand);
 }
 
 // ---------------------------------------------------------------- muzzle flash
@@ -494,13 +548,13 @@ export function buildOptic(g, type, y, z, small = false) {
   }
   if (type === 'reflex') {
     // low-profile open reflex: slim base, forward shroud and an angled glass window
-    const sy = y + 0.026 * s;
+    const sy = y + 0.0335 * s;
     box(g, 0.034 * s, 0.01, 0.062 * s, MAT.dark, 0, y + 0.005, z);
     box(g, 0.03 * s, 0.006, 0.05 * s, MAT.metal, 0, y + 0.011, z);
     box(g, 0.004, 0.034 * s, 0.05 * s, MAT.dark, 0.0185 * s, y + 0.028 * s, z - 0.004);
     box(g, 0.004, 0.034 * s, 0.05 * s, MAT.dark, -0.0185 * s, y + 0.028 * s, z - 0.004);
     box(g, 0.04 * s, 0.006, 0.054 * s, MAT.dark, 0, y + 0.046 * s, z - 0.004);
-    box(g, 0.034 * s, 0.012, 0.01, MAT.dark, 0, y + 0.02, z - 0.03 * s);
+    box(g, 0.034 * s, 0.012, 0.01, MAT.dark, 0, y + 0.017 * s, z - 0.03 * s);
     xcyl(g, 0.0042, 0.01, MAT.metal, 0.021 * s, y + 0.016, z + 0.012, 8);
     const win = new THREE.Mesh(new THREE.PlaneGeometry(0.033 * s, 0.03 * s), MAT.lensClear);
     win.position.set(0, sy, z - 0.026 * s);
@@ -510,7 +564,7 @@ export function buildOptic(g, type, y, z, small = false) {
     dot.position.set(0, sy, z - 0.03 * s);
     dot.userData.reticle = true;
     g.add(dot);
-    box(g, 0.012 * s, 0.003, 0.012, MAT.red, 0, y + 0.0235 * s, z - 0.018 * s);
+    box(g, 0.012 * s, 0.003, 0.012, MAT.red, 0, y + 0.0212 * s, z - 0.018 * s);
     return { sightY: sy, rearZ: z + 0.03 * s };
   }
   if (type === 'microdot') {
@@ -720,123 +774,4 @@ export function buildBipod(g, y, z, br) {
     box(g, 0.01, 0.007, 0.018, MAT.rubber, sx * 0.0445, y - 0.0385, z - 0.17);
   }
   ring(g, 0.0042, 0.0014, MAT.metal, 0, y - 0.014, z + 0.004, 8).rotation.y = Math.PI / 2;
-}
-
-// ---------------------------------------------------------------- magazines
-// Magazine group (origin at the receiver bottom). Returns { group, anim, idleVisible }.
-export function buildMag(spec, magAtt, M) {
-  const grp = new THREE.Group();
-  const t = spec.type;
-  if (t === 'shell') {
-    cyl(grp, 0.0095, 0.042, MAT.shell, 0, -0.012, 0, 14);
-    cyl(grp, 0.0099, 0.015, MAT.brass, 0, -0.012, 0.026, 14);
-    cyl(grp, 0.011, 0.0035, MAT.brass, 0, -0.012, 0.034, 14);
-    cyl(grp, 0.0094, 0.007, MAT.shell, 0, -0.012, -0.023, 12, 0.0078);
-    return { group: grp, anim: 'insert', idleVisible: false };
-  }
-  if (t === 'clip') {
-    box(grp, 0.052, 0.007, 0.02, MAT.metal, 0, 0.042, 0.02);
-    box(grp, 0.054, 0.004, 0.006, MAT.dark, 0, 0.047, 0.021);
-    for (let i = 0; i < 5; i++) {
-      const bx = -0.02 + i * 0.01;
-      cyl(grp, 0.0048, 0.034, MAT.brass, bx, 0.044, 0, 10);
-      cyl(grp, 0.0048, 0.004, MAT.brass, bx, 0.044, 0.018, 10, 0.0036);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0044, 0.018, 10), MAT.brass);
-      tip.rotation.x = -Math.PI / 2; tip.position.set(bx, 0.044, -0.026); grp.add(tip);
-    }
-    return { group: grp, anim: 'insert', idleVisible: false };
-  }
-  if (t === 'belt') {
-    const big = magAtt === 'ext' ? 1.3 : 1;
-    box(grp, 0.075, 0.09 * big, 0.11, M.furn, -0.01, -0.045 * big - 0.005, 0);
-    box(grp, 0.077, 0.012, 0.112, MAT.dark, -0.01, -0.004, 0);
-    box(grp, 0.002, 0.05 * big, 0.07, MAT.dark, -0.0485, -0.05 * big, 0);
-    for (let i = 0; i < 3; i++) box(grp, 0.077, 0.004, 0.112, MAT.metal, -0.01, -0.02 - i * 0.026 * big, 0);
-    for (let i = 0; i < 8; i++) {
-      const lx = -0.046 + i * (magAtt === 'ext' ? 0.002 : 0);
-      box(grp, 0.01, 0.009, 0.015, MAT.metal, lx, 0.011 + i * 0.005, -0.03 + i * 0.007, 0, 0, 0.55);
-      cyl(grp, 0.0046, 0.036, MAT.brass, lx + 0.008, 0.015 + i * 0.005, -0.03 + i * 0.007, 8).rotation.set(0, 0, Math.PI / 2);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0042, 0.012, 8), MAT.brass);
-      tip.rotation.z = -Math.PI / 2; tip.position.set(lx - 0.016, 0.012 + i * 0.005, -0.03 + i * 0.007); grp.add(tip);
-    }
-    return { group: grp, anim: 'drop', idleVisible: true };
-  }
-  if (magAtt === 'drum' && t !== 'grip') {
-    box(grp, spec.w || 0.03, 0.05, (spec.d || 0.06) * 0.8, MAT.dark, 0, -0.025, 0);
-    const dr = cyl(grp, 0.058, 0.075, MAT.dark, 0, -0.1, 0.01, 28);
-    dr.rotation.set(0, Math.PI / 2, 0);
-    for (const sx of [-1, 1]) {
-      const rg = ring(grp, 0.058, 0.004, MAT.metal, sx * 0.0375, -0.1, 0.01, 28);
-      rg.rotation.y = Math.PI / 2;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        box(grp, 0.003, 0.006, 0.05, MAT.metal, sx * 0.0385, -0.1 + Math.sin(a) * 0.034, 0.01 + Math.cos(a) * 0.034, a);
-      }
-    }
-    for (const sx of [-1, 1]) {
-      cyl(grp, 0.044, 0.005, MAT.metal, sx * 0.0395, -0.1, 0.01, 24).rotation.set(0, Math.PI / 2, 0);
-      cyl(grp, 0.016, 0.009, MAT.dark, sx * 0.0415, -0.1, 0.01, 12).rotation.set(0, Math.PI / 2, 0);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        rivet(grp, 0.0032, MAT.dark, sx * 0.0425, -0.1 + Math.sin(a) * 0.028, 0.01 + Math.cos(a) * 0.028, 'x', 0.003);
-      }
-    }
-    return { group: grp, anim: 'drop', idleVisible: true };
-  }
-  if (t === 'grip') {
-    const len = (spec.len || 0.14) + (magAtt === 'ext' ? 0.07 : 0);
-    const body = MAT.dark;
-    box(grp, 0.026, len, 0.034, body, 0, -len / 2, 0);
-    box(grp, 0.02, len * 0.94, 0.006, body, 0, -len / 2, -0.018);
-    for (let i = 0; i < 4; i++) box(grp, 0.0275, 0.0035, 0.0355, MAT.metal, 0, -0.025 - i * (len - 0.05) / 3, 0);
-    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) rivet(grp, 0.0028, MAT.blackPoly, sx * 0.0132, -0.04 - i * (len - 0.06) / 3, 0.006, 'x', 0.003);
-    box(grp, 0.032, 0.011, 0.044, MAT.blackPoly, 0, -len - 0.004, 0);
-    box(grp, 0.034, 0.004, 0.046, MAT.dark, 0, -len - 0.011, 0);
-    return { group: grp, anim: 'drop', idleVisible: true };
-  }
-  // straight / curved box magazine, built from angled segments
-  const len = (spec.len || 0.15) * (magAtt === 'ext' ? 1.35 : 1);
-  const w = spec.w || 0.03, d = spec.d || 0.07, curve = spec.curve || 0;
-  const n = 4, segLen = len / n;
-  const body = spec.mat === 'poly' ? MAT.blackPoly : MAT.metal;
-  let py = 0, pz = 0, a = 0;
-  for (let i = 0; i < n; i++) {
-    const dy = -Math.cos(a), dz = -Math.sin(a);
-    const seg = box(grp, w, segLen + 0.002, d - i * 0.002, body, 0, py + dy * segLen / 2, pz + dz * segLen / 2, a);
-    if (i < n - 1) {
-      const rib = box(grp, w + 0.003, 0.0035, d * 0.96, MAT.dark, 0, py + dy * segLen, pz + dz * segLen, a);
-      rib.visible = true;
-    }
-    seg.castShadow = false;
-    py += dy * segLen; pz += dz * segLen;
-    a += curve / n;
-  }
-  box(grp, w + 0.006, 0.011, d * 1.02, MAT.dark, 0, py - 0.005, pz, a);
-  box(grp, w + 0.011, 0.009, d * 1.06, MAT.blackPoly, 0, py - 0.014, pz, a);
-  box(grp, w * 0.34, 0.004, d * 0.86, MAT.dark, 0, 0.002, 0);
-  // vertical reinforcing ribs down the front spine + witness holes on the side
-  for (let i = 0; i < 5; i++) {
-    const frac = (i + 0.5) / 5, yy = -frac * len * 0.93, ang = curve * frac * 0.5, zz = -Math.sin(ang) * len * frac * 0.92;
-    rivet(grp, 0.0028, MAT.blackPoly, w / 2 + 0.0008, yy, zz - d * 0.2, 'x', 0.003);
-    box(grp, w * 0.7, 0.005, d * 0.74, body, 0, yy + segLen * 0.02, zz + 0.001, ang);
-  }
-  box(grp, 0.004, len * 0.86, 0.007, MAT.dark, 0, -len * 0.46, -Math.sin(curve * 0.5) * len * 0.46 - d * 0.47, curve * 0.5);
-  return { group: grp, anim: 'drop', idleVisible: true };
-}
-
-// ---------------------------------------------------------------- small detail helpers
-export function triggerAssembly(g, x, y, z, mat = MAT.dark) {
-  // curved trigger shoe on its pivot pin
-  box(g, 0.005, 0.011, 0.008, MAT.metal, x, y - 0.003, z + 0.004, 0.4);
-  box(g, 0.0045, 0.013, 0.006, mat, x, y - 0.012, z, 0.2);
-  box(g, 0.0042, 0.012, 0.006, mat, x, y - 0.021, z - 0.005, -0.35);
-  rivet(g, 0.0034, MAT.metal, x, y - 0.001, z + 0.008, 'x', 0.012);
-  // trigger guard loop with a rounded front
-  box(g, 0.008, 0.0055, 0.066, mat, x, y - 0.028, z + 0.002);
-  box(g, 0.008, 0.006, 0.014, mat, x, y - 0.024, z - 0.031, 0.55);
-  box(g, 0.008, 0.006, 0.014, mat, x, y - 0.024, z + 0.035, -0.55);
-  box(g, 0.006, 0.018, 0.005, mat, x, y - 0.011, z - 0.034);
-  box(g, 0.006, 0.018, 0.005, mat, x, y - 0.011, z + 0.037);
-  rivet(g, 0.003, MAT.metal, x, y - 0.0285, z + 0.033, 'x', 0.010);
-  rivet(g, 0.003, MAT.metal, x, y - 0.0285, z - 0.03, 'x', 0.010);
 }

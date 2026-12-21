@@ -206,16 +206,6 @@ export class AudioSys {
     this._noise(out, t + 0.07, 0.03, 'bandpass', 3800, 5, 0.7);
   }
 
-  boltRack() {
-    if (!this.ctx) return;
-    const out = this._out(0.55, 0.1, 0.06);
-    const t = this.ctx.currentTime;
-    this._noise(out, t, 0.05, 'bandpass', 3200, 4, 0.6);
-    const f = this._noise(out, t + 0.05, 0.14, 'bandpass', 1200, 3, 0.35, 0.01);
-    f.frequency.linearRampToValueAtTime(2600, t + 0.18);
-    this._noise(out, t + 0.22, 0.05, 'bandpass', 4200, 5, 0.75);
-  }
-
   pump() {
     if (!this.ctx) return;
     const out = this._out(0.6, 0.1, 0.06);
@@ -234,6 +224,75 @@ export class AudioSys {
     const t = this.ctx.currentTime;
     this._noise(out, t, 0.05, 'bandpass', 1600, 3, 0.5);
     this._tone(out, t + 0.02, 'triangle', 520, 300, 0.04, 0.25);
+  }
+
+  // one half of working a bolt or slide: drawn back, then let go
+  boltPull() {
+    if (!this.ctx) return;
+    const out = this._out(0.5, 0.1, 0.05), t = this.ctx.currentTime;
+    this._noise(out, t, 0.03, 'bandpass', 3000, 4, 0.5);
+    const f = this._noise(out, t + 0.02, 0.1, 'bandpass', 1100, 3, 0.4, 0.01);
+    f.frequency.linearRampToValueAtTime(2300, t + 0.12);
+    this._noise(out, t + 0.12, 0.035, 'bandpass', 2700, 5, 0.6);
+  }
+
+  boltSnap() {
+    if (!this.ctx) return;
+    const out = this._out(0.62, 0.1, 0.06), t = this.ctx.currentTime;
+    this._noise(out, t, 0.05, 'bandpass', 2000, 2, 0.4);
+    this._noise(out, t + 0.035, 0.05, 'bandpass', 4200, 5, 0.85);
+    this._tone(out, t + 0.035, 'triangle', 420, 210, 0.05, 0.35);
+  }
+
+  // turn bolt: lift, draw, push, lock, spread over the time the bolt takes
+  boltCycle(time = 1) {
+    if (!this.ctx) return;
+    const out = this._out(0.55, 0.12, 0.06), t = this.ctx.currentTime;
+    this._noise(out, t, 0.03, 'bandpass', 3400, 5, 0.6);
+    const f = this._noise(out, t + time * 0.1, time * 0.12, 'bandpass', 1000, 3, 0.35, 0.01);
+    f.frequency.linearRampToValueAtTime(2200, t + time * 0.22);
+    this._noise(out, t + time * 0.23, 0.04, 'bandpass', 2600, 5, 0.65);
+    const g = this._noise(out, t + time * 0.34, time * 0.13, 'bandpass', 2000, 3, 0.35, 0.01);
+    g.frequency.linearRampToValueAtTime(1000, t + time * 0.47);
+    this._noise(out, t + time * 0.52, 0.045, 'bandpass', 4000, 5, 0.8);
+  }
+
+  scrape() {
+    if (!this.ctx) return;
+    const out = this._out(0.32, -0.05, 0.03), t = this.ctx.currentTime;
+    const f = this._noise(out, t, 0.09, 'bandpass', 1500, 2, 0.4, 0.02);
+    f.frequency.linearRampToValueAtTime(2400, t + 0.09);
+  }
+
+  slap() {
+    if (!this.ctx) return;
+    const out = this._out(0.5, -0.05, 0.04), t = this.ctx.currentTime;
+    this._noise(out, t, 0.05, 'lowpass', 900, 1, 0.8);
+    this._noise(out, t + 0.006, 0.025, 'bandpass', 3200, 4, 0.45);
+  }
+
+  cover(open) {
+    if (!this.ctx) return;
+    const out = this._out(0.6, 0, 0.07), t = this.ctx.currentTime;
+    if (open) { this._noise(out, t, 0.03, 'bandpass', 3600, 5, 0.6); this._noise(out, t + 0.05, 0.12, 'bandpass', 1300, 3, 0.3, 0.02); return; }
+    this._noise(out, t, 0.07, 'lowpass', 1100, 1, 0.9);
+    this._tone(out, t, 'triangle', 260, 130, 0.09, 0.5);
+    this._noise(out, t + 0.02, 0.04, 'bandpass', 3900, 5, 0.7);
+  }
+
+  cylinder(open) {
+    if (!this.ctx) return;
+    const out = this._out(0.5, 0, 0.05), t = this.ctx.currentTime;
+    this._noise(out, t, 0.03, 'bandpass', open ? 3000 : 2200, 5, 0.6);
+    this._noise(out, t + 0.05, 0.035, 'bandpass', open ? 2200 : 4200, 6, open ? 0.35 : 0.8);
+    if (!open) this._tone(out, t + 0.05, 'triangle', 480, 260, 0.04, 0.3);
+  }
+
+  // loose brass tinkling on the floor
+  casing() {
+    if (!this.ctx) return;
+    const out = this._out(0.22, 0.1, 0.12), t = this.ctx.currentTime;
+    for (let i = 0; i < 5; i++) this._tone(out, t + 0.12 + i * 0.05 + Math.random() * 0.03, 'sine', 3600 + Math.random() * 1800, 3200, 0.05, 0.3);
   }
 
   weaponSwap() {

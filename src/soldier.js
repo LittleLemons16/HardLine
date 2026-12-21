@@ -78,7 +78,7 @@ function bake(root, shadows = true) {
     if (!o.isMesh || !o.visible) return;
     let vis = true;
     for (let p = o; p; p = p.parent) if (!p.visible) vis = false;
-    if (!vis || o.material.blending === THREE.AdditiveBlending) return;
+    if (!vis || o.userData.skip || o.material.blending === THREE.AdditiveBlending) return;
     const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
     geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
@@ -375,7 +375,7 @@ export function getArmsAndGun(team, gunId) {
   if (armCache.has(key)) return armCache.get(key);
   const M = teamMats(team);
   const gun = GUNS[gunId] || GUNS.m4;
-  const model = buildGunModel(gun, defaultBuild(gun.id), { arms: false });
+  const model = buildGunModel(gun, defaultBuild(gun.id), { arms: false, low: true });
   const root = new THREE.Group();
   const holder = new THREE.Group();
   root.add(holder);

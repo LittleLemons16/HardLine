@@ -355,7 +355,11 @@ export class Gunsmith {
     if (this.model.laser) this.model.laser.scale.z = 0.12;
     this.model.mag.visible = this.model.magIdleVisible;
     const g = this.model.group;
+    // frame the gun itself, not the hidden muzzle flash in front of it
+    const flash = this.model.flash, tip = flash.parent;
+    tip.remove(flash);
     const bb = new THREE.Box3().setFromObject(g);
+    tip.add(flash);
     const c = bb.getCenter(new THREE.Vector3());
     g.position.set(-c.x, -c.y, -c.z);
     this.size = bb.getSize(new THREE.Vector3());

@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import { GUNS, computeStats, sanitizeBuild } from './weapondata.js';
 import { applyPerks } from './progression.js';
 import { buildGunModel, disposeGunModel, MAT } from './gunmodel.js';
+import { newPose, timeline, reloadPose, shellPose, boltCycle, boltHandPose, setHand, setFingers, track } from './gunanim.js';
 
 export const WEAPONS = GUNS;
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
-const bump = (x, c, w) => { const t = (x - c) / w; return Math.exp(-t * t); };
-const _hEuler = new THREE.Euler(), _hQuat = new THREE.Quaternion(), _hVec = new THREE.Vector3();
+// actions that stay open after the last round
+const HOLDS_OPEN = new Set(['ar', 'left', 'pistol', 'shell', 'clip']);
 
 export function damageAt(d, dist) {
   if (dist <= d.range0) return d.damage;
@@ -94,7 +95,8 @@ export class WeaponManager {
       this.root.add(model.group);
       return {
         def, model, mag: def.mag, reserve: def.reserve, cooldown: 0, reloadTimer: 0, reloadTotal: 0, reloadEmpty: false, reloadStage: 0,
-        boltTimer: 0, boltStage: 0, phase: '', phaseT: 0, cancel: false, suppressed: def.suppressed
+        boltTimer: 0, boltStage: 0, phase: '', phaseT: 0, cancel: false, suppressed: def.suppressed,
+        pose: newPose(), shotAge: 9, turns: 0, pull: 0, open: 0
       };
     });
     this.current = 0;
@@ -109,11 +111,21 @@ export class WeaponManager {
     }
   }
 
+  // Puts every moving part back where it rests.
   resetMagVisual(s) {
-    s.model.mag.position.copy(s.model.magHome);
-    if (s.model.magHomeRot) s.model.mag.rotation.copy(s.model.magHomeRot);
-    s.model.mag.visible = s.model.magIdleVisible;
-    if (s.model.pump) s.model.pump.position.z = s.model.pumpHome;
+    const m = s.model;
+    m.mag.position.copy(m.magHome);
+    m.mag.rotation.copy(m.magHomeRot);
+    m.mag.visible = m.magIdleVisible;
+    for (const q of m.magRounds) q.visible = true;
+    for (const k of ['pump', 'bolt', 'charge', 'charge2', 'slide', 'belt']) if (m[k]) m[k].position.copy(m[k + 'Home']);
+    if (m.bolt) m.bolt.rotation.z = 0;
+    if (m.cover) m.cover.rotation.x = 0;
+    if (m.barrels) m.barrels.rotation.x = 0;
+    if (m.crane) { m.crane.rotation.z = 0; m.rounds.position.z = 0; m.rounds.visible = true; }
+    if (m.belt) m.belt.visible = s.mag > 0;
+    if (m.portBolt) m.portBolt.scale.z = 1;
+    setHand(m.handL); setHand(m.handR); setFingers(m.fingers, 0, 0, 0);
   }
 
   resetState() {
@@ -223,16 +235,44 @@ export class WeaponManager {
     const audio = this.game.audio;
     if (input.firePressed && s.mag > 0 && s.phase === 'load') s.cancel = true;
     s.phaseT -= dt;
+    if (s.phase === 'start' && s.reloadStage === 0 && s.model.reload === 'break' && s.phaseT < d.reloadStart * 0.45) {
+      // the action drops open and kicks out the fired cases
+      s.reloadStage = 1;
+      audio.cylinder(true);
+      for (let i = 0; i < d.mag - s.mag && i < 2; i++) this.ejectBrass(s, 'back');
+    }
     if (s.phase === 'start' && s.phaseT <= 0) { s.phase = 'load'; s.phaseT = d.reloadPer; }
     else if (s.phase === 'load' && s.phaseT <= 0) {
       if (s.reserve > 0 && s.mag < d.mag) { s.mag++; s.reserve--; audio.shellIn(); }
       if (s.cancel || s.mag >= d.mag || s.reserve <= 0) { s.phase = 'end'; s.phaseT = d.reloadEnd; }
       else s.phaseT += d.reloadPer;
     } else if (s.phase === 'end' && s.phaseT <= 0) {
-      if (s.reloadEmpty && d.pump) { audio.pump(); s.boltTimer = d.boltTime * 0.7; s.boltStage = 2; }
+      if (s.reloadEmpty && d.pump) { s.boltTimer = d.boltTime; s.boltStage = 0; }
+      else if (s.model.reload === 'break') audio.cylinder(false);
+      else if (s.reloadEmpty) audio.boltSnap();
       s.phase = '';
       s.reloadTimer = 0;
       if (input.fire && s.cancel) this.queued = 0.18;
+    }
+  }
+
+  // Sound and loose brass for one moment of a reload.
+  reloadCue(s, cue) {
+    const a = this.game.audio;
+    switch (cue) {
+      case 'magOut': case 'boxOff': a.magOut(); break;
+      case 'magIn': case 'boxOn': case 'loader': a.magIn(); break;
+      case 'magSlide': case 'belt': case 'clipPush': a.scrape(); break;
+      case 'boltBack': a.boltPull(); if (s.def.bolt && s.reloadEmpty) this.ejectBrass(s); break;
+      case 'boltFwd': a.boltSnap(); break;
+      case 'coverOpen': a.cover(true); break;
+      case 'coverClose': a.cover(false); break;
+      case 'cylOpen': a.cylinder(true); break;
+      case 'cylClose': a.cylinder(false); break;
+      case 'clipIn': a.shellIn(); break;
+      case 'clipOut': a.casing(); break;
+      case 'brass': a.casing(); break;
+      default: a.slap();
     }
   }
 
@@ -274,9 +314,8 @@ export class WeaponManager {
       else {
         cur.reloadTimer -= dt;
         const p = 1 - cur.reloadTimer / cur.reloadTotal;
-        if (cur.reloadStage === 0 && p >= 0.14) { cur.reloadStage = 1; audio.magOut(); }
-        if (cur.reloadStage === 1 && p >= 0.58) { cur.reloadStage = 2; audio.magIn(); }
-        if (cur.reloadStage === 2 && p >= 0.8 && (cur.reloadEmpty || cd.bolt)) { cur.reloadStage = 3; audio.boltRack(); }
+        const ev = timeline(cur.model, cur.reloadEmpty).events;
+        while (cur.reloadStage < ev.length && p >= ev[cur.reloadStage][0]) this.reloadCue(cur, ev[cur.reloadStage++][1]);
         if (cur.reloadTimer <= 0) {
           cur.reloadTimer = 0;
           const take = Math.min(cd.mag - cur.mag, cur.reserve);
@@ -290,7 +329,7 @@ export class WeaponManager {
     if (cur.boltTimer > 0) {
       cur.boltTimer -= dt;
       const b = 1 - cur.boltTimer / cd.boltTime;
-      if (cur.boltStage === 0 && b >= 0.2) { cur.boltStage = 1; if (cd.pump) audio.pump(); else audio.boltRack(); }
+      if (cur.boltStage === 0 && b >= 0.2) { cur.boltStage = 1; if (cd.pump) audio.pump(); else audio.boltCycle(cd.boltTime); }
       if (cur.boltStage === 1 && b >= 0.45) { cur.boltStage = 2; this.ejectBrass(cur); }
       if (cur.boltTimer < 0) cur.boltTimer = 0;
     }
@@ -383,6 +422,7 @@ export class WeaponManager {
     const game = this.game;
     s.mag--;
     s.cooldown = 60 / d.rpm;
+    s.shotAge = 0; s.turns++;
     if ((d.bolt || d.pump) && s.mag > 0) { s.boltTimer = d.boltTime; s.boltStage = 0; }
     this.lastShotTime = game.time;
     this.shotIndex++;
@@ -491,7 +531,7 @@ export class WeaponManager {
     this.kickVelRot += 3.2 * d.kick * (0.5 + 0.5 * (1 - ads));
     this.kickVelRoll += (Math.random() - 0.5) * 5 * d.kick * (0.35 + 0.65 * (1 - ads));
 
-    if (!d.bolt && !d.pump) this.ejectBrass(s);
+    if (!d.bolt && !d.pump && !s.model.crane && !s.model.barrels) this.ejectBrass(s);
     game.audio.gunshot(d.sound, s.suppressed || d.quiet);
     game.onPlayerFired(s.suppressed || d.quiet);
   }
@@ -509,7 +549,7 @@ export class WeaponManager {
     }
   }
 
-  ejectBrass(slot) {
+  ejectBrass(slot, way = 'side') {
     const b = this.brass[this.brassCursor];
     this.brassCursor = (this.brassCursor + 1) % this.brass.length;
     const g = slot.model.group;
@@ -517,6 +557,7 @@ export class WeaponManager {
     b.mesh.material = slot.def.pellets > 1 ? MAT.shell : MAT.brass;
     b.mesh.position.copy(slot.model.eject).applyMatrix4(g.matrixWorld);
     b.vel.set(0.9 + Math.random() * 0.5, 0.9 + Math.random() * 0.5, 0.2 + Math.random() * 0.2);
+    if (way === 'back') b.vel.set((Math.random() - 0.4) * 0.6, 0.8 + Math.random() * 0.4, 0.9 + Math.random() * 0.4);
     b.spin.set(Math.random() * 20, Math.random() * 20, Math.random() * 20);
     b.life = 0.55;
     b.mesh.visible = true;
@@ -632,127 +673,79 @@ export class WeaponManager {
     pos.y += -0.008 * settle;
     pos.x += 0.01 * settle;
 
-    // support hand offsets (applied to the left hand group at the end)
-    let hTx = 0, hTy = 0, hTz = 0, hRx = 0, hRy = 0, hRz = 0;
-    const lp = m.leftGrip || [0, 0, 0];
-    const magRotX = m.magHomeRot ? m.magHomeRot.x : 0;
-    let magRx = 0;
-
-    // reload animation
-    if (s.reloadTimer > 0 && d.reloadType === 'single') {
-      const inT = s.phase === 'start' ? 1 - s.phaseT / d.reloadStart : 1;
-      const outT = s.phase === 'end' ? s.phaseT / d.reloadEnd : 1;
-      const e = smooth(0, 1, Math.min(inT, outT)) * (1 - ads * 0.6);
-      // tilt the gun inboard with the loading port facing up
-      rz += 0.56 * e; rx += 0.24 * e; ry += -0.14 * e;
-      pos.y += -0.03 * e; pos.x += -0.035 * e; pos.z += 0.02 * e;
-      m.mag.position.copy(m.magHome);
-      if (s.phase === 'load') {
-        const q = 1 - s.phaseT / d.reloadPer;
-        const reach = smooth(0, 0.32, q) * (1 - smooth(0.68, 1, q));
-        const push = bump(q, 0.62, 0.12);
-        m.mag.visible = q < 0.74;
-        m.mag.position.y -= (1 - smooth(0.1, 0.7, q)) * 0.09;
-        m.mag.position.z += (1 - smooth(0.1, 0.7, q)) * 0.03;
-        pos.y += Math.sin(q * Math.PI) * 0.008;
-        rx -= push * 0.035; pos.y -= push * 0.006;
-        // the support hand leaves the fore-end, feeds a shell into the port and goes back
-        hTx += (m.mag.position.x - lp[0]) * reach;
-        hTy += (m.mag.position.y + 0.03 - lp[1]) * reach;
-        hTz += (m.mag.position.z - lp[2]) * reach;
-        hRx += -0.55 * reach; hRz += 0.3 * reach;
-      } else m.mag.visible = false;
-    } else if (s.reloadTimer > 0) {
-      const p = 1 - s.reloadTimer / s.reloadTotal;
-      const e = smooth(0, 0.14, p) * (1 - smooth(0.86, 1, p));
-      const dip = bump(p, 0.3, 0.12);
-      const seat = bump(p, 0.65, 0.045);
-      // bring the rifle inboard, muzzle up and canted, like a real magazine change
-      rz += 0.66 * e + 0.07 * dip - 0.035 * seat;
-      rx += 0.3 * e - 0.06 * dip + 0.06 * seat;
-      ry += -0.24 * e + 0.05 * dip;
-      pos.x += -0.055 * e + 0.004 * seat; pos.y += -0.022 * e + 0.008 * dip - 0.012 * seat; pos.z += 0.035 * e;
-
-      m.mag.position.copy(m.magHome);
-      let wMag = 0, wPouch = 0;
-      if (m.magAnim === 'insert') {
-        // speed-loader drops in from above the cylinder
-        const k = smooth(0.18, 0.56, p);
-        m.mag.visible = p > 0.15 && p < 0.8;
-        m.mag.position.y += 0.1 * (1 - k);
-        m.mag.position.z += 0.02 * (1 - k);
-        m.mag.position.y += bump(p, 0.6, 0.045) * 0.007;
-        wMag = smooth(0.1, 0.2, p) * (1 - smooth(0.75, 0.85, p));
-      } else {
-        // rifle / pistol magazine: drops out, the hand fetches a fresh one, it seats with a tap
-        if (p < 0.14) m.mag.visible = m.magIdleVisible;
-        else if (p < 0.3) {
-          const k = smooth(0.14, 0.3, p);
-          m.mag.position.y -= 0.22 * k * k + 0.03 * k;
-          m.mag.position.z += 0.05 * k;
-          magRx += 0.32 * k;
-          m.mag.visible = k < 0.97;
-        } else if (p < 0.5) {
-          m.mag.visible = false;
-          m.mag.position.y -= 0.25;
-        } else if (p < 0.64) {
-          const k = smooth(0.5, 0.64, p);
-          m.mag.visible = true;
-          m.mag.position.y -= 0.25 * (1 - k);
-          m.mag.position.z += 0.04 * (1 - k);
-          magRx += 0.3 * (1 - k);
-        } else {
-          m.mag.visible = m.magIdleVisible;
-          m.mag.position.y += 0.006 * seat;
-        }
-        wMag = smooth(0.05, 0.14, p) * (1 - smooth(0.27, 0.35, p)) + smooth(0.5, 0.56, p) * (1 - smooth(0.76, 0.86, p));
-        wPouch = smooth(0.28, 0.36, p) * (1 - smooth(0.48, 0.55, p));
-      }
-      // the support hand rides the magazine, then dips to the pouch for a fresh one
-      hTx += (m.mag.position.x + 0.006 - lp[0]) * wMag - 0.10 * wPouch;
-      hTy += (m.mag.position.y + 0.016 - lp[1]) * wMag - 0.4 * wPouch;
-      hTz += (m.mag.position.z + 0.012 - lp[2]) * wMag + 0.2 * wPouch;
-      hRx += -0.5 * (wMag + wPouch); hRy += -0.22 * wMag; hRz += 0.28 * wMag + 0.1 * wPouch;
-
-      // bolt rack / pump after an empty reload
-      if (p > 0.78 && (s.reloadEmpty || d.bolt)) {
-        const k = Math.sin(smooth(0.78, 0.94, p) * Math.PI);
-        pos.z += k * 0.024; rz += k * 0.12; ry += k * -0.05;
-        if (m.bolt) { m.bolt.rotation.z = k * 1.0; m.bolt.position.z = m.boltHome + k * 0.06; }
-        if (m.pump) { m.pump.position.z = m.pumpHome + k * 0.08; hTz += k * 0.08; }
-        else { hTz += k * 0.06; hTy += k * 0.02; hRx -= k * 0.22; }
-      }
+    // working parts, hands and the gun's own movement while it is being worked
+    const pose = s.pose, gp = pose.gun;
+    let left = 0, right = 0, pumpPull = 0;
+    s.shotAge += dt;
+    if (s.reloadTimer > 0) {
+      let weight = 1;
+      if (d.reloadType === 'single') {
+        const inT = s.phase === 'start' ? 1 - s.phaseT / d.reloadStart : 1;
+        const outT = s.phase === 'end' ? s.phaseT / d.reloadEnd : 1;
+        shellPose(m, smooth(0, 1, Math.min(inT, outT)), s.phase === 'load' ? 1 - s.phaseT / d.reloadPer : -1, pose);
+        // hand travels to and from the fore-end while the gun turns over
+        const w = smooth(0.1, 1, Math.min(inT, outT));
+        if (s.phase !== 'load' && m.reload !== 'break') { pose.left.open = w * 0.6; pose.left.pos.y -= w * 0.16; pose.left.pos.x -= w * 0.05; pose.left.pos.z += w * 0.1; }
+        weight = 1 - ads * 0.6;
+      } else reloadPose(m, 1 - s.reloadTimer / s.reloadTotal, s.reloadEmpty, pose);
+      pos.x += gp[0] * weight; pos.y += gp[1] * weight; pos.z += gp[2] * weight;
+      rx += gp[3] * weight; ry += gp[4] * weight; rz += gp[5] * weight;
+      left = pose.left.open; right = pose.right.on ? pose.right.open : 0;
+      s.posed = true;
     } else {
-      m.mag.position.copy(m.magHome);
-      m.mag.visible = m.magIdleVisible;
-    }
-    m.mag.rotation.x = magRotX + magRx;
-
-    // bolt / pump cycling
-    if (s.reloadTimer <= 0) {
+      if (s.posed) { s.posed = false; this.resetMagVisual(s); }
+      pose.left.on = pose.right.on = false;
       if (s.boltTimer > 0) {
         const b = 1 - s.boltTimer / d.boltTime;
         if (m.bolt) {
-          const lift = smooth(0.1, 0.25, b) * (1 - smooth(0.7, 0.85, b));
-          const pull = smooth(0.25, 0.42, b) * (1 - smooth(0.5, 0.68, b));
-          m.bolt.rotation.z = lift * 1.1;
-          m.bolt.position.z = m.boltHome + pull * 0.09;
+          boltCycle(m, b, [0.18, 0.44, 0.52, 0.82]);
+          boltHandPose(m, b, pose); right = pose.right.open;
+          const back = track(b, [0.28, 0, 0.44, 1, 0.52, 1, 0.74, 0]);
+          pos.z += back * 0.012; rx += back * 0.03 * (1 - ads * 0.8);
         }
         if (m.pump) {
-          const pull = smooth(0.08, 0.34, b) * (1 - smooth(0.42, 0.72, b));
-          m.pump.position.z = m.pumpHome + pull * 0.085;
-          hTz += pull * 0.085;
-          pos.z += pull * 0.016;
+          pumpPull = track(b, [0.1, 0, 0.32, 1, 0.44, 1, 0.7, 0]);
+          m.pump.position.z = m.pumpHome.z + pumpPull * 0.085;
+          pos.z += pumpPull * 0.018; rx += pumpPull * 0.035 * (1 - ads * 0.8);
         }
         const cant = Math.sin(Math.min(1, b) * Math.PI);
-        rz += (m.pump ? 0.15 : 0.26) * cant * (1 - ads * 0.8);
-        rx += -0.05 * cant * (1 - ads * 0.8);
-        pos.y += -0.018 * cant;
-        pos.x += -0.012 * cant;
+        rz += (m.pump ? 0.12 : 0.2) * cant * (1 - ads * 0.8);
+        pos.y += -0.016 * cant * (1 - ads * 0.6);
+        pos.x += -0.012 * cant * (1 - ads * 0.8);
       } else {
-        if (m.bolt) { m.bolt.rotation.z = 0; m.bolt.position.z = m.boltHome; }
-        if (m.pump) m.pump.position.z = m.pumpHome;
+        if (m.bolt) { m.bolt.rotation.z = 0; m.bolt.position.z = m.boltHome.z; }
+        if (m.pump) m.pump.position.z = m.pumpHome.z;
       }
+    }
+
+    // the action cycles with every shot and stays open on an empty magazine
+    const cyc = Math.min(0.1, (60 / d.rpm) * 0.85), age = s.shotAge / cyc;
+    let open = age < 1 ? track(age, [0, 0, 0.3, 1, 0.45, 1, 1, 0]) : 0;
+    const busy = s.reloadTimer > 0 && d.reloadType !== 'single';
+    if (s.mag === 0 && age > 0.3 && HOLDS_OPEN.has(m.reload) && !d.bolt && !d.pump) {
+      const seat = busy ? timeline(m, true).events.find((e) => e[1] === 'boltFwd') : null;
+      const p = busy ? 1 - s.reloadTimer / s.reloadTotal : 0;
+      if (!seat || p < seat[0]) open = 1;
+    }
+    if (m.slide && !(busy && s.reloadEmpty)) m.slide.position.z = open * m.slideTravel;
+    if (m.portBolt) {
+      const hand = busy ? pose.c.charge : d.bolt || d.pump ? pumpPull : 0;
+      m.portBolt.scale.z = 1 - 0.78 * Math.max(open, hand);
+    }
+    if (m.recip && m.charge && !busy) { m.charge.position.z = m.chargeHome.z + open * m.travel; if (m.charge2) m.charge2.position.z = m.charge2Home.z + open * m.travel; }
+    else if (m.charge2 && busy) m.charge2.position.z = m.charge2Home.z + pose.c.charge * m.travel;
+    if (m.belt && s.reloadTimer <= 0) { m.belt.visible = s.mag > 0; m.belt.position.y = age < 1 ? -0.006 * (1 - age) : 0; }
+    s.pull = damp(s.pull, s.shotAge < 0.09 || (input.fire && s.mag > 0 && s.reloadTimer <= 0 && !player.sprinting) ? 1 : 0, 38, dt);
+    if (m.trigger) m.trigger.rotation.x = -0.26 * s.pull;
+    if (m.crane) {
+      // falls on the round, then cocks again as the cylinder turns to the next chamber
+      const cock = track(s.shotAge, [0.05, 0, 0.2, 1]);
+      if (m.hammer) m.hammer.rotation.x = 0.62 * cock;
+      if (!busy) m.cylinder.rotation.z = (s.turns - 1 + cock) * (Math.PI / 3);
+    } else if (m.hammer) {
+      const h = m.barrels ? (d.mag - s.mag > 0 ? 0 : 1) : Math.max(open, s.mag > 0 || open ? 0.8 : 0);
+      m.hammer.rotation.x = 0.6 * (s.shotAge < 0.02 ? 0 : h);
+      if (m.hammer2) m.hammer2.rotation.x = 0.6 * (s.mag > 0 ? 1 : 0);
     }
 
     // swap animation (lower / raise): the gun rolls away as it drops, then comes back up
@@ -763,25 +756,30 @@ export class WeaponManager {
         const raiseTotal = this.swapTarget >= 0 ? this.swapTotal - 0.22 : this.swapTotal;
         lower = Math.min(1, this.swapTimer / Math.max(0.01, raiseTotal));
       }
-      lower = smooth(0, 1, Math.max(0, Math.min(1, lower)));
-      pos.y -= lower * 0.32; pos.x += lower * 0.04; pos.z += lower * 0.02;
-      rx -= lower * 0.65; rz += lower * 0.5; ry -= lower * 0.22;
-    }
-
-    // move the support hand group: rotate around the grip pivot, then translate
-    const hl = m.handL;
-    if (hl) {
-      if (hRx || hRy || hRz) {
-        _hEuler.set(hRx, hRy, hRz);
-        _hQuat.setFromEuler(_hEuler);
-        _hVec.set(lp[0], lp[1], lp[2]).applyQuaternion(_hQuat);
-        hl.quaternion.copy(_hQuat);
-        hl.position.set(lp[0] - _hVec.x + hTx, lp[1] - _hVec.y + hTy, lp[2] - _hVec.z + hTz);
+      const raw = Math.max(0, Math.min(1, lower));
+      lower = smooth(0, 1, raw);
+      if (!this.swapSwitched) {
+        // muzzle drops and the gun rolls out of the way
+        pos.y -= lower * 0.34; pos.x += lower * 0.05; pos.z += lower * 0.04;
+        rx -= lower * 0.7; rz += lower * 0.55; ry -= lower * 0.25;
       } else {
-        hl.quaternion.identity();
-        hl.position.set(hTx, hTy, hTz);
+        // comes up muzzle-high, swings past level and settles; the support hand catches it late
+        const over = Math.sin(Math.min(1, (1 - raw) * 1.05) * Math.PI) * (1 - raw);
+        pos.y -= lower * 0.36 - over * 0.012; pos.x += lower * 0.07; pos.z += lower * 0.08;
+        rx += lower * 0.55 - over * 0.07; rz -= lower * 0.6 - over * 0.09; ry += lower * 0.35;
+        const late = smooth(0.12, 0.62, raw);
+        if (!pose.left.on && late > 0 && m.handL) {
+          pose.left.on = true; pose.left.rot.identity();
+          pose.left.pos.set(m.leftGrip[0] - late * 0.09, m.leftGrip[1] - late * 0.2, m.leftGrip[2] + late * 0.12);
+          left = Math.min(1, late * 1.6);
+        }
       }
     }
+
+    setHand(m.handL, m.leftGrip, pose.left);
+    setHand(m.handR, m.rightGrip, pose.right);
+    if (pumpPull && m.handL) m.handL.position.z += pumpPull * 0.085;
+    setFingers(m.fingers, left, right, s.pull);
 
     if (!player.alive) pos.y -= 0.5;
 
