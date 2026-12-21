@@ -82,7 +82,7 @@ export class Player {
 
   takeDamage(amount, fromPos, attackerName) {
     if (!this.alive || this.spawnProtect > 0) return false;
-    this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1);
+    this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1) * (this.game.perkOn('flak') ? (this.health < 40 ? 0.8 : 0.93) : 1);
     this.lastDamageTime = this.game.time;
     this.flinchPitch += (Math.random() * 0.6 + 0.4) * 0.02 * Math.min(2, amount / 20);
     this.flinchYaw += (Math.random() - 0.5) * 0.03 * Math.min(2, amount / 20);

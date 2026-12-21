@@ -711,13 +711,7 @@ class Game {
       if (killed) this.onBotKilled(b, { headshot: false, weapon: source, distance: d });
     }
     if (anyHit) { this.hud.hit(false, false); this.audio.hitmarker(); }
-    if (player.alive) {
-      player.chestPosition(tmp);
-      const d = tmp.distanceTo(from);
-      if (d < radius && this.physics.lineOfSight(from, tmp)) {
-        player.takeDamage(maxDmg * 0.6 * Math.pow(1 - d / radius, 0.6) * (this.perkOn('flak') ? 0.4 : 1), pos, source);
-      }
-    }
+    // your own mortars and barrel blasts never hurt you (only the shake reaches you)
     for (const b of this.map.barrels) {
       if (!b.alive) continue;
       const d = Math.hypot(b.x - pos.x, b.z - pos.z);

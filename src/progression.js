@@ -101,7 +101,7 @@ export const PERK_TIERS = [
 
 export const PERKS = {
   scavenger: { tier: 0, level: 1, icon: '◆', name: 'Scavenger', desc: 'Kills refill half a magazine of reserve ammo for both weapons.' },
-  flak: { tier: 0, level: 6, icon: '✹', name: 'Flak Jacket', desc: 'Take 60% less damage from explosions.' },
+  flak: { tier: 0, level: 6, icon: '✹', name: 'Flak Jacket', desc: 'Take 7% less bullet damage, and 20% less once you are below 40 health.' },
   plate: { tier: 0, level: 14, icon: '▣', name: 'Armor Plate', desc: 'Take 12% less damage from every bullet.' },
   bandolier: { tier: 0, level: 22, icon: '▤', name: 'Bandolier', desc: '50% more reserve ammunition.' },
   marathon: { tier: 1, level: 1, icon: '»', name: 'Marathon', desc: 'Tactical sprint never runs out.' },
