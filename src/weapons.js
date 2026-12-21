@@ -10,6 +10,8 @@ export const WEAPONS = GUNS;
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+const bump = (x, c, w) => { const t = (x - c) / w; return Math.exp(-t * t); };
+const _hEuler = new THREE.Euler(), _hQuat = new THREE.Quaternion(), _hVec = new THREE.Vector3();
 
 export function damageAt(d, dist) {
   if (dist <= d.range0) return d.damage;
@@ -48,6 +50,7 @@ export class WeaponManager {
     this.tacBlend = 0;
     this.slideBlend = 0;
     this.kickZ = 0; this.kickRot = 0; this.kickVelZ = 0; this.kickVelRot = 0;
+    this.kickRoll = 0; this.kickVelRoll = 0; this.lagX = 0; this.lagY = 0;
     this.swayX = 0; this.swayY = 0;
     this.flashTimer = 0;
 
@@ -108,6 +111,7 @@ export class WeaponManager {
 
   resetMagVisual(s) {
     s.model.mag.position.copy(s.model.magHome);
+    if (s.model.magHomeRot) s.model.mag.rotation.copy(s.model.magHomeRot);
     s.model.mag.visible = s.model.magIdleVisible;
     if (s.model.pump) s.model.pump.position.z = s.model.pumpHome;
   }
@@ -124,6 +128,7 @@ export class WeaponManager {
     this.adsProgress = 0; this.adsEase = 0; this.bloom = 0; this.shotIndex = 0;
     this.readyTimer = 0; this.swapTimer = 0; this.swapTarget = -1; this.queued = 0;
     this.kickZ = this.kickRot = this.kickVelZ = this.kickVelRot = 0;
+    this.kickRoll = this.kickVelRoll = this.lagX = this.lagY = 0;
     this.breath = 1;
     this.scoped = false;
     this.beginRaise(this.slots[0]);
@@ -134,6 +139,7 @@ export class WeaponManager {
     this.current = 0;
     for (let i = 0; i < this.slots.length; i++) { this.slots[i].model.group.visible = i === 0; this.slots[i].model.flash.visible = false; }
     this.adsProgress = 0; this.adsEase = 0; this.swapTimer = 0; this.swapTarget = -1;
+    this.kickZ = this.kickRot = this.kickRoll = this.kickVelZ = this.kickVelRot = this.kickVelRoll = this.lagX = this.lagY = 0;
     for (const s of this.slots) this.resetMagVisual(s);
     this.beginRaise(this.slots[0]);
   }
@@ -268,8 +274,8 @@ export class WeaponManager {
       else {
         cur.reloadTimer -= dt;
         const p = 1 - cur.reloadTimer / cur.reloadTotal;
-        if (cur.reloadStage === 0 && p >= 0.15) { cur.reloadStage = 1; audio.magOut(); }
-        if (cur.reloadStage === 1 && p >= 0.55) { cur.reloadStage = 2; audio.magIn(); }
+        if (cur.reloadStage === 0 && p >= 0.14) { cur.reloadStage = 1; audio.magOut(); }
+        if (cur.reloadStage === 1 && p >= 0.58) { cur.reloadStage = 2; audio.magIn(); }
         if (cur.reloadStage === 2 && p >= 0.8 && (cur.reloadEmpty || cd.bolt)) { cur.reloadStage = 3; audio.boltRack(); }
         if (cur.reloadTimer <= 0) {
           cur.reloadTimer = 0;
@@ -483,6 +489,7 @@ export class WeaponManager {
     player.applyRecoil(THREE.MathUtils.degToRad(v), THREE.MathUtils.degToRad(h));
     this.kickVelZ += 0.9 * d.kick;
     this.kickVelRot += 3.2 * d.kick * (0.5 + 0.5 * (1 - ads));
+    this.kickVelRoll += (Math.random() - 0.5) * 5 * d.kick * (0.35 + 0.65 * (1 - ads));
 
     if (!d.bolt && !d.pump) this.ejectBrass(s);
     game.audio.gunshot(d.sound, s.suppressed || d.quiet);
@@ -544,12 +551,17 @@ export class WeaponManager {
     this.kickZ += this.kickVelZ * dt;
     this.kickVelRot += (-this.kickRot * 260 - this.kickVelRot * 20) * dt;
     this.kickRot += this.kickVelRot * dt;
+    this.kickVelRoll += (-this.kickRoll * 240 - this.kickVelRoll * 18) * dt;
+    this.kickRoll += this.kickVelRoll * dt;
 
     const sens = 0.00035;
     this.swayX = damp(this.swayX, -input.lookDX * sens * 6, 8, dt);
     this.swayY = damp(this.swayY, input.lookDY * sens * 6, 8, dt);
     this.swayX = Math.max(-0.05, Math.min(0.05, this.swayX));
     this.swayY = Math.max(-0.05, Math.min(0.05, this.swayY));
+    // the gun trails a quick turn for a moment before it catches up
+    this.lagX = damp(this.lagX, -input.lookDX * 0.00002, 6, dt);
+    this.lagY = damp(this.lagY, input.lookDY * 0.00002, 6, dt);
 
     const ads = this.adsEase;
     const hipAmt = 1 - ads;
@@ -565,78 +577,156 @@ export class WeaponManager {
     pos.x += Math.sin(ph) * bobAmt;
     pos.y += -Math.abs(Math.cos(ph)) * bobAmt * 0.9;
     rz += Math.sin(ph) * bobAmt * 1.5;
+    rx += Math.cos(ph * 2) * bobAmt * 0.5;
     const t = this.game.time;
-    pos.y += Math.sin(t * 1.6) * 0.0018 * hipAmt;
-    pos.x += Math.sin(t * 0.8) * 0.0012 * hipAmt;
+    // slow breathing drift
+    pos.y += Math.sin(t * 1.6) * 0.002 * hipAmt;
+    pos.x += Math.sin(t * 0.8) * 0.0014 * hipAmt;
+    rx += Math.sin(t * 1.6 + 0.7) * 0.003 * hipAmt;
 
     // while aiming the sight must stay on the crosshair, so sway fades out almost completely
-    pos.x += this.swayX * (1 - ads * 0.96) * ws;
-    pos.y += this.swayY * (1 - ads * 0.96) * ws;
-    ry += this.swayX * 2.2 * (1 - ads * 0.95) * ws;
-    rx += this.swayY * 1.6 * (1 - ads * 0.95) * ws;
+    const swayFade = 1 - ads * 0.96;
+    pos.x += this.swayX * swayFade * ws;
+    pos.y += this.swayY * swayFade * ws;
+    ry += this.swayX * 2.2 * (1 - ads * 0.95) * ws + this.lagX * 2.2;
+    rx += this.swayY * 1.6 * (1 - ads * 0.95) * ws + this.lagY * 2.2;
+    rz += -this.lagX * 1.6;
+    pos.x += -this.lagX * 0.7;
+    pos.y += this.lagY * 0.7;
 
+    // sprint carries: gun drops across the body and pumps with each stride
     const sb = this.sprintBlend;
-    pos.x += 0.09 * sb; pos.y += -0.11 * sb; pos.z += 0.06 * sb;
-    ry += 0.8 * sb; rx += -0.35 * sb; rz += 0.45 * sb;
+    pos.x += 0.10 * sb; pos.y += -0.12 * sb; pos.z += 0.05 * sb;
+    ry += 0.62 * sb; rx += -0.3 * sb; rz += 0.42 * sb;
+    pos.y += Math.sin(ph) * 0.016 * sb;
+    pos.x += Math.cos(ph * 0.5) * 0.012 * sb;
+    rz += Math.sin(ph) * 0.06 * sb;
     const tb = this.tacBlend;
-    pos.x += 0.03 * tb; pos.y += -0.07 * tb; pos.z += 0.08 * tb;
-    rx += 1.05 * tb; rz += -0.4 * tb; ry += 0.3 * tb;
+    pos.x += 0.04 * tb; pos.y += -0.085 * tb; pos.z += 0.08 * tb;
+    rx += 1.02 * tb; rz += -0.42 * tb; ry += 0.3 * tb;
+    pos.y += Math.sin(ph) * 0.014 * tb;
+    rz += Math.sin(ph) * 0.05 * tb;
     const slb = this.slideBlend;
     rz += 0.45 * slb * (1 - ads * 0.95);
     pos.y += -0.015 * slb;
+    pos.x += -0.02 * slb;
 
+    // jumping and landing
     const vy = Math.max(-1, Math.min(1, player.vel.y / 8));
-    pos.y += -vy * 0.025 * (1 - ads * 0.95);
-    pos.y -= player.landDip * 0.4;
+    pos.y += -vy * 0.028 * (1 - ads * 0.95);
+    rx += vy * 0.07 * (1 - ads * 0.9);
+    pos.y -= player.landDip * 0.45;
+    rx -= player.landDip * 0.9;
 
-    pos.z += this.kickZ * 0.05;
+    // firing recoil: pushes the gun back, tips the muzzle up and rolls it slightly
+    pos.z += this.kickZ * 0.055;
     rx += this.kickRot * 0.06;
     pos.y += this.kickRot * 0.003;
+    rz += this.kickRoll * 0.055;
+    ry += this.kickRoll * 0.028;
+    pos.x += this.kickRoll * 0.004;
+
+    // the gun cants a little while the sight comes up, then squares away
+    const settle = ads * (1 - ads) * 4;
+    rz += -0.07 * settle;
+    pos.y += -0.008 * settle;
+    pos.x += 0.01 * settle;
+
+    // support hand offsets (applied to the left hand group at the end)
+    let hTx = 0, hTy = 0, hTz = 0, hRx = 0, hRy = 0, hRz = 0;
+    const lp = m.leftGrip || [0, 0, 0];
+    const magRotX = m.magHomeRot ? m.magHomeRot.x : 0;
+    let magRx = 0;
 
     // reload animation
     if (s.reloadTimer > 0 && d.reloadType === 'single') {
       const inT = s.phase === 'start' ? 1 - s.phaseT / d.reloadStart : 1;
       const outT = s.phase === 'end' ? s.phaseT / d.reloadEnd : 1;
       const e = smooth(0, 1, Math.min(inT, outT)) * (1 - ads * 0.6);
-      rz += 0.4 * e; rx += 0.12 * e; pos.y += -0.03 * e;
+      // tilt the gun inboard with the loading port facing up
+      rz += 0.56 * e; rx += 0.24 * e; ry += -0.14 * e;
+      pos.y += -0.03 * e; pos.x += -0.035 * e; pos.z += 0.02 * e;
       m.mag.position.copy(m.magHome);
       if (s.phase === 'load') {
-        const lp = 1 - s.phaseT / d.reloadPer;
-        m.mag.visible = lp < 0.75;
-        m.mag.position.y -= (1 - smooth(0.1, 0.7, lp)) * 0.09;
-        m.mag.position.z += (1 - smooth(0.1, 0.7, lp)) * 0.03;
-        pos.y += Math.sin(lp * Math.PI) * 0.006;
+        const q = 1 - s.phaseT / d.reloadPer;
+        const reach = smooth(0, 0.32, q) * (1 - smooth(0.68, 1, q));
+        const push = bump(q, 0.62, 0.12);
+        m.mag.visible = q < 0.74;
+        m.mag.position.y -= (1 - smooth(0.1, 0.7, q)) * 0.09;
+        m.mag.position.z += (1 - smooth(0.1, 0.7, q)) * 0.03;
+        pos.y += Math.sin(q * Math.PI) * 0.008;
+        rx -= push * 0.035; pos.y -= push * 0.006;
+        // the support hand leaves the fore-end, feeds a shell into the port and goes back
+        hTx += (m.mag.position.x - lp[0]) * reach;
+        hTy += (m.mag.position.y + 0.03 - lp[1]) * reach;
+        hTz += (m.mag.position.z - lp[2]) * reach;
+        hRx += -0.55 * reach; hRz += 0.3 * reach;
       } else m.mag.visible = false;
     } else if (s.reloadTimer > 0) {
       const p = 1 - s.reloadTimer / s.reloadTotal;
-      const e = smooth(0, 0.14, p) * (1 - smooth(0.82, 1, p));
-      rz += 0.55 * e; rx += 0.22 * e; ry += -0.15 * e;
-      pos.y += -0.04 * e; pos.x += -0.02 * e;
+      const e = smooth(0, 0.14, p) * (1 - smooth(0.86, 1, p));
+      const dip = bump(p, 0.3, 0.12);
+      const seat = bump(p, 0.65, 0.045);
+      // bring the rifle inboard, muzzle up and canted, like a real magazine change
+      rz += 0.66 * e + 0.07 * dip - 0.035 * seat;
+      rx += 0.3 * e - 0.06 * dip + 0.06 * seat;
+      ry += -0.24 * e + 0.05 * dip;
+      pos.x += -0.055 * e + 0.004 * seat; pos.y += -0.022 * e + 0.008 * dip - 0.012 * seat; pos.z += 0.035 * e;
+
       m.mag.position.copy(m.magHome);
+      let wMag = 0, wPouch = 0;
       if (m.magAnim === 'insert') {
-        const k = smooth(0.2, 0.6, p);
-        m.mag.visible = p > 0.18 && p < 0.72;
-        const off = m.magHome.y > 0 ? 0.09 : -0.09;
-        m.mag.position.y += off * (1 - k);
-        m.mag.position.x += (1 - k) * -0.03;
+        // speed-loader drops in from above the cylinder
+        const k = smooth(0.18, 0.56, p);
+        m.mag.visible = p > 0.15 && p < 0.8;
+        m.mag.position.y += 0.1 * (1 - k);
+        m.mag.position.z += 0.02 * (1 - k);
+        m.mag.position.y += bump(p, 0.6, 0.045) * 0.007;
+        wMag = smooth(0.1, 0.2, p) * (1 - smooth(0.75, 0.85, p));
       } else {
-        const out = smooth(0.12, 0.34, p);
-        const back = smooth(0.38, 0.58, p);
-        const drop = out * (1 - back);
-        m.mag.position.y -= drop * 0.28;
-        m.mag.position.z += drop * 0.06;
-        m.mag.visible = drop < 0.95;
+        // rifle / pistol magazine: drops out, the hand fetches a fresh one, it seats with a tap
+        if (p < 0.14) m.mag.visible = m.magIdleVisible;
+        else if (p < 0.3) {
+          const k = smooth(0.14, 0.3, p);
+          m.mag.position.y -= 0.22 * k * k + 0.03 * k;
+          m.mag.position.z += 0.05 * k;
+          magRx += 0.32 * k;
+          m.mag.visible = k < 0.97;
+        } else if (p < 0.5) {
+          m.mag.visible = false;
+          m.mag.position.y -= 0.25;
+        } else if (p < 0.64) {
+          const k = smooth(0.5, 0.64, p);
+          m.mag.visible = true;
+          m.mag.position.y -= 0.25 * (1 - k);
+          m.mag.position.z += 0.04 * (1 - k);
+          magRx += 0.3 * (1 - k);
+        } else {
+          m.mag.visible = m.magIdleVisible;
+          m.mag.position.y += 0.006 * seat;
+        }
+        wMag = smooth(0.05, 0.14, p) * (1 - smooth(0.27, 0.35, p)) + smooth(0.5, 0.56, p) * (1 - smooth(0.76, 0.86, p));
+        wPouch = smooth(0.28, 0.36, p) * (1 - smooth(0.48, 0.55, p));
       }
+      // the support hand rides the magazine, then dips to the pouch for a fresh one
+      hTx += (m.mag.position.x + 0.006 - lp[0]) * wMag - 0.10 * wPouch;
+      hTy += (m.mag.position.y + 0.016 - lp[1]) * wMag - 0.4 * wPouch;
+      hTz += (m.mag.position.z + 0.012 - lp[2]) * wMag + 0.2 * wPouch;
+      hRx += -0.5 * (wMag + wPouch); hRy += -0.22 * wMag; hRz += 0.28 * wMag + 0.1 * wPouch;
+
+      // bolt rack / pump after an empty reload
       if (p > 0.78 && (s.reloadEmpty || d.bolt)) {
         const k = Math.sin(smooth(0.78, 0.94, p) * Math.PI);
-        pos.z += k * 0.02; rz += k * 0.1;
+        pos.z += k * 0.024; rz += k * 0.12; ry += k * -0.05;
         if (m.bolt) { m.bolt.rotation.z = k * 1.0; m.bolt.position.z = m.boltHome + k * 0.06; }
-        if (m.pump) m.pump.position.z = m.pumpHome + k * 0.07;
+        if (m.pump) { m.pump.position.z = m.pumpHome + k * 0.08; hTz += k * 0.08; }
+        else { hTz += k * 0.06; hTy += k * 0.02; hRx -= k * 0.22; }
       }
     } else {
       m.mag.position.copy(m.magHome);
       m.mag.visible = m.magIdleVisible;
     }
+    m.mag.rotation.x = magRotX + magRx;
 
     // bolt / pump cycling
     if (s.reloadTimer <= 0) {
@@ -649,20 +739,23 @@ export class WeaponManager {
           m.bolt.position.z = m.boltHome + pull * 0.09;
         }
         if (m.pump) {
-          const pull = smooth(0.1, 0.35, b) * (1 - smooth(0.45, 0.7, b));
-          m.pump.position.z = m.pumpHome + pull * 0.08;
-          pos.z += pull * 0.012;
+          const pull = smooth(0.08, 0.34, b) * (1 - smooth(0.42, 0.72, b));
+          m.pump.position.z = m.pumpHome + pull * 0.085;
+          hTz += pull * 0.085;
+          pos.z += pull * 0.016;
         }
         const cant = Math.sin(Math.min(1, b) * Math.PI);
-        rz += (m.pump ? 0.12 : 0.25) * cant * (1 - ads * 0.8);
-        pos.y += -0.015 * cant;
+        rz += (m.pump ? 0.15 : 0.26) * cant * (1 - ads * 0.8);
+        rx += -0.05 * cant * (1 - ads * 0.8);
+        pos.y += -0.018 * cant;
+        pos.x += -0.012 * cant;
       } else {
         if (m.bolt) { m.bolt.rotation.z = 0; m.bolt.position.z = m.boltHome; }
         if (m.pump) m.pump.position.z = m.pumpHome;
       }
     }
 
-    // swap animation (lower / raise)
+    // swap animation (lower / raise): the gun rolls away as it drops, then comes back up
     if (this.swapTimer > 0) {
       let lower;
       if (!this.swapSwitched) lower = 1 - (this.swapTimer - (this.swapTotal - 0.22)) / 0.22;
@@ -671,8 +764,23 @@ export class WeaponManager {
         lower = Math.min(1, this.swapTimer / Math.max(0.01, raiseTotal));
       }
       lower = smooth(0, 1, Math.max(0, Math.min(1, lower)));
-      pos.y -= lower * 0.3;
-      rx -= lower * 0.7;
+      pos.y -= lower * 0.32; pos.x += lower * 0.04; pos.z += lower * 0.02;
+      rx -= lower * 0.65; rz += lower * 0.5; ry -= lower * 0.22;
+    }
+
+    // move the support hand group: rotate around the grip pivot, then translate
+    const hl = m.handL;
+    if (hl) {
+      if (hRx || hRy || hRz) {
+        _hEuler.set(hRx, hRy, hRz);
+        _hQuat.setFromEuler(_hEuler);
+        _hVec.set(lp[0], lp[1], lp[2]).applyQuaternion(_hQuat);
+        hl.quaternion.copy(_hQuat);
+        hl.position.set(lp[0] - _hVec.x + hTx, lp[1] - _hVec.y + hTy, lp[2] - _hVec.z + hTz);
+      } else {
+        hl.quaternion.identity();
+        hl.position.set(hTx, hTy, hTz);
+      }
     }
 
     if (!player.alive) pos.y -= 0.5;

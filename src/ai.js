@@ -4,7 +4,7 @@
 // Two teams: 'blue' (player + allies) and 'red' (enemies); bots fight
 // whichever opponent they can see, so allies and enemies battle each other.
 import * as THREE from 'three';
-import { getSoldierParts, getArmsAndGun } from './soldier.js';
+import { getSoldierParts, getArmsAndGun, LEG } from './soldier.js';
 import { Physics } from './physics.js';
 import { GUNS } from './weapondata.js';
 
@@ -55,6 +55,10 @@ const NAMES = ['Razor', 'Havoc', 'Nomad', 'Bishop', 'Kestrel', 'Ronin', 'Sable',
 const ALLY_NAMES = ['Hawk', 'Mercer', 'Juno', 'Brick', 'Echo', 'Saber', 'Atlas', 'Rook'];
 const RADIUS = 0.35, HEIGHT = 1.8, STEP = 0.45;
 const rand = (a, b) => a + Math.random() * (b - a);
+const dampNum = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+const smoothNum = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// standing soldier: hip pivot height, torso base height and knee offset below the hip
+const HIP_Y = LEG.hip, TORSO_Y = LEG.torso, KNEE_OFF = -LEG.knee;
 
 // ---------------- Navigation grid ----------------
 class NavGrid {
@@ -240,7 +244,7 @@ function nameTag(text) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, fog: false }));
   s.scale.set(1.1, 0.275, 1);
-  s.position.y = 2.15;
+  s.position.y = 2.26;
   s.renderOrder = 20;
   return s;
 }
@@ -300,11 +304,16 @@ class Bot {
       parent.add(c);
       return c;
     };
-    this.legL = new THREE.Group(); this.legL.position.set(-0.115, 0.9, 0); g.add(this.legL);
-    this.legR = new THREE.Group(); this.legR.position.set(0.115, 0.9, 0); g.add(this.legR);
-    place(P.legL, this.legL, 0, 0, 0);
-    place(P.legR, this.legR, 0, 0, 0);
-    this.torso = new THREE.Group(); this.torso.position.y = 0.88; g.add(this.torso);
+    // hip pivots sit at HIP_Y so the boot soles rest on the ground; each leg bends at the knee
+    this.legL = new THREE.Group(); this.legL.position.set(-0.115, HIP_Y, 0); g.add(this.legL);
+    this.legR = new THREE.Group(); this.legR.position.set(0.115, HIP_Y, 0); g.add(this.legR);
+    place(P.thighL, this.legL, 0, 0, 0);
+    place(P.thighR, this.legR, 0, 0, 0);
+    this.shinL = new THREE.Group(); this.shinL.position.y = KNEE_OFF; this.legL.add(this.shinL);
+    this.shinR = new THREE.Group(); this.shinR.position.y = KNEE_OFF; this.legR.add(this.shinR);
+    place(P.shinL, this.shinL, 0, 0, 0);
+    place(P.shinR, this.shinR, 0, 0, 0);
+    this.torso = new THREE.Group(); this.torso.position.y = TORSO_Y; g.add(this.torso);
     place(P.torso, this.torso, 0, 0, 0);
     this.head = new THREE.Group(); this.head.position.y = 0.82; this.torso.add(this.head);
     place(P.head, this.head, 0, 0, 0);
@@ -324,6 +333,9 @@ class Bot {
       this.tag = nameTag(this.name);
       g.add(this.tag);
     }
+    // each soldier is built to a slightly different height so squads do not look cloned
+    this.bodyScale = 0.96 + Math.random() * 0.07;
+    g.scale.setScalar(this.bodyScale);
     g.visible = false;
     this.mesh = g;
     this.game.scene.add(g);
@@ -372,11 +384,16 @@ class Bot {
     this.mesh.rotation.set(0, this.yaw, 0);
     this.mesh.position.copy(this.pos);
     this.legL.rotation.x = this.legR.rotation.x = 0;
+    this.shinL.rotation.x = this.shinR.rotation.x = 0;
+    this.torso.position.y = TORSO_Y; this.torso.rotation.set(0, 0, 0);
+    this.arms.position.y = 0.56; this.arms.rotation.set(0, 0, 0);
+    this.head.rotation.set(0, 0, 0);
+    this.recoil = 0; this.recoilVel = 0; this.crouchAmt = 0; this.reloadTotalT = 0;
   }
 
-  eye(out) { return out.set(this.pos.x, this.pos.y + 1.62, this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + 1.72 * (this.bodyScale || 1), this.pos.z); }
   eyePosition(out) { return this.eye(out); }
-  chestPosition(out) { return out.set(this.pos.x, this.pos.y + 1.25, this.pos.z); }
+  chestPosition(out) { return out.set(this.pos.x, this.pos.y + 1.42 * (this.bodyScale || 1), this.pos.z); }
 
   get accuracyMul() { return this.team === 'red' ? this.mgr.accuracyMul : 0.9; }
   get reactionMul() { return this.team === 'red' ? this.mgr.reactionMul : 1.05; }
@@ -489,6 +506,7 @@ class Bot {
   startReload() {
     const key = this.weapon.key;
     this.reloadT = (RELOAD[key] || 2.2) * rand(0.9, 1.1);
+    this.reloadTotalT = this.reloadT;
     this.burstLeft = 0;
     const iq = this.skill.iq ?? 0.5;
     // caught mid-fight with an empty gun: get behind something to reload
@@ -645,6 +663,7 @@ class Bot {
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * 3;
     this.flashTimer = 0.05;
+    this.recoilVel = (this.recoilVel || 0) + 5;
   }
 
   updateRemote(dt) {
@@ -662,10 +681,8 @@ class Bot {
     this.vel.set((this.pos.x - ox) / Math.max(dt, 1e-3), 0, (this.pos.z - oz) / Math.max(dt, 1e-3));
     this.crouching = !!p.c;
     const hs = Math.min(8, Math.hypot(this.vel.x, this.vel.z));
-    this.animate(dt, hs);
     this.aimPitch += ((p.p || 0) - this.aimPitch) * k;
-    this.arms.rotation.x = this.aimPitch;
-    this.head.rotation.x = this.aimPitch * 0.5;
+    this.animate(dt, hs);
   }
 
   update(dt) {
@@ -991,30 +1008,72 @@ class Bot {
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * 3;
     this.flashTimer = 0.05;
+    this.recoilVel = (this.recoilVel || 0) + 5;
   }
 
   animate(dt, hs) {
     const m = this.mesh;
-    m.position.copy(this.pos);
+    const t = this.game.time;
+    // crouch eases in so the knees and body lower smoothly
+    this.crouchAmt = dampNum(this.crouchAmt || 0, this.crouching ? 1 : 0, 10, dt);
+    const cr = this.crouchAmt;
+    const move = Math.min(1, hs / 4.5);
+    const amp = move * 0.62;
+    this.walkPhase += dt * Math.max(1.4, hs) * 2.15;
+    const sw = Math.sin(this.walkPhase), cw = Math.cos(this.walkPhase);
+
+    // reload pose: the gun comes down and inboard while the magazine is changed
+    let rel = 0;
+    if (this.reloadT > 0 && this.reloadTotalT > 0) {
+      const p = 1 - this.reloadT / this.reloadTotalT;
+      rel = smoothNum(0, 0.14, p) * (1 - smoothNum(0.86, 1, p));
+    }
+    // recoil spring, kicked by each shot
+    this.recoilVel = (this.recoilVel || 0) + (-(this.recoil || 0) * 260 - (this.recoilVel || 0) * 24) * dt;
+    this.recoil = (this.recoil || 0) + this.recoilVel * dt;
+    const kick = Math.max(0, this.recoil);
+
+    // hips swing; knees only bend while the leg lifts and swings forward
+    const hipL = sw * amp, hipR = -sw * amp;
+    const kneeL = Math.max(0, Math.sin(this.walkPhase - 1.05)) * amp * 1.55;
+    const kneeR = Math.max(0, Math.sin(this.walkPhase - 1.05 + Math.PI)) * amp * 1.55;
+    const cHip = 0.95 * cr, cKnee = 1.55 * cr;
+    this.legL.rotation.x = hipL + cHip; this.legR.rotation.x = hipR + cHip;
+    this.shinL.rotation.x = -(kneeL + cKnee); this.shinR.rotation.x = -(kneeR + cKnee);
+    // bending the legs lowers the hips while the boots stay planted
+    const legExt = LEG.thigh * Math.cos(cHip) + LEG.shin * Math.cos(cHip - cKnee);
+    const drop = LEG.hip - legExt;
+
+    m.position.set(this.pos.x, this.pos.y - drop, this.pos.z);
     m.rotation.set(0, this.yaw, 0);
-    const amp = Math.min(1, hs / 4.5) * 0.7;
-    this.walkPhase += dt * hs * 2.2;
-    this.legL.rotation.x = Math.sin(this.walkPhase) * amp;
-    this.legR.rotation.x = -Math.sin(this.walkPhase) * amp;
-    this.torso.position.y = 0.88 + Math.abs(Math.cos(this.walkPhase)) * amp * 0.04;
-    let targetPitch = 0;
-    const t = this.target;
-    if (this.seeing && t) {
-      const dy = (t.pos.y + 1.2) - (this.pos.y + 1.4);
-      const dd = Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
-      targetPitch = Math.atan2(dy, dd);
-    } else if (hs > 4) targetPitch = -0.5;
-    if (!this.remote) this.aimPitch += (targetPitch - this.aimPitch) * (1 - Math.exp(-8 * dt));
-    this.arms.rotation.x = this.aimPitch;
-    this.head.rotation.x = this.aimPitch * 0.5;
+
+    // torso: forward lean when running, counter-rotation and roll with each stride
+    const runK = Math.min(1, hs / 5.5);
+    const strideBob = Math.abs(cw) * amp * 0.03;
+    const swayYaw = -sw * amp * 0.28;
+    const swayRoll = sw * amp * 0.08;
+    const breathe = Math.sin(t * 1.6 + this.pos.x * 0.7) * 0.004;
+    const torsoPitch = -(runK * 0.07 + cr * 0.22 + rel * 0.12) - kick * 0.05;
+    this.torso.position.y = TORSO_Y + strideBob + breathe - rel * 0.03;
+    this.torso.rotation.set(torsoPitch, swayYaw, swayRoll);
+
+    // aim: shoulders and head pitch with the target; recoil kicks the muzzle up
+    const aim = this.aimPitch;
+    this.arms.position.y = 0.56 - rel * 0.055 - cr * 0.015 + Math.abs(sw) * amp * 0.01;
+    this.arms.rotation.set(
+      aim - torsoPitch * 0.65 + kick * 0.16 - rel * 0.6,
+      rel * 0.24 - swayYaw * 0.6,
+      rel * 0.4 + kick * 0.06 - swayRoll * 0.5
+    );
+    this.head.rotation.set(
+      aim * 0.5 + rel * 0.36 + cr * 0.12 - torsoPitch * 0.7 + kick * 0.05,
+      -swayYaw * 0.5,
+      -swayRoll * 0.3
+    );
     if (this.tag) {
       const p = this.game.player.pos;
       this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45;
+      this.tag.position.y = 2.26 - drop;
     }
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
@@ -1024,11 +1083,20 @@ class Bot {
 
   updateDeath(dt) {
     const t = this.game.time - this.deathTime;
-    const fall = Math.min(1, t / 0.55);
-    const e = fall * fall;
-    this.mesh.rotation.set(this.deathDir * e * (Math.PI / 2 - 0.05), this.yaw, 0);
-    this.legL.rotation.x *= 0.9; this.legR.rotation.x *= 0.9;
-    this.mesh.position.set(this.pos.x, this.pos.y - Math.max(0, t - 2.5) * 0.5, this.pos.z);
+    const fall = Math.min(1, Math.max(0, (t - 0.1) / 0.62));
+    const e = 1 - Math.pow(1 - fall, 3);
+    // knees buckle first, then the body tips over and settles on the ground
+    const buckle = Math.min(1, t / 0.2) * (1 - e * 0.75);
+    const dir = this.deathDir;
+    this.legL.rotation.x = 0.95 * buckle; this.legR.rotation.x = 0.55 * buckle;
+    this.shinL.rotation.x = -1.5 * buckle; this.shinR.rotation.x = -1.15 * buckle;
+    this.torso.position.y = TORSO_Y - 0.2 * buckle;
+    this.torso.rotation.set(-0.42 * buckle, 0, 0.06 * buckle * dir);
+    this.arms.rotation.set(-0.6 * buckle, 0, 0.35 * buckle * dir);
+    this.head.rotation.x = 0.35 * buckle;
+    const settle = Math.sin(Math.min(1, Math.max(0, (t - 0.58) / 0.4)) * Math.PI) * 0.05;
+    this.mesh.rotation.set(dir * (e * (Math.PI / 2 - 0.07) + settle), this.yaw, 0);
+    this.mesh.position.set(this.pos.x, this.pos.y + e * 0.11 - Math.max(0, t - 2.5) * 0.5, this.pos.z);
     if (this.tag) this.tag.visible = false;
     if (t > 3.6) this.mesh.visible = false;
     if (!this.remote && this.game.time >= this.respawnAt) {
@@ -1238,17 +1306,18 @@ export class AIManager {
       if (along < 0 || along > best + 1) continue;
       const perp2 = px * px + py * py + pz * pz - along * along;
       if (perp2 > 2.0) continue;
-      this._hmin.set(b.pos.x - 0.15, b.pos.y + 1.5, b.pos.z - 0.15);
-      this._hmax.set(b.pos.x + 0.15, b.pos.y + 1.86, b.pos.z + 0.15);
+      const bs = b.bodyScale || 1;
+      this._hmin.set(b.pos.x - 0.15, b.pos.y + 1.62 * bs, b.pos.z - 0.15);
+      this._hmax.set(b.pos.x + 0.15, b.pos.y + 1.94 * bs, b.pos.z + 0.15);
       const th = Physics.rayAABB(o, d, this._hmin, this._hmax, best, res);
       if (th >= 0 && th < best) { best = th; hitBot = b; region = 'head'; }
       this._bmin.set(b.pos.x - 0.3, b.pos.y, b.pos.z - 0.3);
-      this._bmax.set(b.pos.x + 0.3, b.pos.y + 1.5, b.pos.z + 0.3);
+      this._bmax.set(b.pos.x + 0.3, b.pos.y + 1.62 * bs, b.pos.z + 0.3);
       const tb = Physics.rayAABB(o, d, this._bmin, this._bmax, best, res);
       if (tb >= 0 && tb < best) {
         best = tb; hitBot = b;
         const y = o.y + d.y * tb - b.pos.y;
-        region = y >= 1.15 ? 'chest' : y >= 0.85 ? 'stomach' : 'legs';
+        region = y >= 1.15 * bs ? 'chest' : y >= 0.85 * bs ? 'stomach' : 'legs';
       }
     }
     if (!hitBot) return null;

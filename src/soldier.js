@@ -53,7 +53,7 @@ function teamMats(team) {
     helmet: cloth(helmMap, 0.66),
     boot: solid(0x1b1713, 0.02, 0.68, 'leather', 1.0),
     sole: solid(0x111112, 0, 0.95, 'stipple', 0.6),
-    glove: new THREE.MeshStandardMaterial({ map: colorTex('glove'), color: 0xb9aea1, roughness: 0.82, normalMap: normalFrom('leather', 0.95), envMapIntensity: 0.75 }),
+    glove: new THREE.MeshStandardMaterial({ map: colorTex('glove'), roughness: 0.84, normalMap: normalFrom('leather', 0.95), envMapIntensity: 0.55 }),
     gloveDark: solid(0x232220, 0.05, 0.74, 'leather', 0.9),
     gun: solid(0x202226, 0.62, 0.46, 'parker', 0.7, { envMapIntensity: 1.2 }),
     metal: solid(0x8a8f96, 0.9, 0.35, 'parker', 0.5, { envMapIntensity: 1.3 }),
@@ -98,15 +98,20 @@ function bake(root, shadows = true) {
   return out;
 }
 
-// Leg geometry is built from the hip pivot (y = 0) down to the sole (y = -0.976).
-// The model faces -Z, so toes, knees and chest gear point toward negative Z.
-function buildLeg(M, side) {
+// Legs are split at the knee so the soldier can bend them while walking,
+// crouching and falling. Thigh geometry runs from the hip pivot (y = 0) down to
+// the knee at y = -0.435; shin geometry runs from the knee pivot (y = 0) down to
+// the sole at y = -0.541 (0.435 further down from the hip). The model faces -Z.
+export const LEG = { hip: 0.976, knee: 0.435, thigh: 0.435, shin: 0.541, torso: 0.956 };
+const KNEE_Y = -LEG.thigh, KNEE_DROP = LEG.thigh;
+function buildThigh(M, side) {
   const g = new THREE.Group();
   const s = side;
-  // thigh: hip ball, tapered muscle, fabric bunching
+  // hip ball, tapered thigh muscle and fabric bunching
   ball(g, 0.086, M.pants, 0, -0.012, 0);
-  tube(g, [0, -0.02, 0], [0, -0.43, 0.012], 0.088, 0.066, M.pants, 12, false);
-  tube(g, [0, -0.12, 0.004], [0, -0.3, 0.012], 0.084, 0.077, M.pants, 10, false);
+  tube(g, [0, -0.02, 0], [0, -0.4, 0.012], 0.088, 0.068, M.pants, 14, false);
+  tube(g, [0, -0.12, 0.004], [0, -0.3, 0.012], 0.084, 0.077, M.pants, 12, false);
+  const fold = ring(g, 0.071, 0.011, M.pants, 0, -0.385, 0.008, 14); fold.rotation.x = Math.PI / 2; fold.scale.set(1.04, 1.16, 1);
   // cargo pocket with flap and snap
   box(g, 0.03, 0.155, 0.12, M.pouch, s * 0.081, -0.255, 0.005);
   box(g, 0.034, 0.045, 0.126, M.pants, s * 0.084, -0.185, 0.005);
@@ -128,35 +133,46 @@ function buildLeg(M, side) {
     box(g, 0.03, 0.07, 0.06, M.strap, s * 0.085, -0.165, -0.01);
     box(g, 0.022, 0.035, 0.012, M.metal, s * 0.086, -0.165, -0.044);
   }
-  // knee: joint, knee pad, straps and rivets
-  ball(g, 0.067, M.pants, 0, -0.435, 0.01);
+  // knee joint, knee pad with a rubber cap, strap and rivets
+  ball(g, 0.067, M.pants, 0, KNEE_Y, 0.01);
   box(g, 0.12, 0.125, 0.05, M.pouch, 0, -0.44, -0.058, -0.1);
   box(g, 0.084, 0.088, 0.03, M.plate, 0, -0.44, -0.084, -0.1);
+  box(g, 0.062, 0.064, 0.018, M.rubber, 0, -0.44, -0.098, -0.1);
   box(g, 0.05, 0.012, 0.02, M.rubber, 0, -0.397, -0.075, -0.1);
-  for (const y of [-0.398, -0.485]) { const r = ring(g, 0.068, 0.008, M.strap, 0, y, 0.004, 16); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.12, 1); }
+  { const r = ring(g, 0.068, 0.008, M.strap, 0, -0.398, 0.004, 16); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.12, 1); }
   for (const sx of [-1, 1]) rivet(g, 0.0065, M.gun, sx * 0.045, -0.405, -0.083, 'z', 0.008);
-  // calf, ankle and trousers bloused over the boot
-  tube(g, [0, -0.45, 0.01], [0, -0.74, -0.004], 0.066, 0.05, M.pants, 12, false);
-  ball(g, 0.05, M.pants, 0, -0.74, -0.004);
-  vcyl(g, 0.058, 0.075, M.pants, 0, -0.785, -0.004, 12);
-  ring(g, 0.058, 0.009, M.pants, 0, -0.824, -0.004, 12);
+  return g;
+}
+
+function buildShin(M, side) {
+  const g = new THREE.Group();
+  const o = KNEE_DROP;   // leg heights are measured from the hip; shift them to the knee pivot
+  // knee strap, calf muscle, shin ridge and ankle
+  { const r = ring(g, 0.068, 0.008, M.strap, 0, -0.485 + o, 0.004, 16); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.12, 1); }
+  tube(g, [0, -0.45 + o, 0.01], [0, -0.74 + o, -0.004], 0.066, 0.05, M.pants, 14, false);
+  capsule(g, [0, -0.5 + o, -0.036], [0, -0.72 + o, -0.03], 0.034, M.pants, 10);
+  ball(g, 0.05, M.pants, 0, -0.74 + o, -0.004);
+  // trousers bloused over the boot with a drawstring hem
+  vcyl(g, 0.058, 0.075, M.pants, 0, -0.785 + o, -0.004, 14);
+  ring(g, 0.058, 0.009, M.pants, 0, -0.824 + o, -0.004, 14);
+  ring(g, 0.056, 0.005, M.strap, 0, -0.812 + o, -0.004, 14);
   // combat boot: shaft, ankle, foot, toe cap, heel, rand, laces, sole
-  tube(g, [0, -0.81, -0.004], [0, -0.905, -0.008], 0.052, 0.055, M.boot, 12, false);
-  ball(g, 0.056, M.boot, 0, -0.912, -0.02);
-  capsule(g, [0, -0.922, -0.03], [0, -0.922, -0.115], 0.05, M.boot, 10);
-  const toe = ball(g, 0.052, M.boot, 0, -0.92, -0.152); toe.scale.set(0.96, 0.8, 1);
-  box(g, 0.108, 0.062, 0.05, M.sole, 0, -0.931, 0.05);
-  box(g, 0.116, 0.036, 0.26, M.sole, 0, -0.956, -0.05);
-  box(g, 0.12, 0.022, 0.292, M.rubber, 0, -0.965, -0.052);
-  for (let i = 0; i < 5; i++) box(g, 0.126, 0.014, 0.014, M.rubber, 0, -0.96, -0.165 + i * 0.055);
-  box(g, 0.11, 0.02, 0.06, M.rubber, 0, -0.906, -0.168);
-  for (const sx of [-1, 1]) box(g, 0.012, 0.05, 0.2, M.rubber, sx * 0.056, -0.935, -0.055);
+  tube(g, [0, -0.81 + o, -0.004], [0, -0.905 + o, -0.008], 0.052, 0.055, M.boot, 12, false);
+  ball(g, 0.056, M.boot, 0, -0.912 + o, -0.02);
+  capsule(g, [0, -0.922 + o, -0.03], [0, -0.922 + o, -0.115], 0.05, M.boot, 10);
+  const toe = ball(g, 0.052, M.boot, 0, -0.92 + o, -0.152); toe.scale.set(0.96, 0.8, 1);
+  box(g, 0.108, 0.062, 0.05, M.sole, 0, -0.931 + o, 0.05);
+  box(g, 0.116, 0.036, 0.26, M.sole, 0, -0.956 + o, -0.05);
+  box(g, 0.12, 0.022, 0.292, M.rubber, 0, -0.965 + o, -0.052);
+  for (let i = 0; i < 5; i++) box(g, 0.126, 0.014, 0.014, M.rubber, 0, -0.96 + o, -0.165 + i * 0.055);
+  box(g, 0.11, 0.02, 0.06, M.rubber, 0, -0.906 + o, -0.168);
+  for (const sx of [-1, 1]) box(g, 0.012, 0.05, 0.2, M.rubber, sx * 0.056, -0.935 + o, -0.055);
   for (let i = 0; i < 4; i++) {
-    const ly = -0.877 + i * 0.006, lz = -0.132 + i * 0.026;
+    const ly = -0.877 + o + i * 0.006, lz = -0.132 + i * 0.026;
     box(g, 0.06 - i * 0.003, 0.007, 0.012, M.strap, 0, ly, lz, 0.35 + i * 0.12);
     for (const sx of [-1, 1]) ball(g, 0.0042, M.metal, sx * (0.03 - i * 0.001), ly + 0.001, lz);
   }
-  box(g, 0.05, 0.088, 0.016, M.boot, 0, -0.858, -0.086, 0.22);
+  box(g, 0.05, 0.088, 0.016, M.boot, 0, -0.858 + o, -0.086, 0.22);
   return g;
 }
 
@@ -176,9 +192,14 @@ function buildTorso(M) {
   ball(g, 0.085, M.uniform, 0.263, 0.56, 0.012);
   ball(g, 0.085, M.uniform, -0.263, 0.56, 0.012);
   box(g, 0.46, 0.1, 0.22, M.uniform, 0, 0.69, 0.004);
-  // collar and neck gaiter
+  // groin protector hanging from the belt
+  box(g, 0.175, 0.125, 0.03, M.vest, 0, 0.105, -0.112);
+  box(g, 0.115, 0.085, 0.022, M.plate, 0, 0.108, -0.128);
+  for (const sx of [-1, 1]) ball(g, 0.006, M.metal, sx * 0.07, 0.15, -0.128);
+  // collar and neck gaiter with soft folds
   vcyl(g, 0.078, 0.07, M.uniform, 0, 0.755, 0.0, 14);
   vcyl(g, 0.06, 0.1, M.cloth, 0, 0.79, -0.004, 14);
+  for (const y of [0.755, 0.778, 0.8]) { const r = ring(g, 0.061 - (y - 0.755) * 0.08, 0.007, M.cloth, 0, y, -0.004, 14); r.rotation.x = Math.PI / 2; r.scale.set(1, 1.08, 1); }
   // plate carrier: cummerbund, front and back plate bags with MOLLE webbing
   box(g, 0.415, 0.17, 0.265, M.vest, 0, 0.42, 0.0);
   for (let i = 0; i < 3; i++) { box(g, 0.42, 0.012, 0.012, M.webbing, 0, 0.365 + i * 0.05, -0.135); box(g, 0.42, 0.012, 0.012, M.webbing, 0, 0.365 + i * 0.05, 0.135); }
@@ -336,8 +357,10 @@ export function getSoldierParts(team) {
   if (partCache[team]) return partCache[team];
   const M = teamMats(team);
   const parts = {
-    legL: bake(buildLeg(M, -1)),
-    legR: bake(buildLeg(M, 1)),
+    thighL: bake(buildThigh(M, -1)),
+    thighR: bake(buildThigh(M, 1)),
+    shinL: bake(buildShin(M, -1)),
+    shinR: bake(buildShin(M, 1)),
     torso: bake(buildTorso(M)),
     head: bake(buildHead(M))
   };

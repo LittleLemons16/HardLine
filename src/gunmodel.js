@@ -757,8 +757,8 @@ export function buildGunModel(gun, build, opts = {}) {
   const out = {
     group: new THREE.Group(), muzzle: new THREE.Object3D(), mag: null, magAnim: 'drop', magIdleVisible: true,
     bolt: null, boltHome: 0, stock: null, pump: null, pumpHome: 0, laser: null, flash: null,
-    sightY: 0, hip: new THREE.Vector3(), adsZ: -0.25, eject: new THREE.Vector3(), magHome: new THREE.Vector3(),
-    rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], flashSize: 0.16
+    sightY: 0, hip: new THREE.Vector3(), adsZ: -0.25, eject: new THREE.Vector3(), magHome: new THREE.Vector3(), magHomeRot: new THREE.Euler(),
+    rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], handL: null, flashSize: 0.16
   };
   const att = { ...build.att };
   for (const slot of Object.keys(att)) { const look = ATTACHMENTS[slot]?.[att[slot]]?.look; if (look) att[slot] = look; }
@@ -767,7 +767,11 @@ export function buildGunModel(gun, build, opts = {}) {
   else buildLong(gun, att, M, out);
   out.group.add(out.muzzle);
   out.magHome.copy(out.mag.position);
-  if (opts.arms !== false) hands(out.group, out.rightGrip, out.leftGrip);
+  out.magHomeRot.copy(out.mag.rotation);
+  if (opts.arms !== false) {
+    hands(out.group, out.rightGrip, out.leftGrip);
+    out.handL = out.group.userData.handL || null;
+  }
   const suppressed = att.muzzle === 'suppressor';
   out.flash = muzzleFlash(out.muzzle, out.flashSize * (suppressed ? 0.45 : att.muzzle === 'flash' ? 0.35 : att.muzzle === 'comp' || att.muzzle === 'brake' ? 1.2 : 1));
   if (camo) projectCamoUV(out.group, camo);
