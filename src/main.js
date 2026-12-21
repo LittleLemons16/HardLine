@@ -163,6 +163,15 @@ class Game {
     const tapFullscreen = () => { if ((this.state === 'playing' || this.state === 'paused') && this.isTouchUI()) this.tryFullscreen(); };
     document.addEventListener('pointerup', tapFullscreen, true);
     document.addEventListener('touchend', tapFullscreen, true);
+    // the very first click or tap anywhere (title screen included) enters fullscreen; after that the
+    // player stays in control, so leaving fullscreen with Esc is not fought
+    const firstGesture = () => {
+      document.removeEventListener('pointerup', firstGesture, true);
+      document.removeEventListener('keydown', firstGesture, true);
+      this.tryFullscreen();
+    };
+    document.addEventListener('pointerup', firstGesture, true);
+    document.addEventListener('keydown', firstGesture, true);
     document.addEventListener('fullscreenchange', () => { if (!this.isFullscreen()) this.fsLost = true; });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 200));
