@@ -17,6 +17,8 @@ export class Account {
     this.incoming = [];         // { id, from, fromName }
     this.accepted = [];         // requests I sent that were accepted
     this.online = new Map();    // uid -> peer id
+    this.info = new Map();      // uid -> presence of that friend in the lobby (room code, name)
+    this.roomCode = '';
     this.status = 'Checking cloud…';
     this.listeners = [];
     this.dirtyTimer = 0;
@@ -57,7 +59,7 @@ export class Account {
     if (this.cloudAvailable) {
       await this.pullSave();
       this.watchSocial();
-      if (this.hasName) this.publishPlayer();
+      if (this.hasName) { this.claimName(); this.publishPlayer(); }
     }
     this.joinLobby();
     this.changed();
@@ -83,6 +85,15 @@ export class Account {
     if (this.cloudAvailable) { this.publishPlayer(); this.markDirty(); }
     this.changed();
     return '';
+  }
+
+  // a callsign chosen before the cloud was reachable gets reserved once it is
+  async claimName() {
+    try {
+      const ref = this.db.doc('names/' + this.data.name.toLowerCase());
+      const snap = await ref.get();
+      if (!snap.exists) await ref.set({ uid: this.uid });
+    } catch (e) { /* retry next launch */ }
   }
 
   setCloud(on) {
@@ -227,12 +238,12 @@ export class Account {
   joinLobby() {
     const r = this.lobby;
     if (!r) return;
-    const announce = () => { if (this.uid && this.hasName) r.presence({ uid: this.uid, n: this.data.name, lv: this.game.profile.level }); };
+    const announce = () => { if (this.uid && this.hasName) r.presence({ uid: this.uid, n: this.data.name, lv: this.game.profile.level, rc: this.roomCode || '' }); };
     this.announce = announce;
     announce();
     r.onPeers((peers) => {
-      this.online.clear();
-      for (const p of peers) if (!p.isMe && p.presence && p.presence.uid) this.online.set(p.presence.uid, p.peer);
+      this.online.clear(); this.info.clear();
+      for (const p of peers) if (!p.isMe && p.presence && p.presence.uid) { this.online.set(p.presence.uid, p.peer); this.info.set(p.presence.uid, p.presence); }
       this.changed();
     });
     r.on('invite', (d) => {
@@ -242,6 +253,11 @@ export class Account {
   }
 
   isOnline(uid) { return this.online.has(uid); }
+
+  // room code a friend is currently in (empty when they are not in a room)
+  roomOf(uid) { const i = this.info.get(uid); return i && i.rc ? String(i.rc) : ''; }
+
+  setRoom(code) { this.roomCode = code || ''; if (this.announce) this.announce(); }
 
   invite(uid, code) {
     if (!this.lobby) return false;

@@ -113,8 +113,13 @@ export class Net {
     this.room.on('start', (d, from) => this.onStart(d));
     this.room.on('hit', (d) => this.onHit(d));
     this.room.on('kill', (d) => this.onKill(d));
-    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0 };
+    this.chat = [];
+    this.room.on('chat', (d) => this.onChat(d));
+    const s = this.game.settings;
+    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0 };
+    if (host) { this.mine.map = s.map; this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
     this.room.presence(this.mine);
+    if (this.game.account) this.game.account.setRoom(this.code);
     this.onPeers(this.room.peers());
   }
 
@@ -122,6 +127,8 @@ export class Net {
     if (this.room) { try { this.room.leave(); } catch (e) { /* ignore */ } }
     this.room = null;
     this.peers = [];
+    this.chat = [];
+    if (this.game.account) this.game.account.setRoom('');
     this.clearRemotes();
     const was = this.inMatch;
     this.inMatch = false;
@@ -139,12 +146,13 @@ export class Net {
     this.peers = Array.from(list);
     const me = this.me();
     if (me) this.myId = me.peer;
+    if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
     if (this.inMatch) this.syncRemotes();
     else {
       const h = this.host();
       if (this.lobbyOpen && h && h.presence.live && !h.isMe && !this.joining) {
         this.joining = true;
-        this.game.startOnline({ map: h.presence.map, limit: h.presence.limit || 20, late: true });
+        this.game.startOnline({ map: h.presence.map, limit: h.presence.limit || 20, bots: h.presence.bots | 0, bd: h.presence.bd, late: true });
         this.joining = false;
       }
     }
@@ -155,23 +163,42 @@ export class Net {
   hostStart() {
     if (!this.room || !this.isHost) return;
     const s = this.game.settings;
-    const cfg = { map: s.map, limit: s.scoreLimit };
+    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty };
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
     this.room.emit('start', cfg);
     this.game.startOnline(cfg);
   }
+  // ----- lobby helpers
+  setConfig(map, limit, bots, bd) { if (this.isHost) this.setPresence({ map, limit, bots: bots | 0, bd }); }
+  // with bots in the room everybody plays on one team against them
+  get botsOn() { const h = this.host(); return !!(h && h.presence.bots > 0); }
+  toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
+  sendChat(text) {
+    const t = String(text || '').trim().slice(0, 120);
+    if (!t || !this.room) return;
+    this.room.emit('chat', { n: this.name, t });
+    this.pushChat(this.name, t, true);
+  }
+  onChat(d) { if (d && d.t) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
+  pushChat(n, t, mine) {
+    this.chat.push({ n, t, mine });
+    if (this.chat.length > 40) this.chat.shift();
+    if (this.onChange) this.onChange();
+  }
+
   onStart(d) {
     if (!d || this.inMatch) return;
-    this.game.startOnline({ map: d.map, limit: d.limit || 20 });
+    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd });
   }
 
   // ----- match lifecycle
   beginMatch(cfg) {
     this.inMatch = true;
     this.cfg = cfg;
+    this.coop = (cfg.bots | 0) > 0;
     this.myK = 0; this.myD = 0;
     this.shots = 0;
-    this.setPresence({ k: 0, d: 0, a: 1 });
+    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0 });
     this.syncRemotes();
   }
   endMatchNet() {
@@ -239,9 +266,10 @@ export class Net {
     }
     // remote bots follow presence between peer updates
     const [a, b] = this.totals();
-    g.teamScore = a; g.enemyScore = b;
-    g.hud.setScore(a, b, this.cfg.limit);
-    if ((a >= this.cfg.limit || b >= this.cfg.limit) && g.endTimer <= 0) g.endTimer = 1.4;
+    g.teamScore = a;
+    if (!this.coop) g.enemyScore = b; // against bots the enemy score is counted on this device
+    g.hud.setScore(a, g.enemyScore, this.cfg.limit);
+    if ((a >= this.cfg.limit || g.enemyScore >= this.cfg.limit) && g.endTimer <= 0) g.endTimer = 1.4;
   }
 
   onShot() { this.shots = (this.shots + 1) % 100000; }

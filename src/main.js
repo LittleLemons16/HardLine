@@ -14,7 +14,7 @@ import { Controls } from './controls.js';
 import { Player } from './player.js';
 import { WeaponManager, WEAPONS } from './weapons.js';
 import { GUNS, defaultBuild, sanitizeBuild } from './weapondata.js';
-import { AIManager } from './ai.js';
+import { AIManager, DIFFICULTY } from './ai.js';
 import { UI } from './ui.js';
 import { Profile, DEFAULT_PERKS, PERKS, unlockLevel } from './progression.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -169,7 +169,7 @@ class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
 
     this.last = performance.now();
-    this.ui.showMenu();
+    this.ui.showTitle();
     renderer.setAnimationLoop((t) => this.loop(t));
   }
 
@@ -417,7 +417,7 @@ class Game {
     // teams are always even: you + (size - 1) teammates vs size enemies
     const size = Math.max(1, s.teamSize | 0);
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
-    if (this.online) this.ai.setup(0, 0, s.difficulty);
+    if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else this.ai.setup(size, size - 1, s.difficulty);
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
@@ -431,7 +431,7 @@ class Game {
     this.hud.show(true);
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
-    this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — first team to ${this.limit} kills` : `${this.map.name} · ${size} vs ${size} — ${MODES[this.modeId].desc}`, 3.4);
+    this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size} — ${MODES[this.modeId].desc}`, 3.4);
     this.audio.radio();
     this.last = performance.now();
   }
@@ -442,10 +442,11 @@ class Game {
     this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit };
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty };
     this.online = true;
     this.startMatch();
   }
+  myName() { return (this.account && this.account.name) || 'You'; }
   maps_ok(id) { return !!MAPS[id]; }
 
   // Called after a match ends or the player leaves it.
@@ -618,7 +619,8 @@ class Game {
     this.modes.onPlayerKill();
     this.modes.onBotDeath(bot, 'player');
     this.teamScore++;
-    this.hud.feed('You', bot.name, info.weapon, info.headshot, 'killer');
+    if (this.online && this.net.coop && !bot.remote) this.net.myK++;
+    this.hud.feed(this.myName(), bot.name, info.weapon, info.headshot, 'killer');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
 
     // killstreaks
@@ -666,7 +668,7 @@ class Game {
     this.killerName = env ? `your own ${attacker.toLowerCase()}` : attacker;
     if (this.online) this.net.onLocalDeath(attacker);
     const killerBot = this.ai.bots.find((b) => b.name === attacker);
-    this.hud.feed(attacker, 'You', env ? 'Explosive' : killerBot ? killerBot.weapon.name : 'Rifle', false, 'victim');
+    this.hud.feed(attacker, this.myName(), env ? 'Explosive' : killerBot ? killerBot.weapon.name : 'Rifle', false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
     if (this.enemyScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.8;

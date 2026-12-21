@@ -58,6 +58,8 @@ export class UI {
   constructor(game) {
     this.game = game;
     this.menu = $('menu');
+    this.titleEl = $('title-screen');
+    this.section = 'single';
     this.pauseEl = $('pause');
     this.over = $('gameover');
     this.gunsmith = new Gunsmith(this);
@@ -84,9 +86,22 @@ export class UI {
       this.renderSettings($('menu-settings'));
       this.updateHudToggleLabel();
     });
-    document.querySelectorAll('.mtab').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
+    document.querySelectorAll('.mtab[data-tab]').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
+    $('btn-back-title').addEventListener('click', () => { this.click(); this.showTitle(); });
+    $('ts-single').addEventListener('click', () => { this.click(); this.showMenu('single'); });
+    $('ts-multi').addEventListener('click', () => { this.click(); this.showOnline(); });
+    $('ts-settings').addEventListener('click', () => { this.click(); this.showMenu('settings'); });
+    $('ts-exit').addEventListener('click', () => {
+      this.click();
+      try { window.close(); } catch (e) { /* tabs the page did not open cannot be closed */ }
+      this.hideAll();
+      $('exit-screen').classList.remove('hidden');
+    });
+    $('exit-back').addEventListener('click', () => { this.click(); this.showTitle(); });
     this.setupOnline();
     this.setupSocial();
+    this.setupCallsign();
+    this.checkRoomLink();
     // keyboard shortcut to resume from pause
     window.addEventListener('keydown', (e) => {
       if (this.game.state === 'paused' && (e.code === 'Enter')) this.game.resume();
@@ -108,7 +123,7 @@ export class UI {
     const up = pr.upcoming(2).map((u) => `${u.label} (LV ${u.level})`).join(' · ');
     const pct = info.need ? Math.round((info.into / info.need) * 100) : 100;
     $('rank-card').innerHTML = `<div class="rank-badge"><div><b>${info.level}</b><span>LEVEL</span></div></div>
-      <div class="rank-info"><div class="rank-name">${rankName(info.level)}${pr.all ? ' · ALL UNLOCKED' : ''}</div>
+      <div class="rank-info"><div class="rank-name" data-cs="${this.game.account ? this.game.account.name : ''}">${this.game.account && this.game.account.name ? this.game.account.name.toUpperCase() + ' · ' : ''}${rankName(info.level)}${pr.all ? ' · ALL UNLOCKED' : ''}</div>
       <div class="rank-xp"><i style="width:${pct}%"></i></div>
       <div class="rank-sub">${info.need ? `${info.into.toLocaleString()} / ${info.need.toLocaleString()} XP` : 'MAX LEVEL'}${up && !pr.all ? ' · NEXT: ' + up : ''}</div></div>`;
     this.renderPerks();
@@ -461,6 +476,8 @@ export class UI {
 
   hideAll() {
     this.menu.classList.add('hidden');
+    this.titleEl.classList.add('hidden');
+    $('exit-screen').classList.add('hidden');
     this.pauseEl.classList.add('hidden');
     this.over.classList.add('hidden');
   }
@@ -545,6 +562,9 @@ export class UI {
     cloud.checked = a.data.cloud && a.cloudAvailable;
     cloud.disabled = !a.cloudAvailable;
     $('acc-status').textContent = a.status;
+    this.updateTitleCard();
+    const rn = document.querySelector('#rank-card .rank-name');
+    if (rn && rn.dataset.cs !== a.name) this.renderProgress();
     const info = this.game.profile.info;
     $('acc-card').textContent = `${a.name || 'Unnamed'} · Level ${info.level} · ${this.game.profile.data.kills} kills · ${this.game.profile.data.wins} wins`;
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -571,6 +591,12 @@ export class UI {
       const row = document.createElement('div');
       row.className = 'fr-row';
       row.innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b><i>LV ${esc(p.level)} · ${on ? 'online' : 'offline'}</i>`;
+      const rc = a.roomOf(uid);
+      if (rc && rc !== this.game.net.code) {
+        const jn = document.createElement('button'); jn.className = 'primary-btn small'; jn.textContent = 'JOIN';
+        jn.addEventListener('click', () => { this.click(); this.joinRoom(rc); });
+        row.appendChild(jn);
+      }
       const inv = document.createElement('button'); inv.className = 'ghost-btn small'; inv.textContent = 'INVITE'; inv.disabled = !on;
       inv.addEventListener('click', async () => {
         this.click();
@@ -593,7 +619,7 @@ export class UI {
     const nm = $('on-name');
     nm.value = this.game.account?.name || localStorage.getItem('hardline-callsign') || '';
     const callsign = () => {
-      const v = (nm.value.trim() || 'Player' + ((Math.random() * 900 + 100) | 0)).slice(0, 14);
+      const v = ((this.game.account && this.game.account.name) || nm.value.trim() || 'Player' + ((Math.random() * 900 + 100) | 0)).slice(0, 14);
       localStorage.setItem('hardline-callsign', v);
       return v;
     };
@@ -618,17 +644,42 @@ export class UI {
       net.setPresence({ t: me ? (net.sideOf(me) ? 0 : 1) : 0 });
     });
     $('on-start').addEventListener('click', () => { this.click(); net.hostStart(); });
+    $('on-ready').addEventListener('click', () => { this.click(); net.toggleReady(); });
+    for (const id of MAP_ORDER) {
+      const o = document.createElement('option'); o.value = id; o.textContent = MAPS[id].name; $('on-map').appendChild(o);
+    }
+    for (const n of [10, 20, 30, 50]) {
+      const o = document.createElement('option'); o.value = n; o.textContent = n + ' kills'; $('on-limit').appendChild(o);
+    }
+    for (const n of [0, 4, 8, 12]) {
+      const o = document.createElement('option'); o.value = n; o.textContent = n ? n + ' bots (co-op)' : 'None — players only'; $('on-bots').appendChild(o);
+    }
+    for (const [id, d] of Object.entries(DIFFICULTY)) {
+      const o = document.createElement('option'); o.value = id; o.textContent = d.label; $('on-bdiff').appendChild(o);
+    }
+    const cfgChange = () => { this.click(); net.setConfig($('on-map').value, +$('on-limit').value, +$('on-bots').value, $('on-bdiff').value); };
+    for (const id of ['on-map', 'on-limit', 'on-bots', 'on-bdiff']) $(id).addEventListener('change', cfgChange);
+    $('on-copy').addEventListener('click', async () => {
+      this.click();
+      const link = this.roomLink(net.code);
+      let ok = false;
+      try { await navigator.clipboard.writeText(link); ok = true; } catch (e) { /* clipboard unavailable */ }
+      $('on-copy').textContent = ok ? 'LINK COPIED' : net.code.toUpperCase() + ' — SHARE THIS CODE';
+      setTimeout(() => { $('on-copy').textContent = 'COPY INVITE LINK'; }, 2500);
+    });
+    const sendChat = () => { const i = $('on-chat-in'); net.sendChat(i.value); i.value = ''; };
+    $('on-chat-in').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') sendChat(); });
     $('on-leave').addEventListener('click', () => { this.click(); net.leave(); this.renderOnline(); });
-    $('on-close').addEventListener('click', () => { this.click(); net.lobbyOpen = false; $('online').classList.add('hidden'); });
-    net.onChange = () => { if (!$('online').classList.contains('hidden')) this.renderOnline(); };
+    net.onChange = () => { if (this.tab === 'lobby' && !this.menu.classList.contains('hidden')) this.renderOnline(); };
   }
 
   onlineBusy(b) { $('online-status').textContent = b ? 'Connecting…' : ''; }
 
   showOnline() {
     const net = this.game.net;
+    this.showMenu('multi');
+    this.setTab('lobby');
     net.lobbyOpen = !!net.room;
-    $('online').classList.remove('hidden');
     $('online-status').textContent = '';
     this.renderOnline();
     net.connect().then(() => this.renderOnline());
@@ -649,19 +700,130 @@ export class UI {
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const rows = [0, 1].map((side) => {
       const list = net.roster().filter((p) => net.sideOf(p) === side);
-      return `<div class="on-team t${side}"><h4>TEAM ${side ? 'RED' : 'BLUE'}</h4>${list.map((p) => `<div class="on-p">${esc(p.presence.n)}${p.isMe ? ' <i>(you)</i>' : ''}${p.presence.host ? ' <i>★ host</i>' : ''}</div>`).join('') || '<div class="on-p dim">—</div>'}</div>`;
+      return `<div class="on-team t${side}"><h4>TEAM ${side ? 'RED' : 'BLUE'}</h4>${list.map((p) => `<div class="on-p">${esc(p.presence.n)}${p.isMe ? ' <i>(you)</i>' : ''}${p.presence.host ? ' <i>★ host</i>' : ''}${p.presence.rdy ? ' <i class="rdy">✓ ready</i>' : ''}</div>`).join('') || '<div class="on-p dim">—</div>'}</div>`;
     });
     $('on-roster').innerHTML = rows.join('');
     $('on-start').classList.toggle('hidden', !net.isHost);
+    // match settings: the host picks, everyone else sees them
+    const hp = net.host() ? net.host().presence : net.mine;
+    const mapId = (hp && hp.map && MAPS[hp.map]) ? hp.map : this.game.settings.map;
+    const lim = (hp && hp.limit) || this.game.settings.scoreLimit;
+    const nBots = (hp && hp.bots) | 0;
+    for (const id of ['on-map', 'on-limit', 'on-bots', 'on-bdiff']) $(id).parentElement.classList.toggle('hidden', !net.isHost);
+    if (document.activeElement !== $('on-bots')) $('on-bots').value = String([0, 4, 8, 12].includes(nBots) ? nBots : 0);
+    if (document.activeElement !== $('on-bdiff')) $('on-bdiff').value = (hp && DIFFICULTY[hp.bd]) ? hp.bd : this.game.settings.difficulty;
+    $('on-team').classList.toggle('hidden', nBots > 0);
+    if (document.activeElement !== $('on-map')) $('on-map').value = mapId;
+    if (document.activeElement !== $('on-limit')) $('on-limit').value = String([10, 20, 30, 50].includes(+lim) ? lim : 20);
+    const bd = (hp && DIFFICULTY[hp.bd]) ? DIFFICULTY[hp.bd].label.toUpperCase() : '';
+    $('on-cfg-txt').textContent = `${(MAPS[mapId] || MAPS.dock).name.toUpperCase()} · ` + (nBots ? `CO-OP VS ${nBots} ${bd} BOTS · TEAM NEEDS ${lim} KILLS` : `PLAYERS ONLY · FIRST TEAM TO ${lim}`);
+    const rdyN = net.roster().filter((p) => p.presence.rdy).length;
+    $('on-ready').textContent = me && me.presence.rdy ? 'READY ✓' : 'READY';
+    $('on-start').textContent = `START MATCH (${rdyN}/${net.roster().length} READY)`;
     $('on-hint').textContent = net.isHost
-      ? 'Share the room code. Everyone picks a team, then you press START. Map and score limit come from your PLAY tab.'
+      ? 'Invite friends, pick the map and whether bots join in, then press START. Players can ready up so you know when everyone is set.'
       : 'Waiting for the host to start the match…';
-    if (!me) return;
+    // friends who can be invited / joined
+    const a = this.game.account;
+    const fl = $('on-friends');
+    fl.innerHTML = '';
+    if (!a || !a.friends.length) fl.innerHTML = '<div class="fr-empty">Add friends in the FRIENDS tab to invite them here.</div>';
+    else for (const uid of a.friends) {
+      const p = a.profiles.get(uid) || { name: 'Player' };
+      const on = a.isOnline(uid), rc = a.roomOf(uid);
+      const row = document.createElement('div');
+      row.className = 'fr-row';
+      row.innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>`;
+      const btn = document.createElement('button');
+      btn.className = 'ghost-btn small';
+      if (rc === net.code) { btn.textContent = 'HERE'; btn.disabled = true; }
+      else { btn.textContent = 'INVITE'; btn.disabled = !on; btn.addEventListener('click', () => { this.click(); a.invite(uid, net.code); btn.textContent = 'SENT'; btn.disabled = true; }); }
+      row.appendChild(btn);
+      fl.appendChild(row);
+    }
+    const ch = $('on-chat');
+    const atEnd = ch.scrollTop + ch.clientHeight >= ch.scrollHeight - 8;
+    ch.innerHTML = net.chat.map((m) => `<div class="${m.mine ? 'me' : ''}"><b>${esc(m.n)}</b> ${esc(m.t)}</div>`).join('') || '<div class="fr-empty">No messages yet.</div>';
+    if (atEnd) ch.scrollTop = ch.scrollHeight;
   }
 
-  showMenu() {
-    $('online').classList.add('hidden');
-    this.setTab(this.tab || 'play');
+  roomLink(code) {
+    let base = '';
+    try { base = location.origin + location.pathname; } catch (e) { base = ''; }
+    return base + '?room=' + code;
+  }
+
+  async joinRoom(code) {
+    const net = this.game.net;
+    this.game.quitToMenu();
+    this.showOnline();
+    this.onlineBusy(true);
+    await net.join(code, (this.game.account && this.game.account.name) || localStorage.getItem('hardline-callsign') || 'Player', false);
+    this.onlineBusy(false);
+    net.lobbyOpen = true;
+    this.renderOnline();
+  }
+
+  // opening a shared ?room= link drops the player straight into that lobby
+  checkRoomLink() {
+    let code = '';
+    try { code = new URLSearchParams(location.search).get('room') || ''; } catch (e) { code = ''; }
+    code = code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+    if (code.length >= 3) setTimeout(() => this.joinRoom(code), 600);
+  }
+
+  // first-launch callsign prompt
+  setupCallsign() {
+    const acc = () => this.game.account;
+    const close = () => $('callsign').classList.add('hidden');
+    const save = async () => {
+      this.click();
+      $('cs-msg').textContent = 'Saving…'; $('cs-msg').className = 'acc-msg';
+      const err = await acc().setName($('cs-name').value);
+      if (err) { $('cs-msg').textContent = err; $('cs-msg').className = 'acc-msg bad'; return; }
+      localStorage.setItem('hardline-callsign', acc().name);
+      close();
+    };
+    $('cs-save').addEventListener('click', save);
+    $('cs-name').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') save(); });
+    $('cs-skip').addEventListener('click', () => { this.click(); try { localStorage.setItem('hardline-cs-skip', '1'); } catch (e) { /* ignore */ } close(); });
+    this.promptCallsign = () => {
+      let skipped = false;
+      try { skipped = !!localStorage.getItem('hardline-cs-skip'); } catch (e) { /* ignore */ }
+      if (!acc().hasName && !skipped && new URLSearchParams(location.search).get('room') === null) $('callsign').classList.remove('hidden');
+    };
+    setTimeout(() => this.promptCallsign(), 400);
+  }
+
+  // the main menu has three sections, each with its own tabs
+  setSection(sec) {
+    this.section = sec;
+    this.menu.dataset.sec = sec;
+    let first = null, valid = false;
+    document.querySelectorAll('.mtab[data-sec]').forEach((b) => {
+      const ok = b.dataset.sec.split(' ').includes(sec);
+      b.classList.toggle('hide', !ok);
+      if (ok && !first) first = b.dataset.tab;
+      if (ok && b.dataset.tab === this.tab) valid = true;
+    });
+    this.setTab(valid ? this.tab : first);
+  }
+
+  updateTitleCard() {
+    const a = this.game.account, info = this.game.profile.info;
+    $('ts-card').textContent = `${a && a.name ? a.name.toUpperCase() : 'UNNAMED'} · LEVEL ${info.level} · ${rankName(info.level).toUpperCase()}`;
+  }
+
+  showTitle() {
+    this.hideAll();
+    this.game.net.lobbyOpen = false;
+    this.updateTitleCard();
+    this.titleEl.classList.remove('hidden');
+  }
+
+  showMenu(sec) {
+    if (sec) this.section = sec;
+    this.setSection(this.section || 'single');
     this.hideAll();
     this.renderLoadout();
     this.buildMatchOptions();
