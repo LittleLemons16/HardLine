@@ -131,7 +131,6 @@ class Game {
     this.vmScene.environment = envTex;
     this.vmScene.environmentIntensity = 0.72;
     pmrem.dispose();
-    this.vmEnv = envTex;
 
     // ---------- systems ----------
     this.physics = new Physics();
@@ -353,7 +352,6 @@ class Game {
     this.scene.environment = envRT.texture;
     if (this.sceneEnvRT) this.sceneEnvRT.dispose();
     this.sceneEnvRT = envRT;
-    this.sceneEnv = envRT.texture;
     this.scene.environmentIntensity = th.envInt ?? 0.75;
 
     if (this.postfx) this.postfx.setTheme(th);

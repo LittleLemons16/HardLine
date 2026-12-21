@@ -246,7 +246,7 @@ export class UI {
       const locked = !this.game.profile.isUnlocked('map', id);
       b.className = 'map-card' + (this.game.settings.map === id ? ' selected' : '') + (locked ? ' locked' : '');
       b.style.background = `linear-gradient(160deg, ${hex(th.skyTop)} 0%, ${hex(th.skyMid)} 55%, ${hex(th.fog)} 100%)`;
-      b.innerHTML = `<b>${m.name.toUpperCase()}</b><span>${locked ? '🔒 UNLOCKS AT LEVEL ' + need : m.desc}</span>`;
+      b.innerHTML = `<b>${m.name.toUpperCase()}</b><span>${locked ? 'LOCKED · LEVEL ' + need : m.desc}</span>`;
       b.addEventListener('click', () => {
         if (locked) { this.click(); return; }
         this.click();

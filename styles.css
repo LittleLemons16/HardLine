@@ -111,15 +111,15 @@ html, body {
 }
 
 /* crosshair */
-#crosshair { position: absolute; left: 50%; top: 50%; --gap: 8px; --ch-color: #fff; --ch-size: 1; --ch-opacity: 0.9; transform: scale(var(--ch-size)); opacity: var(--ch-opacity); }
-#crosshair .ch { position: absolute; background: var(--ch-color); box-shadow: 0 0 3px rgba(0,0,0,0.95), 0 0 1px rgba(0,0,0,0.9); transition: transform 0.05s linear; }
+#crosshair { position: absolute; left: 50%; top: 50%; --gap: 8px; transform: scale(var(--ch-size, 1)); opacity: var(--ch-opacity, 0.9); }
+#crosshair .ch { position: absolute; background: var(--ch-color, #fff); box-shadow: 0 0 3px rgba(0,0,0,0.95), 0 0 1px rgba(0,0,0,0.9); transition: transform 0.05s linear; }
 #crosshair .ch.t, #crosshair .ch.b { width: 2px; height: 9px; left: -1px; }
 #crosshair .ch.l, #crosshair .ch.r { height: 2px; width: 9px; top: -1px; }
 #crosshair .ch.t { top: calc(-1 * var(--gap) - 9px); }
 #crosshair .ch.b { top: var(--gap); }
 #crosshair .ch.l { left: calc(-1 * var(--gap) - 9px); }
 #crosshair .ch.r { left: var(--gap); }
-#crosshair .ch-dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--ch-color); }
+#crosshair .ch-dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--ch-color, #fff); }
 
 /* hitmarker */
 #hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; }
@@ -577,7 +577,8 @@ kbd { font-family: inherit; font-weight: 700; color: var(--accent); font-size: 1
 .perk-desc { min-height: 30px; font-size: 12px; opacity: 0.8; margin: 4px 0 4px; }
 .lock-tag { color: var(--enemy) !important; opacity: 1 !important; letter-spacing: 1px; }
 .arm-gun.locked, .arm-opt.locked { opacity: 0.45; cursor: not-allowed; }
-.map-card.locked { filter: grayscale(0.9) brightness(0.55); cursor: not-allowed; }
+.map-card.locked { background: #141816 !important; color: rgba(255,255,255,0.42); border-color: rgba(255,255,255,0.08); text-shadow: none; cursor: not-allowed; }
+.map-card.locked span { opacity: 0.75; }
 .modal.wide { width: min(640px, 94vw); }
 #progress-sub { text-align: center; opacity: 0.75; letter-spacing: 2px; font-size: 13px; margin-bottom: 10px; }
 #progress-list { max-height: 56vh; overflow-y: auto; margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
@@ -740,7 +741,7 @@ body:not(.ch-centerdot) #crosshair .ch-dot { display: none; }
 body.ch-dot #crosshair .ch { display: none; }
 body.ch-dot #crosshair .ch-dot { display: block; width: 5px; height: 5px; left: -2.5px; top: -2.5px; border-radius: 50%; }
 body.ch-circle #crosshair .ch { display: none; }
-body.ch-circle #crosshair::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--gap) * 2 + 8px); height: calc(var(--gap) * 2 + 8px); transform: translate(-50%, -50%); border: 2px solid var(--ch-color); border-radius: 50%; box-shadow: 0 0 2px rgba(0,0,0,0.8); }
+body.ch-circle #crosshair::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--gap) * 2 + 8px); height: calc(var(--gap) * 2 + 8px); transform: translate(-50%, -50%); border: 2px solid var(--ch-color, #fff); border-radius: 50%; box-shadow: 0 0 2px rgba(0,0,0,0.8); }
 body.ch-tee #crosshair .ch.t { display: none; }
 body.no-minimap #minimap { display: none; }
 body.no-killfeed #killfeed { display: none; }
