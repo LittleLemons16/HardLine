@@ -78,13 +78,17 @@ export class Net {
     if (this.root || this.mode !== 'none') return this.mode;
     this.status = 'Connecting…';
     let root = null;
+    let kind = 'artifact';
     try {
       if (window.claude && window.claude.use) {
         root = await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 5000))]);
+      } else {
+        const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]);
+        if (be) { root = be.room; kind = 'firebase'; }
       }
     } catch (e) { root = null; }
-    if (root) { this.root = root; this.mode = 'artifact'; } else this.mode = 'local';
-    this.status = this.mode === 'artifact' ? 'Online' : 'Same-device mode';
+    if (root) { this.root = root; this.mode = kind; } else this.mode = 'local';
+    this.status = this.mode === 'local' ? 'Same-device mode' : 'Online';
     return this.mode;
   }
 
@@ -101,7 +105,7 @@ export class Net {
     this.code = code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
     this.name = (name || 'Player').slice(0, 14);
     const rn = 'hl-' + this.code;
-    this.room = this.mode === 'artifact' ? this.root.join(rn) : new LocalRoom(rn);
+    this.room = this.mode === 'local' ? new LocalRoom(rn) : this.root.join(rn);
     this.myId = this.mode === 'artifact' ? '' : this.room.id;
     this.isHost = !!host;
     this.myK = 0; this.myD = 0;

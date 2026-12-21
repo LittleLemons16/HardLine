@@ -34,7 +34,15 @@ export class Account {
 
   async init() {
     try {
-      if (!window.claude || !window.claude.use) { this.status = 'Cloud features need the shared page — saving on this device.'; this.ready = true; this.changed(); return; }
+      if (!window.claude || !window.claude.use) {
+        // standalone site: use the Firebase backend when it is configured and reachable
+        const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]).catch(() => null);
+        if (be) {
+          this.db = be.db; this.user = be.user; this.lobby = be.room;
+          this.uid = await be.user.id();
+        } else { this.status = 'Cloud features are not available here — saving on this device.'; this.ready = true; this.changed(); return; }
+      }
+      if (!this.db) {
       const [db, user] = await Promise.all([
         Promise.race([window.claude.use('db'), new Promise((r) => setTimeout(() => r(null), 6000))]),
         Promise.race([window.claude.use('user'), new Promise((r) => setTimeout(() => r(null), 6000))])
@@ -42,6 +50,7 @@ export class Account {
       this.db = db; this.user = user;
       if (user && user.id) this.uid = await user.id();
       this.lobby = await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 6000))]).catch(() => null);
+      }
     } catch (e) { this.db = null; }
     this.ready = true;
     this.status = this.cloudAvailable ? 'Signed in — cloud save and friends are available.' : 'Cloud features need a signed-in viewer of the shared page — saving on this device.';
