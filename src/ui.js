@@ -36,6 +36,7 @@ export class UI {
     this.pauseEl = $('pause');
     this.over = $('gameover');
     this.gunsmith = new Gunsmith(this);
+    this.setupUpdateCheck();
     this.buildLoadout();
     this.buildMatchOptions();
     this.renderSettings($('menu-settings'));
@@ -295,6 +296,31 @@ export class UI {
       row.appendChild(input);
     }
     return row;
+  }
+
+  // ---------------- update notice ----------------
+  // Looks for a newer build (a different hashed script name in index.html) and, only while
+  // the main menu is showing, offers a banner that reloads the page.
+  setupUpdateCheck() {
+    const banner = $('update-banner');
+    const cur = [...document.scripts].map((s) => (s.src.match(/assets\/([^/]+\.js)/) || [])[1]).find(Boolean);
+    this.updateReady = false;
+    banner.addEventListener('click', () => location.reload());
+    const check = async () => {
+      if (!cur || this.updateReady) return;
+      try {
+        const res = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const m = (await res.text()).match(/assets\/([^"'/]+\.js)/);
+        if (m && m[1] !== cur) this.updateReady = true;
+      } catch (e) { /* offline or blocked: try again later */ }
+    };
+    setInterval(check, 60000);
+    setTimeout(check, 8000);
+    setInterval(() => {
+      const show = this.updateReady && this.game.state === 'menu';
+      banner.classList.toggle('hidden', !show);
+    }, 500);
   }
 
   // ---------------- Touch HUD editor ----------------
