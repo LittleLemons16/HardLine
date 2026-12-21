@@ -93,8 +93,9 @@ export class Net {
         root = (acc && acc.lobby) || await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 10000))]);
         if (!root) this.retry = true;
       } else {
-        const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]);
-        if (be) { root = be.room; kind = 'firebase'; }
+        // first sign-in can be slow on a weak connection, so give it a long time and retry later if it fails
+        const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 25000))]);
+        if (be) { root = be.room; kind = 'firebase'; } else this.retry = true;
       }
     } catch (e) { root = null; }
     if (root) { this.root = root; this.mode = kind; } else this.mode = 'local';

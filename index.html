@@ -245,6 +245,21 @@
                 <label class="toggle-row"><input type="checkbox" id="acc-cloud" /><span>Save my progress to my login</span></label>
                 <div id="acc-status" class="acc-status"></div>
                 <div id="acc-card" class="acc-card"></div>
+                <div id="acc-email-box" class="hidden">
+                  <h3>Email login</h3>
+                  <div id="acc-email-state" class="acc-status"></div>
+                  <div id="acc-email-form">
+                    <input id="em-email" class="txt plain" type="email" placeholder="Email" autocomplete="email" />
+                    <input id="em-pass" class="txt plain" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" />
+                    <div class="row-btns tight">
+                      <button id="em-save" class="primary-btn small">SAVE TO EMAIL</button>
+                      <button id="em-in" class="ghost-btn small">SIGN IN</button>
+                    </div>
+                    <button id="em-forgot" class="ghost-btn small">FORGOT PASSWORD</button>
+                  </div>
+                  <button id="em-out" class="ghost-btn small danger hidden">SIGN OUT</button>
+                  <div id="em-msg" class="acc-msg"></div>
+                </div>
               </div>
               <div class="panel">
                 <h2>FRIENDS</h2>

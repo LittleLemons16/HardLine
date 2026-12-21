@@ -1,8 +1,11 @@
 // Firebase backend used when the game runs on its own site (Firebase Hosting, GitHub Pages…)
 // instead of inside the artifact host. It exposes the same three small interfaces the game
 // already uses: `db` (Firestore), `user` (anonymous auth) and `room` (Realtime Database).
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth, signInAnonymously, EmailAuthProvider, linkWithCredential, signInWithEmailAndPassword,
+  sendPasswordResetEmail, signOut
+} from 'firebase/auth';
 import {
   getFirestore, doc as fsDoc, getDoc, setDoc, updateDoc, deleteDoc,
   collection as fsCollection, query as fsQuery, where as fsWhere, limit as fsLimit, getDocs, onSnapshot
@@ -13,6 +16,7 @@ import {
 } from 'firebase/database';
 import { firebaseConfig, databaseURL } from './firebase-config.js';
 
+const warn = (what) => (e) => { try { console.warn('[hardline] ' + what + ':', e && (e.code || e.message || e)); } catch (x) { /* ignore */ } };
 const clean = (o) => JSON.parse(JSON.stringify(o ?? {}));
 let cached = null;
 
@@ -61,12 +65,12 @@ function makeRoom(rtdb, name) {
   };
   const notify = () => { const l = list(); for (const f of peerFns) f(l); };
 
-  onDisconnect(myRef).remove().catch(() => {});
+  onDisconnect(myRef).remove().catch(warn('onDisconnect'));
   unsubs.push(onValue(ref(rtdb, `rooms/${name}/p`), (snap) => {
     others.clear();
     snap.forEach((c) => { if (c.key !== id) others.set(c.key, c.val()); });
     notify();
-  }, () => {}));
+  }, warn('presence listener')));
 
   // only listen for events that arrive after we joined
   (async () => {
@@ -83,17 +87,17 @@ function makeRoom(rtdb, name) {
       if (!v || v.from === id) return;
       const fs = handlers.get(v.topic);
       if (fs) for (const f of fs) f(v.data, v.from);
-    }, () => {}));
+    }, warn('event listener')));
   })();
 
   return {
     id,
     peers: list,
     onPeers(fn) { peerFns.push(fn); },
-    presence(p) { Object.assign(mine, p); update(myRef, clean(p)).catch(() => {}); notify(); },
+    presence(p) { Object.assign(mine, p); update(myRef, clean(p)).catch(warn('presence write')); notify(); },
     emit(topic, data) {
       const r = push(evRef);
-      set(r, { topic, data: clean(data), from: id, ts: serverTimestamp() }).catch(() => {});
+      set(r, { topic, data: clean(data), from: id, ts: serverTimestamp() }).catch(warn('event write'));
       setTimeout(() => remove(r).catch(() => {}), 8000);
     },
     on(topic, fn) { if (!handlers.has(topic)) handlers.set(topic, []); handlers.get(topic).push(fn); },
@@ -105,13 +109,50 @@ function makeRoom(rtdb, name) {
   };
 }
 
-// Resolves to { db, user, room } or null when Firebase cannot be reached / is not set up.
+const AUTH_ERRORS = {
+  'auth/invalid-email': 'That email address does not look right.',
+  'auth/email-already-in-use': 'That email already has an account — use SIGN IN.',
+  'auth/weak-password': 'Password must be at least 6 characters.',
+  'auth/missing-password': 'Enter a password.',
+  'auth/invalid-credential': 'Wrong email or password.',
+  'auth/wrong-password': 'Wrong email or password.',
+  'auth/user-not-found': 'No account with that email.',
+  'auth/too-many-requests': 'Too many tries — wait a minute and try again.',
+  'auth/operation-not-allowed': 'Email sign-in is not switched on for this game yet.',
+  'auth/network-request-failed': 'No connection — try again.'
+};
+const authMsg = (e) => AUTH_ERRORS[e && e.code] || 'Something went wrong — try again.';
+
+// email accounts: a guest account is upgraded in place, so its progress and friends are kept
+function makeAuthApi(auth) {
+  return {
+    email: () => (auth.currentUser && auth.currentUser.email) || '',
+    isGuest: () => !!(auth.currentUser && auth.currentUser.isAnonymous),
+    async saveToEmail(email, pw) {
+      try {
+        const cred = EmailAuthProvider.credential(email.trim(), pw);
+        if (auth.currentUser && auth.currentUser.isAnonymous) await linkWithCredential(auth.currentUser, cred);
+        else return 'You are already signed in with an email.';
+        return '';
+      } catch (e) { return authMsg(e); }
+    },
+    async signIn(email, pw) {
+      try { await signInWithEmailAndPassword(auth, email.trim(), pw); return ''; } catch (e) { return authMsg(e); }
+    },
+    async reset(email) {
+      try { await sendPasswordResetEmail(auth, email.trim()); return ''; } catch (e) { return authMsg(e); }
+    },
+    async signOut() { try { await signOut(auth); } catch (e) { /* ignore */ } }
+  };
+}
+
+// Resolves to { db, user, room, auth } or null when Firebase cannot be reached / is not set up.
 export function backend() {
   if (cached) return cached;
   cached = (async () => {
     try {
       if (!firebaseConfig.apiKey) return null;
-      const app = initializeApp(firebaseConfig);
+      const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
       const auth = getAuth(app);
       if (!auth.currentUser) await signInAnonymously(auth);
       const uid = auth.currentUser.uid;
@@ -119,10 +160,10 @@ export function backend() {
       const rtdb = getDatabase(app, databaseURL);
       const lobby = makeRoom(rtdb, 'lobby');
       lobby.join = (name) => makeRoom(rtdb, name);
-      return { db: makeDb(fs), user: { id: async () => uid }, room: lobby };
+      return { db: makeDb(fs), user: { id: async () => uid }, room: lobby, auth: makeAuthApi(auth) };
     } catch (e) {
       return null;
     }
-  })();
+  })().then((r) => { if (!r) cached = null; return r; }); // a failed attempt can be retried
   return cached;
 }
