@@ -154,6 +154,8 @@ export function backend() {
       if (!firebaseConfig.apiKey) return null;
       const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
       const auth = getAuth(app);
+      // the saved login loads in the background; signing in as a guest before then would replace it
+      await auth.authStateReady();
       if (!auth.currentUser) await signInAnonymously(auth);
       const uid = auth.currentUser.uid;
       const fs = getFirestore(app);
