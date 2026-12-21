@@ -193,19 +193,19 @@ export class Gunsmith {
     const gun = GUNS[this.build.id];
     const slot = this.activeSlot;
     if (slot === 'camo') {
-      const camos = Object.entries(CAMOS).sort((a, b) => unlockKills('camo', a[0]) - unlockKills('camo', b[0]));
+      const camos = Object.entries(CAMOS).sort((a, b) => unlockKills('camo', a[0], undefined, this.build.id) - unlockKills('camo', b[0], undefined, this.build.id));
       for (const [id, c] of camos) {
         const b = document.createElement('button');
         const locked = !this.game.profile.isUnlocked('camo', id, undefined, this.build.id);
         const pv = this.previewBuild && this.previewBuild.camo === id;
         b.className = 'arm-opt camo' + (this.build.camo === id && !this.previewBuild ? ' selected' : '') + (pv ? ' previewing' : '') + (locked ? ' locked' : '');
         const sw = c.colors ? `linear-gradient(135deg, ${c.colors.map((x, i) => `${x} ${(i / c.colors.length) * 100}%, ${x} ${((i + 1) / c.colors.length) * 100}%`).join(', ')})` : 'linear-gradient(135deg,#3a3d41,#2c2d2f)';
-        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? `<span class="lock-tag">🔒 ${this.killsLeft(unlockKills('camo', id))} · PREVIEW</span>` : ''}`;
+        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? `<span class="lock-tag">🔒 ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))} · PREVIEW</span>` : ''}`;
         b.addEventListener('click', () => {
           this.ui.click();
           const nb = clone(this.build); nb.camo = id;
           const pbld = clone(this.previewBuild || this.build); pbld.camo = id;
-          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name.toUpperCase()} CAMO · ${this.killsLeft(unlockKills('camo', id))}`, pv); return; }
+          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name.toUpperCase()} CAMO · ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))}`, pv); return; }
           this.apply(nb);
         });
         wrap.appendChild(b);
@@ -215,7 +215,7 @@ export class Gunsmith {
     const count = attachmentCount(this.build);
     const opts = slotOptions(gun, slot);
     const dflt = slotDefault(gun, slot);
-    opts.sort((a, b) => (a === dflt ? -1 : b === dflt ? 1 : unlockKills('att', a, slot) - unlockKills('att', b, slot)));
+    opts.sort((a, b) => (a === dflt ? -1 : b === dflt ? 1 : unlockKills('att', a, slot, this.build.id) - unlockKills('att', b, slot, this.build.id)));
     for (const opt of opts) {
       const a = ATTACHMENTS[slot][opt];
       const b = document.createElement('button');
@@ -225,7 +225,7 @@ export class Gunsmith {
       const locked = !this.game.profile.isUnlocked('att', opt, slot, this.build.id);
       const pv = this.previewBuild && this.previewBuild.att[slot] === opt && this.previewBuild.att[slot] !== this.build.att[slot];
       b.className = 'arm-opt' + (selected && !this.previewBuild ? ' selected' : '') + (pv ? ' previewing' : '') + (blocked ? ' blocked' : '') + (locked ? ' locked' : '');
-      b.innerHTML = `<b>${a.name}</b><span>${locked ? `<i class="lock-tag">🔒 ${this.killsLeft(unlockKills('att', opt, slot))} · TAP TO PREVIEW</i>` : blocked ? 'Attachment limit reached' : a.desc}</span>`;
+      b.innerHTML = `<b>${a.name}</b><span>${locked ? `<i class="lock-tag">🔒 ${this.killsLeft(unlockKills('att', opt, slot, this.build.id))} · TAP TO PREVIEW</i>` : blocked ? 'Attachment limit reached' : a.desc}</span>`;
       const nb = clone(this.build);
       nb.att[slot] = opt;
       b.addEventListener('mouseenter', () => { if (!blocked) { this.hoverBuild = nb; this.renderStats(); } });
@@ -234,7 +234,7 @@ export class Gunsmith {
         if (locked || (this.previewGun && !blocked)) {
           this.ui.click();
           const pbld = clone(this.previewBuild || this.build); pbld.att[slot] = opt;
-          this.togglePreview(pbld, `${a.name.toUpperCase()} · ${locked ? this.killsLeft(unlockKills('att', opt, slot)) : 'LOCKED GUN'}`, pv);
+          this.togglePreview(pbld, `${a.name.toUpperCase()} · ${locked ? this.killsLeft(unlockKills('att', opt, slot, this.build.id)) : 'LOCKED GUN'}`, pv);
           return;
         }
         if (blocked) { this.ui.click(); this.flashLimit(); return; }

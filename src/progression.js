@@ -141,10 +141,34 @@ export function unlockLevel(kind, id, slot) {
 }
 
 // Attachments and camos unlock per weapon: by kills made with that very gun.
-export function unlockKills(kind, id, slot) {
-  const l = unlockLevel(kind, id, slot);
-  if (l <= 1) return 0;
-  return kind === 'camo' ? l * 6 : (l - 1) * 8;
+const _unlockCache = {};
+// Each gun has one ordered track of attachments and one of camos. The Nth item on a track
+// costs more kills than the one before it, so every unlock takes noticeably longer than the last.
+function unlockTracks(gunId) {
+  if (_unlockCache[gunId]) return _unlockCache[gunId];
+  const gun = GUNS[gunId];
+  const atts = [];
+  if (gun) {
+    SLOTS.forEach(([slot], si) => {
+      for (const id of slotOptions(gun, slot)) {
+        const l = unlockLevel('att', id, slot);
+        if (l > 1 && slotDefault(gun, slot) !== id) atts.push({ key: slot + ':' + id, l, si });
+      }
+    });
+  }
+  atts.sort((x, y) => x.l - y.l || x.si - y.si);
+  const camos = Object.keys(CAMO_LEVELS).filter((id) => CAMO_LEVELS[id] > 1).sort((x, y) => CAMO_LEVELS[x] - CAMO_LEVELS[y]);
+  const t = { att: {}, camo: {} };
+  atts.forEach((o, i) => { const n = i + 1; t.att[o.key] = Math.round(12 * n + 0.3 * n * n); });
+  camos.forEach((id, i) => { const n = i + 1; t.camo[id] = Math.round(24 * n + 0.9 * n * n); });
+  return (_unlockCache[gunId] = t);
+}
+
+export function unlockKills(kind, id, slot, gunId) {
+  if (!GUNS[gunId]) return 0;
+  const t = unlockTracks(gunId);
+  if (kind === 'camo') return t.camo[id] || 0;
+  return t.att[slot + ':' + id] || 0;
 }
 
 // Everything that becomes available at exactly this level.
@@ -182,7 +206,7 @@ export class Profile {
   isUnlocked(kind, id, slot, gunId) {
     if (this.all) return true;
     if (kind === 'att' && GUNS[gunId] && slotDefault(GUNS[gunId], slot) === id) return true;
-    if (kind === 'att' || kind === 'camo') return this.gunKills(gunId) >= unlockKills(kind, id, slot);
+    if (kind === 'att' || kind === 'camo') return this.gunKills(gunId) >= unlockKills(kind, id, slot, gunId);
     return this.level >= unlockLevel(kind, id, slot);
   }
 
@@ -202,12 +226,12 @@ export class Profile {
     for (const [slot] of SLOTS) {
       if (!ATT_LEVELS[slot] || !ATTACHMENTS[slot]) continue;
       for (const id of Object.keys(ATT_LEVELS[slot])) {
-        const need = unlockKills('att', id, slot);
+        const need = unlockKills('att', id, slot, gunId);
         if (need === after && need > 0 && slotOptions(gun, slot).includes(id)) out.push(ATTACHMENTS[slot][id].name);
       }
     }
     for (const id of Object.keys(CAMO_LEVELS)) {
-      const need = unlockKills('camo', id);
+      const need = unlockKills('camo', id, undefined, gunId);
       if (need === after && need > 0 && CAMOS[id]) out.push(CAMOS[id].name + ' camo');
     }
     return out;
