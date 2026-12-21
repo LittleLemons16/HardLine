@@ -1,8 +1,25 @@
 // Map registry. Every map is symmetric-ish along Z: the blue team starts
 // on the +Z end, the red team on the -Z end.
 import * as THREE from 'three';
-import { buildCity, buildAirbase, buildFoundry } from './maps_big.js';
+import { buildCity, buildAirbase, buildFoundry, car as buildVehicle, wreckMats } from './maps_big.js';
 import { MapBuilder, CONT_H, CONT_W, CONT_L } from './mapkit.js';
+
+// Extruded shapes are non-indexed; index them so they merge with the deco buffers.
+const indexGeo = (g) => {
+  if (!g.index) {
+    const n = g.attributes.position.count, a = new Uint32Array(n);
+    for (let i = 0; i < n; i++) a[i] = i;
+    g.setIndex(new THREE.BufferAttribute(a, 1));
+  }
+  return g;
+};
+const barGeo = (a, b, r, seg = 6) => {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = new THREE.Vector3().subVectors(B, A), len = d.length();
+  const g = new THREE.CylinderGeometry(r, r, len, seg);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+  return g;
+};
 
 const PALETTE = [0x8a3324, 0x2d4f7c, 0x3d6b3a, 0xb5651d, 0x6f7378, 0x2f6f6f, 0xa8862b, 0x5a2e4a];
 const zr = (s, a, b) => [Math.min(s * a, s * b), Math.max(s * a, s * b)];
@@ -86,12 +103,45 @@ function buildDock(k) {
 
   // scenery: gantry cranes, stacked containers beyond the walls, flood lights
   const crane = (x, z, rot) => {
-    const parts = [];
-    for (const dx of [-3, 3]) for (const dz of [-3, 3]) parts.push(new THREE.BoxGeometry(0.8, 28, 0.8).translate(dx, 14, dz));
-    parts.push(new THREE.BoxGeometry(8, 1.5, 8).translate(0, 28, 0));
-    parts.push(new THREE.BoxGeometry(1.4, 1.4, 44).translate(0, 30, -10));
-    parts.push(new THREE.BoxGeometry(3, 3, 3).translate(0, 28.5, 6));
-    for (const p of parts) { p.rotateY(rot); p.translate(x, 0, z); k.deco(p, 'paint'); }
+    const add = (g, key) => { g.rotateY(rot); g.translate(x, 0, z); k.deco(g, key); };
+    const bx = (w, h, d, key, lx, ly, lz) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(lx, ly, lz); add(g, key); };
+    const P = (g) => add(g, 'paint');
+    // rail bogies and portal sill beams
+    for (const sz of [-1, 1]) {
+      bx(8.8, 0.9, 0.9, 'paint', 0, 1.45, sz * 3);
+      bx(9.6, 0.35, 0.5, 'steel', 0, 0.78, sz * 3);
+      for (const sx of [-1, 1]) for (const dx of [-0.7, 0.7]) { const w = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12); w.rotateZ(Math.PI / 2); w.translate(sx * 3.4 + dx, 0.55, sz * 3); add(w, 'steel'); }
+    }
+    bx(0.5, 0.24, 64, 'steel', 0, 0.12, -6);
+    // four truss legs: twin chords with lacing
+    for (const dx of [-3, 3]) for (const dz of [-3, 3]) for (const s of [-1, 1]) P(barGeo([dx + s * 0.42, 1.9, dz], [dx + s * 0.42, 24.2, dz], 0.14));
+    for (const dx of [-3, 3]) for (const dz of [-3, 3]) for (let y = 2.2; y < 23; y += 2.4) P(barGeo([dx - 0.42, y, dz], [dx + 0.42, y + 2.4, dz], 0.055));
+    // portal beams, top girder frame, walkway and handrails
+    for (const dx of [-3, 3]) bx(1.0, 1.0, 7.4, 'paint', dx, 24.5, 0);
+    for (const dz of [-3, 3]) bx(6.8, 0.9, 0.9, 'paint', 0, 24.5, dz);
+    bx(7.4, 0.1, 1.5, 'steel', 0, 24.05, 0);
+    for (let i = 0; i < 12; i++) P(barGeo([-3.6, 24.1, -0.66 + i * 0.12], [-3.6, 25.1, -0.66 + i * 0.12], 0.03));
+    P(barGeo([-3.6, 25.1, -0.72], [-3.6, 25.1, 0.72], 0.04));
+    // A-frame apex with stays down to the boom
+    const apex = [0, 34.6, 1.6];
+    for (const dx of [-3, 3]) for (const dz of [-3, 3]) P(barGeo([dx, 25, dz], apex, 0.2));
+    P(barGeo(apex, [0, 31.2, 10.5], 0.11)); P(barGeo(apex, [0, 31.2, -29], 0.11));
+    // boom: two bottom chords, top chord and Warren lacing
+    for (const dx of [-0.62, 0.62]) P(barGeo([dx, 30.2, 11], [dx, 30.2, -31], 0.13));
+    P(barGeo([0, 32.3, 11], [0, 32.3, -31], 0.15));
+    for (let zz = 10; zz >= -30; zz -= 2.5) {
+      P(barGeo([-0.62, 30.2, zz], [0, 32.3, zz], 0.055));
+      P(barGeo([0.62, 30.2, zz], [0, 32.3, zz - 1.25], 0.055));
+      P(barGeo([-0.62, 30.2, zz], [0.62, 30.2, zz], 0.05));
+    }
+    // trolley, glazed operator cab, hoist cables, spreader and counterweight
+    bx(2.0, 0.7, 1.7, 'dark', 0, 29.5, 5.2);
+    bx(1.8, 0.05, 2.2, 'steel', 0, 30.15, 5.2);
+    bx(1.5, 1.6, 1.5, 'paint', 0, 28.15, 6.3); bx(1.36, 0.62, 0.06, 'glass', 0, 28.5, 7.06);
+    for (const dx of [-0.68, 0.68]) for (const dz of [-0.5, 0.5]) add(barGeo([dx, 29.15, 5.2 + dz], [dx * 1.8, 20.6, 5.2 + dz * 1.4], 0.035, 5), 'dark');
+    bx(2.7, 0.26, 6.1, 'paint', 0, 20.4, 5.2); bx(2.8, 0.14, 0.5, 'dark', 0, 20.26, 2.4); bx(2.8, 0.14, 0.5, 'dark', 0, 20.26, 8.0);
+    bx(3.0, 1.7, 2.2, 'dark', 0, 28.9, -29.5);
+    const bcn = new THREE.BoxGeometry(0.32, 0.32, 0.32); bcn.translate(0, 34.8, 1.6); add(bcn, 'lampRed');
   };
   crane(-55, 10, 0.3); crane(58, -25, -0.5); crane(10, 72, 1.4);
   for (let i = 0; i < 26; i++) {
@@ -135,25 +185,84 @@ function buildDock(k) {
 
   // moored cargo ship rising above the west wall
   const shipX = -47;
-  k.decoBox(15, 12.5, 60, shipX, 6.25, 0, 'steel');
-  k.decoBox(15.3, 1.2, 60.2, shipX, 10.6, 0, 'paint');
-  k.decoBox(15.3, 0.5, 60.2, shipX, 7.2, 0, 'dark');
-  k.decoBox(13, 12, 10.5, shipX, 18.5, 21, 'wall');
-  k.decoBox(14.4, 0.7, 11.6, shipX, 24.7, 21, 'steel');
-  for (const fy of [14.2, 17.2, 20.2]) k.decoBox(13.3, 0.6, 10.9, shipX, fy, 21, 'glass');
-  k.decoBox(13.4, 0.9, 11, shipX, 12.7, 21, 'dark');
-  k.decoBox(3.0, 5.2, 3.4, shipX, 27.4, 23.4, 'rust');
-  k.decoBox(3.3, 0.8, 3.7, shipX, 30.4, 23.4, 'dark');
-  k.pipe([shipX, 25, 17], [shipX, 34, 17], 0.16, 'steel', 6);
-  k.pipe([shipX - 4.5, 26.5, 30], [shipX, 33.5, 17], 0.05, 'dark', 4);
+  const addShip = (g, key) => { g.translate(shipX, 0, 0); k.deco(g, key); };
+  const sbox = (w, h, d, key, lx, ly, lz, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(lx, ly, lz); addShip(g, key); };
+  // plan-view hull shape: rounded stern at +Z, raked bow at -Z, extruded upward
+  const hullPts = [[-7.4, 14], [-7.5, 27], [-6.4, 30.4], [6.4, 30.4], [7.5, 27], [7.5, 6], [6.9, -14], [5.0, -24], [1.8, -30], [0, -31.8], [-1.8, -30], [-5.0, -24], [-6.9, -14], [-7.4, -2]];
+  const hullShape = new THREE.Shape();
+  hullPts.forEach(([hx, hz], i) => { if (i === 0) hullShape.moveTo(hx, hz); else hullShape.lineTo(hx, hz); });
+  hullShape.closePath();
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 12.1, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.3, bevelSegments: 2, steps: 1, curveSegments: 1 });
+  hullGeo.rotateX(Math.PI / 2); hullGeo.translate(0, 12.5, 0);
+  indexGeo(hullGeo); addShip(hullGeo, 'steel');
+  // paint stripe along the topsides, deck plating and bulwarks
+  for (const sx of [-1, 1]) sbox(0.3, 0.9, 29, 'paint', sx * 7.76, 11.05, 14.2);
+  sbox(12.7, 0.9, 0.3, 'paint', 0, 11.05, 30.62);
+  sbox(13.4, 0.16, 27, 'paint', 0, 12.99, 16.5);
+  for (const sx of [-1, 1]) {
+    sbox(0.22, 0.95, 26, 'steel', sx * 7.28, 13.35, 16.6);
+    sbox(0.22, 0.95, 17, 'steel', sx * 6.3, 13.35, -13.5, 0, sx * 0.165, 0);
+    sbox(1.1, 0.08, 26, 'dark', sx * 6.82, 13.06, 16.6);
+  }
+  sbox(13.3, 0.95, 0.22, 'steel', 0, 13.35, 30.3);
+  // foredeck hatch cover, breakwater and bollards
+  sbox(7.4, 0.7, 7.0, 'paint', 0, 13.25, -17.5); sbox(7.8, 0.12, 7.4, 'dark', 0, 13.64, -17.5);
+  for (const dz of [-3, -2.2, -1.4, 1.4, 2.2, 3]) sbox(7.2, 0.05, 0.12, 'steel', 0, 13.7, -17.5 + dz);
+  sbox(5.2, 1.1, 0.25, 'steel', 0, 13.7, -11.6, -0.35);
+  for (const sx of [-1, 1]) for (const az of [-25.2, -5.2, 4.6, 29.2]) { const bl = new THREE.CylinderGeometry(0.2, 0.24, 0.85, 10); bl.translate(shipX + sx * (Math.abs(az) > 20 ? 4.6 : 6.8), 13.3, az); k.deco(bl, 'dark'); }
+  // stern superstructure: accommodation block with window bands, lit panes and mullions
+  sbox(13, 12, 10.5, 'wall', 0, 18.5, 21);
+  sbox(13.5, 0.9, 11, 'dark', 0, 12.9, 21);
+  for (const fy of [14.2, 17.2, 20.2]) sbox(13.24, 0.55, 10.7, 'glass', 0, fy, 21);
+  for (const fy of [15.7, 18.7, 21.7]) sbox(13.36, 0.16, 10.86, 'steel', 0, fy, 21);
+  for (let i = 0; i < 9; i++) {
+    for (const sx of [-1, 1]) sbox(0.16, 7.4, 0.2, 'steel', sx * 6.62, 17.7, 16.2 + i * 1.2);
+    sbox(0.2, 7.4, 0.14, 'steel', -5.2 + i * 1.3, 17.7, 15.72);
+  }
+  for (const [wx, wy, wz, wf] of [[-3.6, 17.2, 15.79, 'z'], [2.4, 20.2, 15.79, 'z'], [6.76, 14.2, 18.6, 'x'], [-6.76, 17.2, 23.4, 'x'], [6.76, 20.2, 25.8, 'x'], [-1.2, 14.2, 15.79, 'z']]) k.decoBox(wf === 'z' ? 0.85 : 0.06, 0.5, wf === 'z' ? 0.06 : 0.85, shipX + wx, wy, wz, 'windowGlow');
+  // wheelhouse, bridge wings with teak-ish decks, rails and wing lights
+  sbox(13.8, 2.6, 2.6, 'wall', 0, 23.95, 17.3);
+  sbox(14.0, 1.0, 0.16, 'glass', 0, 24.2, 15.96);
+  for (const sx of [-1, 1]) {
+    sbox(0.16, 1.0, 2.2, 'glass', sx * 6.92, 24.2, 17.3);
+    // bridge wings, wing cabs, rails and navigation lights
+    sbox(3.0, 0.16, 3.6, 'wood', sx * 7.9, 23.15, 20.8);
+    sbox(2.2, 1.9, 2.6, 'wall', sx * 8.2, 24.2, 20.8); sbox(2.26, 0.8, 2.66, 'glass', sx * 8.2, 24.45, 20.8);
+    sbox(0.12, 0.9, 3.6, 'dark', sx * 9.36, 23.7, 20.8); sbox(2.6, 0.9, 0.12, 'dark', sx * 8.1, 23.7, 22.56);
+    sbox(0.22, 0.22, 0.3, sx < 0 ? 'lampRed' : 'lampWarm', sx * 9.38, 23.3, 22.2);
+    // lifeboats on davits, outboard of the accommodation block
+    const boat = new THREE.CapsuleGeometry(0.82, 4.0, 4, 12); boat.rotateX(Math.PI / 2); boat.scale(0.9, 0.9, 1); boat.translate(shipX + sx * 8.05, 15.3, 17.6); k.deco(boat, 'paint');
+    sbox(0.6, 0.22, 0.9, 'wall', sx * 8.05, 16.1, 16.6); sbox(0.5, 0.18, 0.25, 'glass', sx * 8.05, 15.95, 15.6);
+    for (const dz of [-1.7, 1.7]) { k.deco(barGeo([shipX + sx * 6.6, 23.0, 17.6 + dz], [shipX + sx * 8.05, 22.3, 17.6 + dz], 0.08, 6), 'steel'); k.deco(barGeo([shipX + sx * 8.05, 22.3, 17.6 + dz], [shipX + sx * 8.05, 16.2, 17.6 + dz], 0.035, 5), 'dark'); }
+  }
+  sbox(13.9, 0.3, 3.0, 'steel', 0, 25.4, 16.6);
+  // upper deck house on a plinth, funnel with exhaust pipes and mast with radar scanner
+  sbox(11.2, 1.2, 8.4, 'wall', 0, 25.1, 22.6);
+  sbox(10.6, 2.6, 7.8, 'wall', 0, 26.9, 22.6);
+  sbox(11.0, 0.3, 8.2, 'steel', 0, 28.35, 22.6);
+  sbox(8.6, 0.8, 0.16, 'glass', 0, 27.3, 18.68);
+  for (const sx of [-1, 1]) sbox(0.16, 0.8, 6.6, 'glass', sx * 5.34, 27.3, 22.6);
+  sbox(3.4, 0.6, 3.8, 'paint', 0, 28.7, 25.6);
+  sbox(3.2, 5.4, 3.6, 'rust', 0, 31.6, 25.6); sbox(3.4, 0.8, 3.8, 'dark', 0, 34.6, 25.6);
+  for (const dz of [-0.7, 0.7]) { const p = new THREE.CylinderGeometry(0.34, 0.34, 1.9, 10); p.translate(shipX, 35.8, 25.6 + dz); k.deco(p, 'dark'); }
+  sbox(0.6, 1.0, 0.6, 'steel', 0, 29.0, 20.4);
+  k.deco(barGeo([shipX, 29.2, 20.4], [shipX, 39.4, 20.4], 0.15, 6), 'steel');
+  sbox(4.0, 0.2, 0.2, 'steel', 0, 34.8, 20.4); sbox(2.4, 0.18, 0.18, 'steel', 0, 32.0, 20.4);
+  sbox(0.12, 3.2, 0.12, 'steel', 1.9, 33.2, 20.4); sbox(0.12, 2.6, 0.12, 'steel', -1.9, 33.2, 20.4);
+  sbox(0.55, 1.3, 0.55, 'steel', 0, 38.2, 20.4);
+  { const sc = new THREE.BoxGeometry(3.4, 0.36, 0.3); sc.rotateY(0.4); sc.translate(shipX, 39.1, 20.4); k.deco(sc, 'steel'); }
+  sbox(0.3, 0.3, 0.3, 'lampWarm', 0, 39.56, 20.4); sbox(0.24, 0.24, 0.24, 'lampRed', 0, 35.0, 20.4);
+  // deck vents and equipment behind the funnel
+  for (const dx of [-3.6, 3.6]) { sbox(1.0, 1.4, 1.4, 'steel', dx, 13.78, 26.5); sbox(1.3, 0.3, 1.7, 'dark', dx, 13.2, 26.5); }
+  // containers stowed on deck forward of the accommodation block
   const shipCols = ['cloth0', 'cloth1', 'cloth2', 'cloth3', 'paint', 'rust', 'metal', 'cloth0'];
   let ci2 = 0;
   for (let row = 0; row < 4; row++) for (let stack = 0; stack < 2; stack++) for (const dz of [-3.3, 3.3]) {
     const zz = -23 + row * 7.2 + dz * 0.9 + 1.2;
     if (zz > 11) continue;
-    const hh = 2.5 + (stack && (row + dz) % 2 ? 0 : 0);
-    k.decoBox(2.5, hh, 6.1, shipX - 3.3 + stack * 6.6, 12.5 + hh / 2 + (stack ? 0 : 0), zz, shipCols[ci2++ % shipCols.length]);
-    if ((row + (stack ? 1 : 0)) % 2 === 0) k.decoBox(2.5, 2.5, 6.1, shipX - 3.3 + stack * 6.6, 15.0 + 1.2, zz, shipCols[ci2++ % shipCols.length]);
+    const hh = 2.5;
+    k.decoBox(2.5, hh, 6.1, shipX - 3.3 + stack * 6.6, 13.08 + hh / 2, zz, shipCols[ci2++ % shipCols.length]);
+    if ((row + (stack ? 1 : 0)) % 2 === 0) k.decoBox(2.5, 2.5, 6.1, shipX - 3.3 + stack * 6.6, 16.83, zz, shipCols[ci2++ % shipCols.length]);
   }
   // port warehouses beyond the east and north walls
   k.decoBox(24, 14, 36, 49, 7, 30, 'metal');
@@ -255,14 +364,9 @@ function buildOutpost(k) {
     k.barrel(-12, s * 8.5); k.barrel(9.5, s * 13); k.barrel(24.5, s * 23.5);
   }
 
-  // burnt-out truck in the east lane
-  k.solid(24.8, 0, -3, 27.2, 1.5, 1.4, 'steel', 'vehicle');
-  k.solid(24.8, 0, 1.4, 27.2, 2.3, 3.6, 'paint', 'vehicle');
-  for (const z of [-2, 0.5, 2.8]) for (const x of [24.7, 27.3]) {
-    const w = new THREE.CylinderGeometry(0.45, 0.45, 0.3, 12);
-    w.rotateZ(Math.PI / 2); w.translate(x, 0.45, z);
-    k.deco(w, 'rubber');
-  }
+  // burnt-out truck in the east lane (charred wreck model)
+  wreckMats(k);
+  buildVehicle(k, 26, 0.3, true, 'burn', true);
 
   // scenery: dunes, distant compounds and a minaret
   for (let i = 0; i < 18; i++) {
@@ -393,8 +497,10 @@ function buildKillhouse(k) {
       k.physics.addBox(x - 0.6, 0, zz - 0.6, x + 0.6, 1.05, zz + 0.6, { type: 'tyres' });
       k.rects.push({ minX: x - 0.6, minZ: zz - 0.6, maxX: x + 0.6, maxZ: zz + 0.6, h: 1.05, type: 'crate' });
       for (let i = 0; i < 4; i++) {
-        const tg = new THREE.TorusGeometry(0.42, 0.17, 6, 14);
-        tg.rotateX(Math.PI / 2); tg.translate(x, 0.17 + i * 0.24, zz);
+        const tg = new THREE.TorusGeometry(0.43, 0.17, 8, 18);
+        tg.rotateX(Math.PI / 2 + Math.sin(i * 2.1 + x) * 0.035);
+        tg.rotateY((i * 1.3 + x * 0.7 + zz) % Math.PI);
+        tg.translate(x + Math.sin(i * 1.7 + zz) * 0.03, 0.17 + i * 0.25, zz + Math.cos(i * 1.3 + x) * 0.03);
         k.deco(tg, 'rubber');
       }
     }

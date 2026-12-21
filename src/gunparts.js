@@ -13,6 +13,7 @@ function makeTex(size, draw, srgb = false) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.userData.canvas = c;
   return t;
 }
 
@@ -96,25 +97,99 @@ export function tex(key) {
   return t;
 }
 
+// ---------------------------------------------------------------- PBR maps
+// Derive a tangent-space normal map and a roughness map from a bump canvas.
+const NRM = {}, RGH = {};
+export function normalFrom(key, strength = 1) {
+  const ck = key + '|' + strength;
+  if (NRM[ck]) return NRM[ck];
+  const src = tex(key).userData.canvas;
+  const s = src.width, data = src.getContext('2d').getImageData(0, 0, s, s).data;
+  const c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d'); const img = g.createImageData(s, s); const out = img.data;
+  const lum = (x, y) => { x = (x + s) % s; y = (y + s) % s; const i = (y * s + x) * 4; return (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) / 255; };
+  const k = strength * 2.2;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const dx = lum(x + 1, y) - lum(x - 1, y), dy = lum(x, y + 1) - lum(x, y - 1);
+    let nx = -dx * k, ny = dy * k, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const i = (y * s + x) * 4;
+    out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  NRM[ck] = t; return t;
+}
+export function roughFrom(key, base = 0.88, span = 0.32) {
+  const ck = key + '|' + base + '|' + span;
+  if (RGH[ck]) return RGH[ck];
+  const src = tex(key).userData.canvas;
+  const s = src.width, data = src.getContext('2d').getImageData(0, 0, s, s).data;
+  const c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d'); const img = g.createImageData(s, s); const out = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const v = Math.max(0, Math.min(1, base + ((data[i] + data[i + 1] + data[i + 2]) / 765 - 0.5) * span)) * 255;
+    out[i] = out[i + 1] = out[i + 2] = v; out[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  RGH[ck] = t; return t;
+}
+
+// Coloured canvas maps for camouflage cloth, worn leather and parkerized metal.
+const CMAP = {};
+export function colorTex(kind) {
+  if (CMAP[kind]) return CMAP[kind];
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  if (kind === 'parker') {
+    g.fillStyle = '#eceef0'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) { const v = 170 + Math.random() * 80 | 0; g.fillStyle = `rgba(${v},${v},${v},${(0.1 + Math.random() * 0.25).toFixed(2)})`; g.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 4, 1); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? 70 : 255},${Math.random() < 0.5 ? 70 : 255},${Math.random() < 0.5 ? 70 : 255},0.07)`; const x = Math.random() * S, y = Math.random() * S; g.beginPath(); g.ellipse(x, y, 8 + Math.random() * 30, 4 + Math.random() * 14, Math.random() * 3, 0, 7); g.fill(); }
+    for (let i = 0; i < 70; i++) { g.strokeStyle = Math.random() < 0.6 ? 'rgba(255,255,255,0.22)' : 'rgba(60,60,60,0.18)'; g.lineWidth = 0.6 + Math.random(); const x = Math.random() * S, y = Math.random() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 46, y + (Math.random() - 0.5) * 10); g.stroke(); }
+  } else {
+    const base = { sleeve: ['#55613f', ['#48533a', '#687253', '#7b6c4c', '#3b4430', '#5e5a3f']], glove: ['#8b7f72', ['#796d60', '#9c9082', '#6b5f54', '#a5998a']], weaveCamo: ['#d8d8d2', ['#b9bcae', '#efefe6', '#9ea391', '#cbc7b4']] }[kind] || ['#808080', ['#707070', '#909090']];
+    g.fillStyle = base[0]; g.fillRect(0, 0, S, S);
+    const cols = base[1], n = kind === 'glove' ? 1700 : 110;
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * S, y = Math.random() * S;
+      if (kind === 'glove') { const v = 90 + Math.random() * 80 | 0; g.fillStyle = `rgba(${v},${v - 8},${v - 16},${(0.1 + Math.random() * 0.2).toFixed(2)})`; g.beginPath(); g.arc(x, y, 1 + Math.random() * 3, 0, 7); g.fill(); }
+      else {
+        const rx = kind === 'sleeve' ? 8 + Math.random() * 26 : 10 + Math.random() * 34, ry = kind === 'sleeve' ? 5 + Math.random() * 13 : 6 + Math.random() * 16, a = Math.random() * 3;
+        g.fillStyle = cols[i % cols.length]; g.globalAlpha = 0.62 + Math.random() * 0.3;
+        for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, 7); g.fill(); }
+        g.globalAlpha = 1;
+      }
+    }
+    for (let y = 0; y < S; y += 2) { g.fillStyle = y % 4 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)'; g.fillRect(0, y, S, 1); }
+    for (let x = 0; x < S; x += 2) { g.fillStyle = x % 4 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.04)'; g.fillRect(x, 0, 1, S); }
+  }
+  const img = g.getImageData(0, 0, S, S), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  CMAP[kind] = t; return t;
+}
+
 export const std = (color, metalness, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 
 function texMat(color, metalness, roughness, bump, scale = 1, rep = 1, extra = {}) {
-  const b = tex(bump);
-  const m = std(color, metalness, roughness, { bumpMap: b, bumpScale: scale, ...extra });
-  b.repeat.set(rep, rep);
+  const m = new THREE.MeshStandardMaterial({
+    color, metalness, roughness,
+    normalMap: normalFrom(bump, scale * 1.7), roughnessMap: roughFrom(bump, 0.88, 0.32), envMapIntensity: 1.2, ...extra
+  });
   return m;
 }
 
 export const MAT = {
-  metal: texMat(0x565b63, 0.88, 0.3, 'parker', 0.22, 1, { envMapIntensity: 1.5 }),
-  dark: texMat(0x24262a, 0.6, 0.44, 'parker', 0.2, 1, { envMapIntensity: 1.15 }),
-  steel: std(0xb4bac2, 1, 0.2, { envMapIntensity: 1.6 }),
-  blackPoly: texMat(0x28292c, 0.12, 0.58, 'stipple', 0.3, 1, { envMapIntensity: 1.0 }),
-  rubber: texMat(0x19191b, 0, 0.92, 'knurl', 0.5),
-  sleeve: texMat(0x252e1d, 0, 1, 'weave', 0.35, 1, { envMapIntensity: 0.45 }),
-  sleeveDark: texMat(0x171d12, 0, 1, 'weave', 0.35, 1, { envMapIntensity: 0.4 }),
-  glove: texMat(0x2e2b28, 0.04, 0.78, 'leather', 0.45, 1, { envMapIntensity: 0.9 }),
-  gloveAccent: std(0x1c1b1a, 0.12, 0.45, { envMapIntensity: 1.1 }),
+  metal: texMat(0x676c75, 0.9, 0.4, 'parker', 0.5, 1, { map: colorTex('parker'), envMapIntensity: 1.45 }),
+  dark: texMat(0x25272c, 0.68, 0.48, 'parker', 0.45, 1, { map: colorTex('parker'), envMapIntensity: 1.15 }),
+  steel: texMat(0xbcc2ca, 1, 0.24, 'parker', 0.25, 1, { envMapIntensity: 1.6 }),
+  blackPoly: texMat(0x26272a, 0.1, 0.62, 'stipple', 0.65, 1, { envMapIntensity: 0.95 }),
+  rubber: texMat(0x18181a, 0, 0.93, 'knurl', 0.8, 1, { envMapIntensity: 0.4 }),
+  sleeve: texMat(0xffffff, 0, 0.97, 'weave', 0.75, 1, { map: colorTex('sleeve'), envMapIntensity: 0.45 }),
+  sleeveDark: texMat(0x4a4f42, 0, 0.97, 'weave', 0.75, 1, { envMapIntensity: 0.4 }),
+  glove: texMat(0xffffff, 0.02, 0.84, 'leather', 0.75, 1, { map: colorTex('glove'), envMapIntensity: 0.8 }),
+  gloveAccent: texMat(0x242322, 0.1, 0.55, 'stipple', 0.45, 1, { envMapIntensity: 1.0 }),
   skin: std(0x9a755b, 0, 0.78),
   lens: std(0x223344, 0.9, 0.1, { transparent: true, opacity: 0.55 }),
   lensClear: std(0x3b6a94, 0.95, 0.04, { transparent: true, opacity: 0.2, envMapIntensity: 1.8 }),
@@ -122,21 +197,21 @@ export const MAT = {
   amber: new THREE.MeshBasicMaterial({ color: 0xffa020 }),
   green: new THREE.MeshBasicMaterial({ color: 0x40ff60 }),
   white: new THREE.MeshBasicMaterial({ color: 0xe8e8e0 }),
-  brass: std(0xc8a040, 0.9, 0.3),
-  shell: std(0xa8221c, 0.2, 0.5),
+  brass: std(0xc8a040, 0.9, 0.28),
+  shell: std(0xa8221c, 0.15, 0.5),
   beam: new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })
 };
-MAT.tubeSide = std(0x1b1c1e, 0.55, 0.48, { side: THREE.DoubleSide });
+MAT.tubeSide = std(0x17181a, 0.55, 0.52, { side: THREE.DoubleSide, envMapIntensity: 0.6 });
 
 export const FINISH = {
-  metal: () => texMat(0x474b51, 0.85, 0.36, 'parker', 0.22, 1, { envMapIntensity: 1.3 }),
-  dark: () => texMat(0x222326, 0.5, 0.5, 'parker', 0.2, 1),
-  polymer: () => texMat(0x2e2f31, 0.08, 0.62, 'stipple', 0.3),
-  tan: () => texMat(0x8e7b57, 0.1, 0.72, 'stipple', 0.3),
-  wood: () => std(0xffffff, 0.02, 0.5, { map: tex('woodMap'), bumpMap: tex('woodBump'), bumpScale: 0.3 }),
-  chrome: () => std(0xc4c8ce, 1, 0.16, { envMapIntensity: 1.5 }),
-  olive: () => texMat(0x4d5238, 0.08, 0.7, 'stipple', 0.3),
-  nickel: () => std(0xa9adb3, 0.95, 0.25)
+  metal: () => texMat(0x4b5058, 0.88, 0.42, 'parker', 0.5, 1, { map: colorTex('parker'), envMapIntensity: 1.35 }),
+  dark: () => texMat(0x202226, 0.58, 0.52, 'parker', 0.45, 1, { map: colorTex('parker') }),
+  polymer: () => texMat(0x2b2c2e, 0.06, 0.64, 'stipple', 0.65, 1),
+  tan: () => texMat(0x8c7a58, 0.06, 0.72, 'stipple', 0.65, 1),
+  wood: () => new THREE.MeshPhysicalMaterial({ map: tex('woodMap'), normalMap: normalFrom('woodBump', 0.55), roughnessMap: roughFrom('woodBump', 0.8, 0.3), roughness: 0.55, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.32, envMapIntensity: 1.0 }),
+  chrome: () => new THREE.MeshPhysicalMaterial({ color: 0xd0d4da, metalness: 1, roughness: 0.14, normalMap: normalFrom('parker', 0.3), clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 1.6 }),
+  olive: () => texMat(0x4c5238, 0.06, 0.72, 'stipple', 0.65, 1),
+  nickel: () => new THREE.MeshPhysicalMaterial({ color: 0xb2b6bc, metalness: 0.95, roughness: 0.26, normalMap: normalFrom('parker', 0.3), clearcoat: 0.4, clearcoatRoughness: 0.14, envMapIntensity: 1.5 })
 };
 const finishCache = new Map();
 export function finishMat(key) {
@@ -219,48 +294,91 @@ export function tube(parent, a, b, r0, r1, mat, seg = 10, caps = true) {
   return m;
 }
 
+// Rounded capsule between two points: organic fingers, limbs and muscle shapes.
+export function capsule(parent, a, b, r, mat, radial = 7) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const dir = new THREE.Vector3().subVectors(B, A);
+  const dist = dir.length();
+  if (dist < 1e-5) return null;
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.0008, dist - r * 0.9), 3, radial), mat);
+  m.position.copy(A).addScaledVector(dir, 0.5);
+  m.quaternion.setFromUnitVectors(_y, dir.normalize());
+  parent.add(m);
+  return m;
+}
+
+// Small dome-shaped rivet / screw / pin head on any axis.
+export function rivet(parent, r, mat, x, y, z, axis = 'x', h = 0.005) {
+  if (axis === 'x') return xcyl(parent, r, h, mat, x, y, z, 8);
+  if (axis === 'y') return vcyl(parent, r, h, mat, x, y, z, 8);
+  return cyl(parent, r, h, mat, x, y, z, 8);
+}
+
 // ---------------------------------------------------------------- hands & arms
 // One hand holding the pistol grip, one under the handguard. mats override the
 // sleeve/glove materials (soldier bodies pass team colours).
 export function hands(g, R, L, mats = {}) {
   const sleeve = mats.sleeve || MAT.sleeve, glove = mats.glove || MAT.glove;
+  const accent = mats.accent || MAT.gloveAccent, sleeveDark = mats.sleeveDark || MAT.sleeveDark;
   const [rx, ry, rz] = R, [lx, ly, lz] = L;
-  // ---- right hand on the pistol grip
-  box(g, 0.05, 0.078, 0.056, glove, rx + 0.016, ry + 0.004, rz + 0.016, -0.3);
-  box(g, 0.036, 0.02, 0.05, MAT.gloveAccent, rx + 0.036, ry + 0.034, rz + 0.012, -0.3);
+
+  // ---- right hand: firing grip (palm on the right, fingers wrap the front)
+  box(g, 0.044, 0.082, 0.062, glove, rx + 0.019, ry + 0.002, rz + 0.016, -0.3);
+  box(g, 0.013, 0.056, 0.05, accent, rx + 0.043, ry + 0.006, rz + 0.008, -0.3);
+  capsule(g, [rx + 0.038, ry + 0.036, rz + 0.030], [rx + 0.031, ry + 0.030, rz + 0.006], 0.019, glove);
+  const fy = [0.024, 0.003, -0.018];
   for (let i = 0; i < 3; i++) {
-    const y = ry - 0.002 - i * 0.02;
-    tube(g, [rx + 0.012, y, rz - 0.018], [rx - 0.022, y - 0.002, rz - 0.024], 0.0098, 0.0092, glove, 8);
+    const y = ry + fy[i];
+    ball(g, 0.0092, accent, rx + 0.044, y, rz - 0.008);
+    capsule(g, [rx + 0.040, y, rz - 0.008], [rx + 0.035, y, rz - 0.024], 0.0112, glove);
+    capsule(g, [rx + 0.035, y, rz - 0.024], [rx + 0.012, y - 0.002, rz - 0.031], 0.0107, glove);
+    capsule(g, [rx + 0.012, y - 0.002, rz - 0.031], [rx - 0.019, y - 0.003, rz - 0.022], 0.0098, glove);
   }
-  tube(g, [rx + 0.012, ry + 0.04, rz - 0.012], [rx - 0.004, ry + 0.034, rz - 0.05], 0.0098, 0.0088, glove, 8);
-  tube(g, [rx + 0.012, ry + 0.032, rz + 0.026], [rx - 0.022, ry + 0.026, rz - 0.004], 0.0115, 0.0098, glove, 8);
-  if (!mats.noArm) tube(g, [rx + 0.03, ry - 0.016, rz + 0.032], [rx + 0.07, ry - 0.07, rz + 0.17], 0.028, 0.035, sleeve, 12, false);
-  if (!mats.noArm) tube(g, [rx + 0.07, ry - 0.07, rz + 0.17], [rx + 0.13, ry - 0.13, rz + 0.42], 0.035, 0.044, sleeve, 12, false);
-  tube(g, [rx + 0.03, ry - 0.016, rz + 0.032], [rx + 0.058, ry - 0.056, rz + 0.074], 0.034, 0.036, glove, 10, false);
-  box(g, 0.06, 0.05, 0.05, glove, rx + 0.002, ry + 0.02, rz + 0.0, -0.3);
-  // hardened knuckle guard + fingerless-pad seams
-  box(g, 0.012, 0.034, 0.05, MAT.gloveAccent, rx + 0.041, ry + 0.012, rz + 0.004, -0.3);
-  ring(g, 0.03, 0.004, MAT.gloveAccent, rx + 0.056, ry - 0.052, rz + 0.07, 12).rotation.set(0.9, 0.4, 0);
-  // rolled glove cuff and pressed sleeve seam
-  tube(g, [rx + 0.085, ry - 0.086, rz + 0.218], [rx + 0.103, ry - 0.104, rz + 0.262], 0.041, 0.042, MAT.gloveAccent, 12, false);
-  tube(g, [rx + 0.114, ry - 0.114, rz + 0.355], [rx + 0.12, ry - 0.12, rz + 0.372], 0.041, 0.0415, MAT.sleeveDark, 12, false);
-  // ---- left hand cupping the handguard
-  box(g, 0.062, 0.036, 0.085, glove, lx - 0.002, ly - 0.022, lz + 0.004, 0, 0, 0.2);
-  box(g, 0.05, 0.018, 0.06, MAT.gloveAccent, lx - 0.012, ly - 0.038, lz + 0.01, 0, 0, 0.2);
+  // trigger finger rests along the receiver inside the guard
+  ball(g, 0.0095, accent, rx + 0.041, ry + 0.040, rz - 0.004);
+  capsule(g, [rx + 0.038, ry + 0.039, rz - 0.006], [rx + 0.034, ry + 0.040, rz - 0.026], 0.0108, glove);
+  capsule(g, [rx + 0.034, ry + 0.040, rz - 0.026], [rx + 0.022, ry + 0.034, rz - 0.044], 0.0102, glove);
+  capsule(g, [rx + 0.022, ry + 0.034, rz - 0.044], [rx + 0.008, ry + 0.028, rz - 0.052], 0.0094, glove);
+  // thumb wraps over the left side
+  capsule(g, [rx + 0.026, ry + 0.034, rz + 0.022], [rx + 0.027, ry + 0.047, rz - 0.004], 0.0126, glove);
+  capsule(g, [rx + 0.027, ry + 0.047, rz - 0.004], [rx - 0.002, ry + 0.044, rz - 0.020], 0.0116, glove);
+  capsule(g, [rx - 0.002, ry + 0.044, rz - 0.020], [rx - 0.024, ry + 0.030, rz - 0.025], 0.0104, glove);
+  // wrist, cuff strap and sleeve folds
+  const rw1 = [rx + 0.070, ry - 0.056, rz + 0.122];
+  capsule(g, [rx + 0.030, ry - 0.008, rz + 0.042], rw1, 0.034, glove);
+  tube(g, [rx + 0.050, ry - 0.031, rz + 0.079], [rx + 0.068, ry - 0.053, rz + 0.118], 0.0372, 0.0382, accent, 10, false);
+  if (!mats.noArm) {
+    const e1 = [rx + 0.102, ry - 0.098, rz + 0.255], e2 = [rx + 0.142, ry - 0.145, rz + 0.46];
+    tube(g, rw1, e1, 0.038, 0.049, sleeve, 12, false);
+    tube(g, e1, e2, 0.049, 0.057, sleeve, 12, true);
+    tube(g, [rx + 0.083, ry - 0.076, rz + 0.185], [rx + 0.091, ry - 0.085, rz + 0.2], 0.0465, 0.0475, sleeveDark, 12, false);
+    tube(g, [rx + 0.123, ry - 0.121, rz + 0.365], [rx + 0.130, ry - 0.130, rz + 0.38], 0.0555, 0.0565, sleeveDark, 12, false);
+  }
+
+  // ---- left hand: support grip cupping the handguard from below-left
+  box(g, 0.058, 0.034, 0.09, glove, lx - 0.002, ly - 0.026, lz + 0.004, 0, 0, 0.2);
+  box(g, 0.044, 0.012, 0.062, accent, lx - 0.013, ly - 0.044, lz + 0.008, 0, 0, 0.2);
   for (let i = 0; i < 4; i++) {
-    const z = lz + 0.036 - i * 0.021;
-    tube(g, [lx - 0.028, ly - 0.022, z], [lx + 0.012, ly - 0.006, z], 0.0098, 0.0088, glove, 8);
-    tube(g, [lx + 0.012, ly - 0.006, z], [lx + 0.02, ly + 0.014, z], 0.0088, 0.0078, glove, 8);
+    const z = lz + 0.038 - i * 0.021;
+    ball(g, 0.0095, accent, lx - 0.034, ly - 0.03, z);
+    capsule(g, [lx - 0.030, ly - 0.032, z], [lx - 0.036, ly - 0.012, z], 0.011, glove);
+    capsule(g, [lx - 0.036, ly - 0.012, z], [lx - 0.024, ly + 0.004, z], 0.0104, glove);
+    capsule(g, [lx - 0.024, ly + 0.004, z], [lx + 0.006, ly + 0.016, z], 0.0098, glove);
+    capsule(g, [lx + 0.006, ly + 0.016, z], [lx + 0.026, ly + 0.002, z], 0.009, glove);
   }
-  tube(g, [lx - 0.034, ly - 0.03, lz + 0.034], [lx - 0.026, ly + 0.004, lz - 0.01], 0.0112, 0.0095, glove, 8);
-  if (!mats.noArm) tube(g, [lx - 0.04, ly - 0.034, lz + 0.05], [lx - 0.08, ly - 0.08, lz + 0.2], 0.028, 0.035, sleeve, 12, false);
-  if (!mats.noArm) tube(g, [lx - 0.08, ly - 0.08, lz + 0.2], [lx - 0.17, ly - 0.15, lz + 0.46], 0.035, 0.045, sleeve, 12, false);
-  tube(g, [lx - 0.04, ly - 0.034, lz + 0.05], [lx - 0.068, ly - 0.07, lz + 0.1], 0.034, 0.036, glove, 10, false);
-  box(g, 0.075, 0.05, 0.1, glove, lx - 0.004, ly - 0.012, lz + 0.01, 0, 0, 0.2);
-  // knuckle panel and cuff details on the support hand
-  box(g, 0.058, 0.012, 0.036, MAT.gloveAccent, lx - 0.008, ly - 0.044, lz + 0.012, 0, 0, 0.2);
-  tube(g, [lx - 0.088, ly - 0.088, lz + 0.226], [lx - 0.105, ly - 0.105, lz + 0.27], 0.041, 0.042, MAT.gloveAccent, 12, false);
-  tube(g, [lx - 0.125, ly - 0.117, lz + 0.355], [lx - 0.131, ly - 0.123, lz + 0.372], 0.041, 0.0415, MAT.sleeveDark, 12, false);
+  capsule(g, [lx - 0.036, ly - 0.028, lz + 0.040], [lx - 0.044, ly - 0.006, lz + 0.018], 0.0124, glove);
+  capsule(g, [lx - 0.044, ly - 0.006, lz + 0.018], [lx - 0.040, ly + 0.012, lz - 0.012], 0.0114, glove);
+  capsule(g, [lx - 0.040, ly + 0.012, lz - 0.012], [lx - 0.026, ly + 0.018, lz - 0.030], 0.0102, glove);
+  const lw1 = [lx - 0.076, ly - 0.086, lz + 0.125];
+  capsule(g, [lx - 0.036, ly - 0.040, lz + 0.050], lw1, 0.034, glove);
+  tube(g, [lx - 0.054, ly - 0.060, lz + 0.083], [lx - 0.074, ly - 0.083, lz + 0.120], 0.0372, 0.0382, accent, 10, false);
+  if (!mats.noArm) {
+    const e1 = [lx - 0.112, ly - 0.122, lz + 0.255], e2 = [lx - 0.172, ly - 0.172, lz + 0.465];
+    tube(g, lw1, e1, 0.038, 0.049, sleeve, 12, false);
+    tube(g, e1, e2, 0.049, 0.057, sleeve, 12, true);
+    tube(g, [lx - 0.092, ly - 0.101, lz + 0.185], [lx - 0.100, ly - 0.110, lz + 0.2], 0.0465, 0.0475, sleeveDark, 12, false);
+    tube(g, [lx - 0.149, ly - 0.148, lz + 0.368], [lx - 0.156, ly - 0.156, lz + 0.384], 0.0555, 0.0565, sleeveDark, 12, false);
+  }
 }
 
 // ---------------------------------------------------------------- muzzle flash
@@ -591,13 +709,22 @@ export function buildMag(spec, magAtt, M) {
   const grp = new THREE.Group();
   const t = spec.type;
   if (t === 'shell') {
-    cyl(grp, 0.0095, 0.03, MAT.shell, 0, -0.01, 0);
-    cyl(grp, 0.0098, 0.008, MAT.brass, 0, -0.01, 0.018);
+    cyl(grp, 0.0095, 0.042, MAT.shell, 0, -0.012, 0, 14);
+    cyl(grp, 0.0099, 0.015, MAT.brass, 0, -0.012, 0.026, 14);
+    cyl(grp, 0.011, 0.0035, MAT.brass, 0, -0.012, 0.034, 14);
+    cyl(grp, 0.0094, 0.007, MAT.shell, 0, -0.012, -0.023, 12, 0.0078);
     return { group: grp, anim: 'insert', idleVisible: false };
   }
   if (t === 'clip') {
-    box(grp, 0.012, 0.012, 0.05, MAT.brass, 0, 0.03, 0);
-    for (let i = 0; i < 5; i++) cyl(grp, 0.0045, 0.05, MAT.brass, 0, 0.042, -0.02 + i * 0.01, 8).rotation.set(Math.PI / 2, 0, 0);
+    box(grp, 0.052, 0.007, 0.02, MAT.metal, 0, 0.042, 0.02);
+    box(grp, 0.054, 0.004, 0.006, MAT.dark, 0, 0.047, 0.021);
+    for (let i = 0; i < 5; i++) {
+      const bx = -0.02 + i * 0.01;
+      cyl(grp, 0.0048, 0.034, MAT.brass, bx, 0.044, 0, 10);
+      cyl(grp, 0.0048, 0.004, MAT.brass, bx, 0.044, 0.018, 10, 0.0036);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0044, 0.018, 10), MAT.brass);
+      tip.rotation.x = -Math.PI / 2; tip.position.set(bx, 0.044, -0.026); grp.add(tip);
+    }
     return { group: grp, anim: 'insert', idleVisible: false };
   }
   if (t === 'belt') {
@@ -606,9 +733,12 @@ export function buildMag(spec, magAtt, M) {
     box(grp, 0.077, 0.012, 0.112, MAT.dark, -0.01, -0.004, 0);
     box(grp, 0.002, 0.05 * big, 0.07, MAT.dark, -0.0485, -0.05 * big, 0);
     for (let i = 0; i < 3; i++) box(grp, 0.077, 0.004, 0.112, MAT.metal, -0.01, -0.02 - i * 0.026 * big, 0);
-    for (let i = 0; i < 6; i++) {
-      box(grp, 0.012, 0.008, 0.014, MAT.brass, -0.042 + i * 0.003, 0.008 + i * 0.007, -0.02 + i * 0.004, 0, 0, 0.6);
-      cyl(grp, 0.0042, 0.04, MAT.brass, -0.03 + i * 0.004, 0.012 + i * 0.003, -0.02 + i * 0.004, 8).rotation.set(0, 0, Math.PI / 2);
+    for (let i = 0; i < 8; i++) {
+      const lx = -0.046 + i * (magAtt === 'ext' ? 0.002 : 0);
+      box(grp, 0.01, 0.009, 0.015, MAT.metal, lx, 0.011 + i * 0.005, -0.03 + i * 0.007, 0, 0, 0.55);
+      cyl(grp, 0.0046, 0.036, MAT.brass, lx + 0.008, 0.015 + i * 0.005, -0.03 + i * 0.007, 8).rotation.set(0, 0, Math.PI / 2);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.0042, 0.012, 8), MAT.brass);
+      tip.rotation.z = -Math.PI / 2; tip.position.set(lx - 0.016, 0.012 + i * 0.005, -0.03 + i * 0.007); grp.add(tip);
     }
     return { group: grp, anim: 'drop', idleVisible: true };
   }
@@ -624,14 +754,25 @@ export function buildMag(spec, magAtt, M) {
         box(grp, 0.003, 0.006, 0.05, MAT.metal, sx * 0.0385, -0.1 + Math.sin(a) * 0.034, 0.01 + Math.cos(a) * 0.034, a);
       }
     }
-    cyl(grp, 0.02, 0.082, MAT.metal, 0, -0.1, 0.01, 12).rotation.set(0, Math.PI / 2, 0);
+    for (const sx of [-1, 1]) {
+      cyl(grp, 0.044, 0.005, MAT.metal, sx * 0.0395, -0.1, 0.01, 24).rotation.set(0, Math.PI / 2, 0);
+      cyl(grp, 0.016, 0.009, MAT.dark, sx * 0.0415, -0.1, 0.01, 12).rotation.set(0, Math.PI / 2, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        rivet(grp, 0.0032, MAT.dark, sx * 0.0425, -0.1 + Math.sin(a) * 0.028, 0.01 + Math.cos(a) * 0.028, 'x', 0.003);
+      }
+    }
     return { group: grp, anim: 'drop', idleVisible: true };
   }
   if (t === 'grip') {
     const len = (spec.len || 0.14) + (magAtt === 'ext' ? 0.07 : 0);
-    box(grp, 0.026, len, 0.034, MAT.dark, 0, -len / 2, 0);
-    for (let i = 0; i < 3; i++) box(grp, 0.027, 0.003, 0.035, MAT.metal, 0, -0.03 - i * 0.03, 0);
-    box(grp, 0.032, 0.01, 0.042, MAT.dark, 0, -len, 0);
+    const body = MAT.dark;
+    box(grp, 0.026, len, 0.034, body, 0, -len / 2, 0);
+    box(grp, 0.02, len * 0.94, 0.006, body, 0, -len / 2, -0.018);
+    for (let i = 0; i < 4; i++) box(grp, 0.0275, 0.0035, 0.0355, MAT.metal, 0, -0.025 - i * (len - 0.05) / 3, 0);
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) rivet(grp, 0.0028, MAT.blackPoly, sx * 0.0132, -0.04 - i * (len - 0.06) / 3, 0.006, 'x', 0.003);
+    box(grp, 0.032, 0.011, 0.044, MAT.blackPoly, 0, -len - 0.004, 0);
+    box(grp, 0.034, 0.004, 0.046, MAT.dark, 0, -len - 0.011, 0);
     return { group: grp, anim: 'drop', idleVisible: true };
   }
   // straight / curved box magazine, built from angled segments
@@ -652,14 +793,31 @@ export function buildMag(spec, magAtt, M) {
     a += curve / n;
   }
   box(grp, w + 0.006, 0.011, d * 1.02, MAT.dark, 0, py - 0.005, pz, a);
-  box(grp, 0.002, segLen * 1.4, d * 0.5, MAT.dark, w / 2 + 0.0004, -len * 0.3, -Math.sin(curve * 0.3) * len * 0.3, curve * 0.3);
+  box(grp, w + 0.011, 0.009, d * 1.06, MAT.blackPoly, 0, py - 0.014, pz, a);
+  box(grp, w * 0.34, 0.004, d * 0.86, MAT.dark, 0, 0.002, 0);
+  // vertical reinforcing ribs down the front spine + witness holes on the side
+  for (let i = 0; i < 5; i++) {
+    const frac = (i + 0.5) / 5, yy = -frac * len * 0.93, ang = curve * frac * 0.5, zz = -Math.sin(ang) * len * frac * 0.92;
+    rivet(grp, 0.0028, MAT.blackPoly, w / 2 + 0.0008, yy, zz - d * 0.2, 'x', 0.003);
+    box(grp, w * 0.7, 0.005, d * 0.74, body, 0, yy + segLen * 0.02, zz + 0.001, ang);
+  }
+  box(grp, 0.004, len * 0.86, 0.007, MAT.dark, 0, -len * 0.46, -Math.sin(curve * 0.5) * len * 0.46 - d * 0.47, curve * 0.5);
   return { group: grp, anim: 'drop', idleVisible: true };
 }
 
 // ---------------------------------------------------------------- small detail helpers
 export function triggerAssembly(g, x, y, z, mat = MAT.dark) {
-  box(g, 0.004, 0.022, 0.008, mat, x, y - 0.006, z, 0.35);
-  box(g, 0.005, 0.004, 0.056, mat, x, y - 0.024, z + 0.002);
-  box(g, 0.005, 0.026, 0.004, mat, x, y - 0.011, z - 0.027);
-  box(g, 0.005, 0.026, 0.004, mat, x, y - 0.011, z + 0.029);
+  // curved trigger shoe on its pivot pin
+  box(g, 0.005, 0.011, 0.008, MAT.metal, x, y - 0.003, z + 0.004, 0.4);
+  box(g, 0.0045, 0.013, 0.006, mat, x, y - 0.012, z, 0.2);
+  box(g, 0.0042, 0.012, 0.006, mat, x, y - 0.021, z - 0.005, -0.35);
+  rivet(g, 0.0034, MAT.metal, x, y - 0.001, z + 0.008, 'x', 0.012);
+  // trigger guard loop with a rounded front
+  box(g, 0.008, 0.0055, 0.066, mat, x, y - 0.028, z + 0.002);
+  box(g, 0.008, 0.006, 0.014, mat, x, y - 0.024, z - 0.031, 0.55);
+  box(g, 0.008, 0.006, 0.014, mat, x, y - 0.024, z + 0.035, -0.55);
+  box(g, 0.006, 0.018, 0.005, mat, x, y - 0.011, z - 0.034);
+  box(g, 0.006, 0.018, 0.005, mat, x, y - 0.011, z + 0.037);
+  rivet(g, 0.003, MAT.metal, x, y - 0.0285, z + 0.033, 'x', 0.010);
+  rivet(g, 0.003, MAT.metal, x, y - 0.0285, z - 0.03, 'x', 0.010);
 }
