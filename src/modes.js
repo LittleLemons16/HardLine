@@ -146,12 +146,17 @@ export class ModeSystem {
       t.mesh.rotation.y += dt * 3;
       t.mesh.position.y = t.mesh.userData.y0 + Math.sin(t.t * 4) * 0.08;
       let done = false;
-      if (p.alive && Math.hypot(p.pos.x - t.mesh.position.x, p.pos.z - t.mesh.position.z) < 1.7 && Math.abs(p.pos.y + 0.9 - t.mesh.position.y) < 2) {
+      for (const b of g.ai.bots) {
+        if (!b.alive || b.remote || Math.hypot(b.pos.x - t.mesh.position.x, b.pos.z - t.mesh.position.z) > 1.7) continue;
+        if (b.team === 'red' && t.friend) { this.kcEnemy++; done = true; break; }
+        if (b.team === 'blue' && !t.friend) { this.kcTeam++; done = true; break; }
+      }
+      if (!done && p.alive && Math.hypot(p.pos.x - t.mesh.position.x, p.pos.z - t.mesh.position.z) < 1.7 && Math.abs(p.pos.y + 0.9 - t.mesh.position.y) < 2) {
         if (t.friend) { g.hud.medal('Kill Denied', 50); g.awardXp(50); } else { this.kcTeam++; g.hud.medal('Kill Confirmed', 100); g.awardXp(100); g.stats.score += 100; }
         g.audio.uiClick();
         done = true;
-      } else if (t.t >= t.auto) { if (t.friend) this.kcEnemy++; else this.kcTeam++; done = true; }
-      else if (t.life <= 0) done = true;
+      } else if (!done && t.t >= t.auto) { if (t.friend) this.kcEnemy++; else this.kcTeam++; done = true; }
+      else if (!done && t.life <= 0) done = true;
       if (done) { this.group.remove(t.mesh); this.tags.splice(i, 1); }
     }
     g.teamScore = this.kcTeam; g.enemyScore = this.kcEnemy;

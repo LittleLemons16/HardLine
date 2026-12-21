@@ -394,7 +394,8 @@ export class WeaponManager {
 
     s.model.muzzle.getWorldPosition(this._muzzleWorld);
     camera.localToWorld(this._muzzleWorld);
-    const tracerColor = s.suppressed ? 0xbfd6ff : 0xffd88a;
+    const tc = { red: 0xff5a4a, green: 0x7dff7a, cyan: 0x6fe6ff, purple: 0xc58aff, white: 0xffffff }[this.game.settings.tracerColor];
+    const tracerColor = tc || (s.suppressed ? 0xbfd6ff : 0xffd88a);
     const showTracer = !d.noTracer && (d.tracerAll || this.shotIndex % d.tracerEvery === 0 || d.tracerEvery === 1);
 
     if (d.pellets > 1) {
@@ -494,7 +495,7 @@ export class WeaponManager {
     game.stats.hits++;
     game.hud.hit(killed, headshot);
     game.hud.damageNumber(point, dmg, headshot, killed);
-    if (headshot) game.audio.headshot(); else game.audio.hitmarker();
+    if (game.settings.hitSounds !== false) { if (headshot) game.audio.headshot(); else game.audio.hitmarker(); }
     if (killed) {
       game.audio.killConfirm();
       game.onBotKilled(bot, { headshot, weapon: d.name, distance: dist });
@@ -552,12 +553,14 @@ export class WeaponManager {
 
     const ads = this.adsEase;
     const hipAmt = 1 - ads;
-    const pos = this._tmp.set(m.hip.x * hipAmt, m.hip.y * hipAmt + (-m.sightY) * ads, m.hip.z * hipAmt + m.adsZ * ads);
+    const st = this.game.settings;
+    const ws = st.weaponSway ?? 1;
+    const pos = this._tmp.set((m.hip.x + (st.viewX || 0)) * hipAmt, (m.hip.y + (st.viewY || 0)) * hipAmt + (-m.sightY) * ads, (m.hip.z + (st.viewZ || 0)) * hipAmt + m.adsZ * ads);
     let rx = 0, ry = 0, rz = 0;
 
     const speed = Math.hypot(player.vel.x, player.vel.z);
     const moveK = player.grounded && !player.sliding ? Math.min(1, speed / 6) : 0;
-    const bobAmt = (0.012 + this.sprintBlend * 0.012) * moveK * (1 - ads * 0.96);
+    const bobAmt = (0.012 + this.sprintBlend * 0.012) * moveK * (1 - ads * 0.96) * ws;
     const ph = player.bobPhase;
     pos.x += Math.sin(ph) * bobAmt;
     pos.y += -Math.abs(Math.cos(ph)) * bobAmt * 0.9;
@@ -567,10 +570,10 @@ export class WeaponManager {
     pos.x += Math.sin(t * 0.8) * 0.0012 * hipAmt;
 
     // while aiming the sight must stay on the crosshair, so sway fades out almost completely
-    pos.x += this.swayX * (1 - ads * 0.96);
-    pos.y += this.swayY * (1 - ads * 0.96);
-    ry += this.swayX * 2.2 * (1 - ads * 0.95);
-    rx += this.swayY * 1.6 * (1 - ads * 0.95);
+    pos.x += this.swayX * (1 - ads * 0.96) * ws;
+    pos.y += this.swayY * (1 - ads * 0.96) * ws;
+    ry += this.swayX * 2.2 * (1 - ads * 0.95) * ws;
+    rx += this.swayY * 1.6 * (1 - ads * 0.95) * ws;
 
     const sb = this.sprintBlend;
     pos.x += 0.09 * sb; pos.y += -0.11 * sb; pos.z += 0.06 * sb;

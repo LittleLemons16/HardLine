@@ -17,6 +17,8 @@ export class Account {
     this.incoming = [];         // { id, from, fromName }
     this.accepted = [];         // requests I sent that were accepted
     this.online = new Map();    // uid -> peer id
+    this.info = new Map();      // uid -> presence of that friend in the lobby (room code, name)
+    this.roomCode = '';
     this.status = 'Checking cloud…';
     this.listeners = [];
     this.dirtyTimer = 0;
@@ -34,7 +36,15 @@ export class Account {
 
   async init() {
     try {
-      if (!window.claude || !window.claude.use) { this.status = 'Cloud features need the shared page — saving on this device.'; this.ready = true; this.changed(); return; }
+      if (!window.claude || !window.claude.use) {
+        // standalone site: use the Firebase backend when it is configured and reachable
+        const be = await Promise.race([import('./firebase.js').then((m) => m.backend()), new Promise((r) => setTimeout(() => r(null), 9000))]).catch(() => null);
+        if (be) {
+          this.db = be.db; this.user = be.user; this.lobby = be.room;
+          this.uid = await be.user.id();
+        } else { this.status = 'Cloud features are not available here — saving on this device.'; this.ready = true; this.changed(); return; }
+      }
+      if (!this.db) {
       const [db, user] = await Promise.all([
         Promise.race([window.claude.use('db'), new Promise((r) => setTimeout(() => r(null), 6000))]),
         Promise.race([window.claude.use('user'), new Promise((r) => setTimeout(() => r(null), 6000))])
@@ -42,13 +52,14 @@ export class Account {
       this.db = db; this.user = user;
       if (user && user.id) this.uid = await user.id();
       this.lobby = await Promise.race([window.claude.use('room'), new Promise((r) => setTimeout(() => r(null), 6000))]).catch(() => null);
+      }
     } catch (e) { this.db = null; }
     this.ready = true;
     this.status = this.cloudAvailable ? 'Signed in — cloud save and friends are available.' : 'Cloud features need a signed-in viewer of the shared page — saving on this device.';
     if (this.cloudAvailable) {
       await this.pullSave();
       this.watchSocial();
-      if (this.hasName) this.publishPlayer();
+      if (this.hasName) { this.claimName(); this.publishPlayer(); }
     }
     this.joinLobby();
     this.changed();
@@ -74,6 +85,15 @@ export class Account {
     if (this.cloudAvailable) { this.publishPlayer(); this.markDirty(); }
     this.changed();
     return '';
+  }
+
+  // a callsign chosen before the cloud was reachable gets reserved once it is
+  async claimName() {
+    try {
+      const ref = this.db.doc('names/' + this.data.name.toLowerCase());
+      const snap = await ref.get();
+      if (!snap.exists) await ref.set({ uid: this.uid });
+    } catch (e) { /* retry next launch */ }
   }
 
   setCloud(on) {
@@ -119,7 +139,9 @@ export class Account {
         // never let an older cloud copy overwrite more progress made on this device
         if ((parsed.profile?.xp || 0) >= (g.profile.data.xp || 0)) {
           Object.assign(g.settings, parsed.settings);
-          g.profile.data = { ...g.profile.data, ...parsed.profile };
+          const kills = { ...(parsed.profile?.gunKills || {}) };
+          for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
+          g.profile.data = { ...g.profile.data, ...parsed.profile, gunKills: kills };
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
           g.ui.afterCloudLoad();
@@ -216,12 +238,12 @@ export class Account {
   joinLobby() {
     const r = this.lobby;
     if (!r) return;
-    const announce = () => { if (this.uid && this.hasName) r.presence({ uid: this.uid, n: this.data.name, lv: this.game.profile.level }); };
+    const announce = () => { if (this.uid && this.hasName) r.presence({ uid: this.uid, n: this.data.name, lv: this.game.profile.level, rc: this.roomCode || '' }); };
     this.announce = announce;
     announce();
     r.onPeers((peers) => {
-      this.online.clear();
-      for (const p of peers) if (!p.isMe && p.presence && p.presence.uid) this.online.set(p.presence.uid, p.peer);
+      this.online.clear(); this.info.clear();
+      for (const p of peers) if (!p.isMe && p.presence && p.presence.uid) { this.online.set(p.presence.uid, p.peer); this.info.set(p.presence.uid, p.presence); }
       this.changed();
     });
     r.on('invite', (d) => {
@@ -231,6 +253,11 @@ export class Account {
   }
 
   isOnline(uid) { return this.online.has(uid); }
+
+  // room code a friend is currently in (empty when they are not in a room)
+  roomOf(uid) { const i = this.info.get(uid); return i && i.rc ? String(i.rc) : ''; }
+
+  setRoom(code) { this.roomCode = code || ''; if (this.announce) this.announce(); }
 
   invite(uid, code) {
     if (!this.lobby) return false;

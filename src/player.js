@@ -82,7 +82,7 @@ export class Player {
 
   takeDamage(amount, fromPos, attackerName) {
     if (!this.alive || this.spawnProtect > 0) return false;
-    this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1);
+    this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1) * (this.game.perkOn('flak') ? (this.health < 40 ? 0.8 : 0.93) : 1);
     this.lastDamageTime = this.game.time;
     this.flinchPitch += (Math.random() * 0.6 + 0.4) * 0.02 * Math.min(2, amount / 20);
     this.flinchYaw += (Math.random() - 0.5) * 0.03 * Math.min(2, amount / 20);
@@ -303,7 +303,7 @@ export class Player {
     this.eyeHeight = damp(this.eyeHeight, eyeTarget, 12, dt);
 
     const ads = weapons.adsEase;
-    const bobA = this.bobAmount * (this.sprinting ? 0.05 : 0.03) * (1 - ads * 0.8);
+    const bobA = this.bobAmount * (this.sprinting ? 0.05 : 0.03) * (1 - ads * 0.8) * (settings.headBob ?? 1);
     const bobY = Math.abs(Math.sin(this.bobPhase)) * bobA - bobA * 0.5;
     const bobX = Math.cos(this.bobPhase) * bobA * 0.5;
 
@@ -322,7 +322,7 @@ export class Player {
       if (hit) room = Math.max(0, Math.min(room, hit.t - 0.22));
     }
     this.leanOffset = this.lean * room;
-    const shake = this.shake;
+    const shake = this.shake * (settings.screenShake ?? 1);
     const sx = (Math.random() - 0.5) * shake * 0.04;
     const sy = (Math.random() - 0.5) * shake * 0.04;
 
@@ -342,9 +342,10 @@ export class Player {
     // FOV
     const base = settings.fov;
     let target = base;
-    if (this.tacSprint) target = base + 9;
-    else if (this.sprinting) target = base + 4;
-    else if (this.sliding) target = base + 6;
+    const fk = settings.fovKick ?? 1;
+    if (this.tacSprint) target = base + 9 * fk;
+    else if (this.sprinting) target = base + 4 * fk;
+    else if (this.sliding) target = base + 6 * fk;
     target += (base * weapons.def.adsFov - target) * ads;
     this.fov = damp(this.fov, target, 14, dt);
     if (Math.abs(cam.fov - this.fov) > 0.01) {

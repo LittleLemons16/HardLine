@@ -9,6 +9,10 @@
   <title>HARDLINE — Tactical Arena</title>
   <meta name="claude:search" content="A first-person shooter played in the browser: you and AI teammates against AI enemy bots in a three-lane shipping-container arena. Pick an assault rifle, SMG or sniper rifle, then sprint, slide, aim down sights and earn UAV and mortar killstreaks. Works with mouse and keyboard or on-screen touch controls. A military-style tactical arena FPS." />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0d0f0e" />
 </head>
 <body>
   <div id="app">
@@ -111,6 +115,29 @@
       </div>
     </div>
 
+    <!-- ================= TITLE ================= -->
+    <div id="title-screen" class="screen hidden">
+      <div class="ts-inner">
+        <div class="ts-logo">HARDLINE</div>
+        <div class="ts-tag">TACTICAL ARENA</div>
+        <div id="ts-card" class="ts-card"></div>
+        <div class="ts-buttons">
+          <button id="ts-single" class="ts-btn"><b>SINGLE PLAYER</b><span>Squad up with bots and take the arena</span></button>
+          <button id="ts-multi" class="ts-btn"><b>MULTIPLAYER</b><span>Lobby, friends, online rooms — with or without bots</span></button>
+          <button id="ts-settings" class="ts-btn"><b>SETTINGS</b><span>Controls, display, audio, account</span></button>
+          <button id="ts-exit" class="ts-btn dim"><b>EXIT</b><span>Leave the game</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="exit-screen" class="screen hidden">
+      <div class="ts-inner">
+        <div class="ts-logo small">THANKS FOR PLAYING</div>
+        <p class="hint">You can close this tab now.</p>
+        <button id="exit-back" class="primary-btn small">BACK TO MENU</button>
+      </div>
+    </div>
+
     <!-- ================= MAIN MENU ================= -->
     <div id="menu" class="screen hidden">
       <div class="menu-inner">
@@ -122,11 +149,14 @@
           <div id="rank-card" class="rank-card"></div>
         </header>
         <nav class="mtabs" id="mtabs">
-          <button class="mtab on" data-tab="play">PLAY</button>
-          <button class="mtab" data-tab="loadout">LOADOUT</button>
-          <button class="mtab" data-tab="social">SOCIAL</button>
-          <button class="mtab" data-tab="settings">SETTINGS</button>
-          <button class="mtab" data-tab="controls">CONTROLS</button>
+          <button class="mtab back-tab" id="btn-back-title">◂ MAIN MENU</button>
+          <button class="mtab" data-tab="play" data-sec="single">PLAY</button>
+          <button class="mtab" data-tab="loadout" data-sec="single multi">LOADOUT</button>
+          <button class="mtab" data-tab="lobby" data-sec="multi">LOBBY</button>
+          <button class="mtab" data-tab="social" data-sec="multi">FRIENDS</button>
+          <button class="mtab" data-tab="settings" data-sec="settings">SETTINGS</button>
+          <button class="mtab" data-tab="controls" data-sec="settings single">CONTROLS</button>
+          <button class="mtab" data-tab="social" data-sec="settings">ACCOUNT</button>
         </nav>
         <div class="mbody">
           <section class="tabpane" id="tab-play">
@@ -164,6 +194,45 @@
                 <div id="perk-panel"></div>
                 <button id="btn-progress" class="ghost-btn">UNLOCK ROADMAP ▸</button>
               </div>
+            </div>
+          </section>
+          <section class="tabpane hidden" id="tab-lobby">
+            <div class="panel lobby-panel">
+              <h2>MULTIPLAYER LOBBY</h2>
+<div id="online-status" class="on-status"></div>
+        <div id="online-connect">
+          <h3>Callsign</h3>
+          <input id="on-name" class="txt" maxlength="14" placeholder="Callsign" autocomplete="off" />
+          <h3>Room code</h3>
+          <input id="on-code" class="txt" maxlength="8" placeholder="e.g. WXYZ" autocomplete="off" />
+          <div class="row-btns">
+            <button id="on-host" class="primary-btn small">HOST NEW ROOM</button>
+            <button id="on-join" class="ghost-btn small">JOIN CODE</button>
+          </div>
+        </div>
+        <div id="online-lobby" class="hidden">
+          <div class="on-code">ROOM <b id="on-room"></b></div>
+          <div class="row-btns"><button id="on-copy" class="ghost-btn small">COPY INVITE LINK</button></div>
+          <div class="on-cfg">
+            <label>MAP <select id="on-map"></select></label>
+            <label>FIRST TO <select id="on-limit"></select></label>
+            <label>ENEMY BOTS <select id="on-bots"></select></label>
+            <label>BOT SKILL <select id="on-bdiff"></select></label>
+            <div id="on-cfg-txt" class="on-cfg-txt"></div>
+          </div>
+          <div id="on-roster" class="on-roster"></div>
+          <div class="on-cols">
+            <div><h3>Friends</h3><div id="on-friends" class="on-friends"></div></div>
+            <div><h3>Chat</h3><div id="on-chat" class="on-chat"></div><input id="on-chat-in" class="txt" maxlength="120" placeholder="Message the lobby" autocomplete="off" /></div>
+          </div>
+          <div class="row-btns">
+            <button id="on-team" class="ghost-btn small">SWITCH TEAM</button>
+            <button id="on-ready" class="ghost-btn small">READY</button>
+            <button id="on-start" class="primary-btn small">START MATCH</button>
+          </div>
+          <p class="hint" id="on-hint"></p>
+          <button id="on-leave" class="ghost-btn danger">LEAVE ROOM</button>
+        </div>
             </div>
           </section>
           <section class="tabpane hidden" id="tab-social">
@@ -227,32 +296,17 @@
       </div>
     </div>
 
-    <!-- ================= ONLINE ================= -->
-    <div id="online" class="screen hidden">
-      <div class="modal wide">
-        <h1>ONLINE</h1>
-        <div id="online-status" class="on-status"></div>
-        <div id="online-connect">
-          <h3>Callsign</h3>
-          <input id="on-name" class="txt" maxlength="14" placeholder="Callsign" autocomplete="off" />
-          <h3>Room code</h3>
-          <input id="on-code" class="txt" maxlength="8" placeholder="e.g. WXYZ" autocomplete="off" />
-          <div class="row-btns">
-            <button id="on-host" class="primary-btn small">HOST NEW ROOM</button>
-            <button id="on-join" class="ghost-btn small">JOIN CODE</button>
-          </div>
+    <!-- ================= CALLSIGN ================= -->
+    <div id="callsign" class="screen hidden">
+      <div class="modal">
+        <h1>CALLSIGN</h1>
+        <p class="hint">Pick the name other players see in matches and use to find and add you as a friend.</p>
+        <input id="cs-name" class="txt" maxlength="14" placeholder="3–14 letters, numbers, _" autocomplete="off" />
+        <div id="cs-msg" class="acc-msg"></div>
+        <div class="row-btns">
+          <button id="cs-save" class="primary-btn small">CONFIRM</button>
+          <button id="cs-skip" class="ghost-btn small">LATER</button>
         </div>
-        <div id="online-lobby" class="hidden">
-          <div class="on-code">ROOM <b id="on-room"></b></div>
-          <div id="on-roster" class="on-roster"></div>
-          <div class="row-btns">
-            <button id="on-team" class="ghost-btn small">SWITCH TEAM</button>
-            <button id="on-start" class="primary-btn small">START MATCH</button>
-          </div>
-          <p class="hint" id="on-hint"></p>
-          <button id="on-leave" class="ghost-btn danger">LEAVE ROOM</button>
-        </div>
-        <button id="on-close" class="ghost-btn">BACK</button>
       </div>
     </div>
 
@@ -320,6 +374,7 @@
       </div>
     </div>
 
+    <button id="update-banner" class="hidden">✦ NEW UPDATE AVAILABLE — CLICK TO RESTART GAME</button>
     <div id="invite-toast" class="hidden"><div id="invite-text"></div><div class="row-btns"><button id="invite-join" class="primary-btn small">JOIN</button><button id="invite-dismiss" class="ghost-btn small">DISMISS</button></div></div>
 
     <div id="fatal" class="hidden"></div>
