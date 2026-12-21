@@ -829,3 +829,6 @@ input, textarea, select { -webkit-user-select: text; user-select: text; }
   .ts-btn b { font-size: 16px; letter-spacing: 4px; }
   .ts-btn span { display: none; }
 }
+.ts-badge { font-style: normal; display: inline-block; min-width: 20px; padding: 1px 7px; margin-left: 10px; background: var(--accent); color: #111; border-radius: 10px; font-size: 14px; letter-spacing: 0; vertical-align: middle; }
+#menu[data-sec="friends"] .mfoot { display: none; }
+#menu[data-sec="friends"] #tab-social .pane-grid > .panel:nth-child(2) { order: -1; }

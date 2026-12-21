@@ -90,6 +90,7 @@ export class UI {
     $('btn-back-title').addEventListener('click', () => { this.click(); this.showTitle(); });
     $('ts-single').addEventListener('click', () => { this.click(); this.showMenu('single'); });
     $('ts-multi').addEventListener('click', () => { this.click(); this.showOnline(); });
+    $('ts-friends').addEventListener('click', () => { this.click(); this.showMenu('friends'); this.setTab('social'); });
     $('ts-settings').addEventListener('click', () => { this.click(); this.showMenu('settings'); });
     $('ts-exit').addEventListener('click', () => {
       this.click();
@@ -843,6 +844,9 @@ export class UI {
 
   updateTitleCard() {
     const a = this.game.account, info = this.game.profile.info;
+    const req = a ? a.incoming.length : 0;
+    $('ts-badge').textContent = req;
+    $('ts-badge').classList.toggle('hidden', !req);
     $('ts-card').textContent = `${a && a.name ? a.name.toUpperCase() : 'UNNAMED'} · LEVEL ${info.level} · ${rankName(info.level).toUpperCase()}`;
   }
 
