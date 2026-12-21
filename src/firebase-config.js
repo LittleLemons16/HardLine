@@ -1,14 +1,14 @@
 // Firebase web config. These values are public identifiers (not secrets); access is
 // controlled by the security rules in firestore.rules and database.rules.json.
 export const firebaseConfig = {
-  apiKey: 'AIzaSyCZkDO6NPGTTNyHyjMaXU6bGBpsz-yD67E',
-  authDomain: 'purescape-9b645.firebaseapp.com',
-  projectId: 'purescape-9b645',
-  storageBucket: 'purescape-9b645.firebasestorage.app',
-  messagingSenderId: '23514874361',
-  appId: '1:23514874361:web:ccaa2b605d358e367e7d28'
+  apiKey: 'AIzaSyByuYAjx0RWpDmrYmR3YcR1tfwCD7DGv3k',
+  authDomain: 'hardline-23d06.firebaseapp.com',
+  projectId: 'hardline-23d06',
+  storageBucket: 'hardline-23d06.firebasestorage.app',
+  messagingSenderId: '395458501535',
+  appId: '1:395458501535:web:920efe98fa02fe08763baa'
 };
 
 // Realtime Database URL (Firebase console → Build → Realtime Database). This is the default
 // for a us-central1 database; paste the exact URL shown there if yours differs.
-export const databaseURL = 'https://purescape-9b645-default-rtdb.firebaseio.com';
+export const databaseURL = 'https://hardline-23d06-default-rtdb.firebaseio.com';
