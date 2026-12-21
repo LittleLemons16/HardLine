@@ -114,7 +114,7 @@ export class Net {
     this.room.on('hit', (d) => this.onHit(d));
     this.room.on('kill', (d) => this.onKill(d));
     this.chat = [];
-    this.room.on('chat', (d) => this.onChat(d));
+    try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
     this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0 };
     if (host) { this.mine.map = s.map; this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
@@ -176,7 +176,7 @@ export class Net {
   sendChat(text) {
     const t = String(text || '').trim().slice(0, 120);
     if (!t || !this.room) return;
-    this.room.emit('chat', { n: this.name, t });
+    try { this.room.emit('chat', { n: this.name, t }); } catch (e) { /* chat unavailable */ }
     this.pushChat(this.name, t, true);
   }
   onChat(d) { if (d && d.t) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
