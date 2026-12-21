@@ -119,7 +119,9 @@ export class Account {
         // never let an older cloud copy overwrite more progress made on this device
         if ((parsed.profile?.xp || 0) >= (g.profile.data.xp || 0)) {
           Object.assign(g.settings, parsed.settings);
-          g.profile.data = { ...g.profile.data, ...parsed.profile };
+          const kills = { ...(parsed.profile?.gunKills || {}) };
+          for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
+          g.profile.data = { ...g.profile.data, ...parsed.profile, gunKills: kills };
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
           g.ui.afterCloudLoad();

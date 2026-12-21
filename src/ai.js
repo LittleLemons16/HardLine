@@ -805,7 +805,7 @@ class Bot {
       // outnumbered or hurt: fall back behind cover instead of trading to the death
       if (this.coverCooldown <= 0 && this.stateTime > 1.2) {
         if (this.hp < 40 && Math.random() < dt * (0.3 + diff.coverChance)) this.enterCover();
-        else if (this.visibleCount >= 3 && this.hp < 80 && Math.random() < dt * iq * 1.2) this.enterCover();
+        else if (this.visibleCount >= 3 && this.hp < 65 && Math.random() < dt * iq * 0.6) this.enterCover();
       }
     } else if (this.state === 'cover') {
       speed = 5.2;
@@ -816,7 +816,7 @@ class Bot {
       }
       if (arrived || !this.path) {
         speed = 0;
-        if ((this.hp > 85 && this.stateTime > 2 && this.reloadT <= 0) || this.stateTime > 7) {
+        if ((this.hp > 70 && this.stateTime > 1.4 && this.reloadT <= 0) || this.stateTime > 4.5) {
           this.setState(this.hasLastKnown ? 'chase' : 'patrol');
         }
       }

@@ -655,3 +655,21 @@ body.ch-circle #crosshair::before { content: ''; position: absolute; left: 0; to
 body.ch-tee #crosshair .ch.t { display: none; }
 body.no-minimap #minimap { display: none; }
 body.no-killfeed #killfeed { display: none; }
+/* short landscape screens: pause menu splits into buttons (left) and settings (right) */
+@media (max-height: 520px) {
+  #pause .modal { display: grid; grid-template-columns: 210px 1fr; grid-template-rows: auto auto auto 1fr auto; gap: 6px 16px; width: min(900px, 96vw); max-height: 94vh; margin: 3vh auto; padding: 12px 16px; box-sizing: border-box; }
+  #pause .modal h1 { grid-column: 1; grid-row: 1; margin: 0; font-size: 22px; }
+  #pause #btn-resume { grid-column: 1; grid-row: 2; margin: 0; }
+  #pause #btn-hud-toggle { grid-column: 1; grid-row: 3; margin: 0; }
+  #pause #btn-quit { grid-column: 1; grid-row: 5; margin: 0; align-self: end; }
+  #pause #pause-settings { grid-column: 2; grid-row: 1 / -1; margin: 0; overflow-y: auto; min-height: 0; }
+  #pause .set-tab { padding: 6px 8px; letter-spacing: 1.5px; font-size: 11px; }
+}
+@media (max-height: 520px) {
+  #gameover .modal { width: min(820px, 96vw); margin: 2vh auto; padding: 10px 14px; }
+  #go-title { font-size: 34px; letter-spacing: 10px; }
+  #go-score { font-size: 28px; margin: 0; }
+  #go-reason { margin-bottom: 6px; }
+  #go-stats { grid-template-columns: repeat(3, 1fr) !important; gap: 4px !important; }
+  #go-stats > div { padding: 5px 9px !important; font-size: 12px; }
+}
