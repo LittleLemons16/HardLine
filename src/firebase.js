@@ -1,7 +1,7 @@
 // Firebase backend used when the game runs on its own site (Firebase Hosting, GitHub Pages…)
 // instead of inside the artifact host. It exposes the same three small interfaces the game
 // already uses: `db` (Firestore), `user` (anonymous auth) and `room` (Realtime Database).
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth, signInAnonymously, EmailAuthProvider, linkWithCredential, signInWithEmailAndPassword,
   sendPasswordResetEmail, signOut
@@ -152,7 +152,7 @@ export function backend() {
   cached = (async () => {
     try {
       if (!firebaseConfig.apiKey) return null;
-      const app = initializeApp(firebaseConfig);
+      const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
       const auth = getAuth(app);
       if (!auth.currentUser) await signInAnonymously(auth);
       const uid = auth.currentUser.uid;
@@ -164,6 +164,6 @@ export function backend() {
     } catch (e) {
       return null;
     }
-  })();
+  })().then((r) => { if (!r) cached = null; return r; }); // a failed attempt can be retried
   return cached;
 }
