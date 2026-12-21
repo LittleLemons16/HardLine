@@ -3,30 +3,55 @@ import { Net } from './net.js';
 import { MODES, MODE_ORDER } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, attachmentCount, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
+import { DEFAULT_SETTINGS } from './main.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { Gunsmith } from './gunsmith.js';
 import { PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 
+const SETTINGS_GROUPS = ['Controls', 'Display', 'Crosshair', 'HUD', 'View', 'Audio', 'Touch', 'Game'];
+const COLOR_OPTS = [['#ffffff', 'White'], ['#7dff7a', 'Green'], ['#6fe6ff', 'Cyan'], ['#ffd34d', 'Yellow'], ['#ff5a4a', 'Red'], ['#ff7ad9', 'Pink']];
 const SETTINGS_SCHEMA = [
   { group: 'Controls', key: 'hudMode', label: 'Control HUD', type: 'select', options: [['auto', 'Auto-detect'], ['pc', 'PC — Mouse & Keyboard'], ['mobile', 'Mobile — Touch Controls']] },
-  { group: 'Display', key: 'autoFullscreen', label: 'Fullscreen on Click / Tap', type: 'toggle' },
   { group: 'Controls', key: 'sens', label: 'Mouse Sensitivity', type: 'range', min: 1, max: 10, step: 0.1 },
   { group: 'Controls', key: 'adsSens', label: 'ADS Sensitivity Multiplier', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
   { group: 'Controls', key: 'touchSens', label: 'Touch Look Sensitivity', type: 'range', min: 0.3, max: 3, step: 0.05 },
-  { group: 'Display', key: 'fov', label: 'Field of View', type: 'range', min: 65, max: 105, step: 1 },
-  { group: 'Display', key: 'viewScale', label: 'Weapon Size', type: 'range', min: 0.6, max: 1.1, step: 0.05 },
-  { group: 'Audio', key: 'volume', label: 'Master Volume', type: 'range', min: 0, max: 1, step: 0.05 },
-  { group: 'Touch', key: 'btnOpacity', label: 'Touch Button Opacity', type: 'range', min: 0.15, max: 1, step: 0.05 },
-  { group: 'Touch', key: 'btnScale', label: 'Touch Button Scale', type: 'range', min: 0.7, max: 1.4, step: 0.05 },
-  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Customize Touch Layout' },
-  { group: 'Display', key: 'damageNumbers', label: 'Floating Damage Numbers', type: 'toggle' },
+  { group: 'Controls', key: 'adsToggle', label: 'Toggle Aim (right-click) instead of Hold', type: 'toggle' },
   { group: 'Controls', key: 'autoTac', label: 'Auto Tactical Sprint', type: 'toggle' },
   { group: 'Controls', key: 'toggleSprint', label: 'Toggle Sprint (PC)', type: 'toggle' },
   { group: 'Controls', key: 'invertY', label: 'Invert Look Y', type: 'toggle' },
+  { group: 'Display', key: 'autoFullscreen', label: 'Fullscreen on Click / Tap', type: 'toggle' },
+  { group: 'Display', key: 'fov', label: 'Field of View', type: 'range', min: 65, max: 105, step: 1 },
+  { group: 'Display', key: 'brightness', label: 'Brightness', type: 'range', min: 0.7, max: 1.4, step: 0.05 },
+  { group: 'Display', key: 'colorblind', label: 'Colorblind Team Colors', type: 'select', options: [['off', 'Off'], ['deut', 'Red-Green (blue / orange)'], ['trit', 'Blue-Yellow (teal / pink)']] },
   { group: 'Display', key: 'showFps', label: 'Show FPS Counter', type: 'toggle' },
-  { group: 'Game', key: 'unlockAll', label: 'Unlock Everything (skip leveling)', type: 'toggle' }
+  { group: 'Crosshair', key: 'crosshairStyle', label: 'Style', type: 'select', options: [['cross', 'Cross'], ['tee', 'T-Shape'], ['circle', 'Circle'], ['dot', 'Dot only']] },
+  { group: 'Crosshair', key: 'crosshairColor', label: 'Color', type: 'select', options: COLOR_OPTS },
+  { group: 'Crosshair', key: 'crosshairSize', label: 'Size', type: 'range', min: 0.6, max: 2, step: 0.05 },
+  { group: 'Crosshair', key: 'crosshairOpacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.05 },
+  { group: 'Crosshair', key: 'crosshairDot', label: 'Center Dot', type: 'toggle' },
+  { group: 'HUD', key: 'showMinimap', label: 'Show Minimap', type: 'toggle' },
+  { group: 'HUD', key: 'showKillfeed', label: 'Show Kill Feed', type: 'toggle' },
+  { group: 'HUD', key: 'showNames', label: 'Show Teammate Names', type: 'toggle' },
+  { group: 'HUD', key: 'damageNumbers', label: 'Floating Damage Numbers', type: 'toggle' },
+  { group: 'HUD', key: 'tracerColor', label: 'Your Tracer Color', type: 'select', options: [['default', 'Default (amber)'], ['red', 'Red'], ['green', 'Green'], ['cyan', 'Cyan'], ['purple', 'Purple'], ['white', 'White']] },
+  { group: 'View', key: 'viewScale', label: 'Weapon Size', type: 'range', min: 0.6, max: 1.1, step: 0.05 },
+  { group: 'View', key: 'viewX', label: 'Weapon Offset — Left / Right', type: 'range', min: -0.08, max: 0.08, step: 0.005 },
+  { group: 'View', key: 'viewY', label: 'Weapon Offset — Down / Up', type: 'range', min: -0.06, max: 0.06, step: 0.005 },
+  { group: 'View', key: 'viewZ', label: 'Weapon Offset — Back / Forward', type: 'range', min: -0.1, max: 0.1, step: 0.005 },
+  { group: 'View', key: 'weaponSway', label: 'Weapon Sway & Bob', type: 'range', min: 0, max: 1.5, step: 0.05 },
+  { group: 'View', key: 'headBob', label: 'Camera Head Bob', type: 'range', min: 0, max: 1.5, step: 0.05 },
+  { group: 'View', key: 'screenShake', label: 'Screen Shake', type: 'range', min: 0, max: 1.5, step: 0.05 },
+  { group: 'View', key: 'fovKick', label: 'Sprint FOV Kick', type: 'range', min: 0, max: 2, step: 0.1 },
+  { group: 'Audio', key: 'volume', label: 'Master Volume', type: 'range', min: 0, max: 1, step: 0.05 },
+  { group: 'Audio', key: 'footstepVol', label: 'Footstep Volume', type: 'range', min: 0, max: 2, step: 0.1 },
+  { group: 'Audio', key: 'hitSounds', label: 'Hit Marker Sounds', type: 'toggle' },
+  { group: 'Touch', key: 'btnOpacity', label: 'Touch Button Opacity', type: 'range', min: 0.15, max: 1, step: 0.05 },
+  { group: 'Touch', key: 'btnScale', label: 'Touch Button Scale', type: 'range', min: 0.7, max: 1.4, step: 0.05 },
+  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Customize Touch Layout' },
+  { group: 'Game', key: 'unlockAll', label: 'Unlock Everything (skip leveling)', type: 'toggle' },
+  { group: 'Game', type: 'button', action: 'resetSettings', label: 'Reset All Settings to Default' }
 ];
 
 export class UI {
@@ -222,8 +247,7 @@ export class UI {
 
   renderSettings(container) {
     const s = this.game.settings;
-    const groups = [];
-    for (const item of SETTINGS_SCHEMA) if (!groups.includes(item.group)) groups.push(item.group);
+    const groups = SETTINGS_GROUPS.filter((g) => SETTINGS_SCHEMA.some((i) => i.group === g));
     const id = container.id;
     this.setGroup = this.setGroup || {};
     if (!groups.includes(this.setGroup[id])) this.setGroup[id] = groups[0];
@@ -253,7 +277,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'ghost-btn set-btn-row';
       b.textContent = item.label.toUpperCase() + ' ▸';
-      b.addEventListener('click', () => { this.click(); this.openHudEditor(); });
+      b.addEventListener('click', () => { this.click(); if (item.action === 'resetSettings') this.resetSettings(); else this.openHudEditor(); });
       return b;
     }
     const row = document.createElement('label');
@@ -296,6 +320,16 @@ export class UI {
       row.appendChild(input);
     }
     return row;
+  }
+
+  resetSettings() {
+    const s = this.game.settings;
+    for (const item of SETTINGS_SCHEMA) if (item.key && item.key !== 'unlockAll' && item.key in DEFAULT_SETTINGS) s[item.key] = DEFAULT_SETTINGS[item.key];
+    s.hudLayout = {};
+    this.game.applySettings();
+    this.renderSettings($('menu-settings'));
+    this.renderSettings($('pause-settings'));
+    this.updateHudToggleLabel();
   }
 
   // ---------------- update notice ----------------

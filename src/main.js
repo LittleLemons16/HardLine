@@ -47,7 +47,28 @@ export const DEFAULT_SETTINGS = {
   invertY: false,
   showFps: false,
   hudMode: 'auto',
-  hudLayout: {}
+  hudLayout: {},
+  crosshairStyle: 'cross',
+  crosshairColor: '#ffffff',
+  crosshairSize: 1,
+  crosshairOpacity: 0.9,
+  crosshairDot: true,
+  showMinimap: true,
+  showKillfeed: true,
+  showNames: true,
+  brightness: 1,
+  colorblind: 'off',
+  screenShake: 1,
+  headBob: 1,
+  fovKick: 1,
+  weaponSway: 1,
+  viewX: 0,
+  viewY: 0,
+  viewZ: 0,
+  adsToggle: false,
+  hitSounds: true,
+  footstepVol: 1,
+  tracerColor: 'default'
 };
 
 const MATCH_TIME = 600;
@@ -267,6 +288,18 @@ class Game {
     root.style.setProperty('--btn-opacity', s.btnOpacity);
     root.style.setProperty('--btn-scale', s.btnScale);
     this.applyHudLayout();
+    root.style.setProperty('--ch-color', s.crosshairColor);
+    root.style.setProperty('--ch-size', s.crosshairSize);
+    root.style.setProperty('--ch-opacity', s.crosshairOpacity);
+    const cb = { off: ['#4fc3ff', '#ff5a4a'], deut: ['#3aa0ff', '#ffb000'], trit: ['#00d0a8', '#ff4d6d'] }[s.colorblind] || null;
+    if (cb) { root.style.setProperty('--friend', cb[0]); root.style.setProperty('--enemy', cb[1]); }
+    const b = document.body.classList;
+    for (const c of ['cross', 'dot', 'circle', 'tee']) b.toggle('ch-' + c, s.crosshairStyle === c);
+    b.toggle('ch-centerdot', !!s.crosshairDot);
+    b.toggle('no-minimap', !s.showMinimap);
+    b.toggle('no-killfeed', !s.showKillfeed);
+    this.renderer.domElement.style.filter = s.brightness && s.brightness !== 1 ? `brightness(${s.brightness})` : '';
+    this.audio.footVol = s.footstepVol;
     const touch = this.isTouchUI();
     document.body.classList.toggle('touch-mode', touch);
     if (this.state === 'playing' || this.state === 'paused') this.controls.setTouchMode(touch);

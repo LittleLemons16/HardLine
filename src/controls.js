@@ -80,11 +80,11 @@ export class Controls {
       if (!this.locked) { this.requestLock(); this.game.tryFullscreen(); return; }
       this.game.tryFullscreen();
       if (e.button === 0) { this.mouseFire = true; this.firePressed = true; }
-      if (e.button === 2) this.mouseAds = true;
+      if (e.button === 2) this.mouseAds = this.game.settings.adsToggle ? !this.mouseAds : true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseFire = false;
-      if (e.button === 2) this.mouseAds = false;
+      if (e.button === 2 && !this.game.settings.adsToggle) this.mouseAds = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {

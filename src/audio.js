@@ -246,6 +246,7 @@ export class AudioSys {
 
   footstep(worldPos = null, loud = 1) {
     if (!this.ctx) return;
+    loud *= this.footVol ?? 1;
     let gain = 0.22 * loud, pan = 0;
     if (worldPos) {
       const s = this.spatial(worldPos);

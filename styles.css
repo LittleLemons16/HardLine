@@ -37,15 +37,15 @@ html, body {
 }
 
 /* crosshair */
-#crosshair { position: absolute; left: 50%; top: 50%; --gap: 8px; }
-#crosshair .ch { position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 2px rgba(0,0,0,0.9); transition: transform 0.05s linear; }
+#crosshair { position: absolute; left: 50%; top: 50%; --gap: 8px; --ch-color: #fff; --ch-size: 1; --ch-opacity: 0.9; transform: scale(var(--ch-size)); opacity: var(--ch-opacity); }
+#crosshair .ch { position: absolute; background: var(--ch-color); box-shadow: 0 0 2px rgba(0,0,0,0.9); transition: transform 0.05s linear; }
 #crosshair .ch.t, #crosshair .ch.b { width: 2px; height: 9px; left: -1px; }
 #crosshair .ch.l, #crosshair .ch.r { height: 2px; width: 9px; top: -1px; }
 #crosshair .ch.t { top: calc(-1 * var(--gap) - 9px); }
 #crosshair .ch.b { top: var(--gap); }
 #crosshair .ch.l { left: calc(-1 * var(--gap) - 9px); }
 #crosshair .ch.r { left: var(--gap); }
-#crosshair .ch-dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: rgba(255,255,255,0.8); }
+#crosshair .ch-dot { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--ch-color); }
 
 /* hitmarker */
 #hitmarker { position: absolute; left: 50%; top: 50%; opacity: 0; }
@@ -645,3 +645,13 @@ kbd { font-family: inherit; font-weight: 700; color: var(--accent); font-size: 1
 #update-banner:hover { filter: brightness(1.1); }
 #update-banner.hidden { display: none; }
 @keyframes bannerIn { from { transform: translate(-50%, -30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+
+/* ---- settings-driven HUD options ---- */
+body:not(.ch-centerdot) #crosshair .ch-dot { display: none; }
+body.ch-dot #crosshair .ch { display: none; }
+body.ch-dot #crosshair .ch-dot { display: block; width: 5px; height: 5px; left: -2.5px; top: -2.5px; border-radius: 50%; }
+body.ch-circle #crosshair .ch { display: none; }
+body.ch-circle #crosshair::before { content: ''; position: absolute; left: 0; top: 0; width: calc(var(--gap) * 2 + 8px); height: calc(var(--gap) * 2 + 8px); transform: translate(-50%, -50%); border: 2px solid var(--ch-color); border-radius: 50%; box-shadow: 0 0 2px rgba(0,0,0,0.8); }
+body.ch-tee #crosshair .ch.t { display: none; }
+body.no-minimap #minimap { display: none; }
+body.no-killfeed #killfeed { display: none; }

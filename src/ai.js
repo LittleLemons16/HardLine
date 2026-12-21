@@ -562,12 +562,28 @@ class Bot {
     }
     if (!best) return;
     if (best !== prev) this.reaction *= 0.5;
+    if (best !== prev && !prev) this.callout(best);
     this.target = best;
     this.seeing = true;
     this.lastKnown.copy(best.pos);
     this.hasLastKnown = true;
     this.alert = 5;
     if (this.lostTime > 1.2) this.reaction = 0;
+  }
+
+  // Spotting: tell nearby teammates where the enemy is so the whole team converges.
+  callout(enemy) {
+    const game = this.game;
+    if (game.time - (this.lastCallout || -10) < 2.5 || (this.skill.iq ?? 0.5) < 0.3) return;
+    this.lastCallout = game.time;
+    for (const f of this.mgr.friendsOf(this.team)) {
+      if (f === this || f.isPlayer || !f.alive || f.remote || f.seeing || f.state === 'cover') continue;
+      if (Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z) > 40) continue;
+      f.lastKnown.set(enemy.pos.x + (Math.random() - 0.5) * 4, enemy.pos.y, enemy.pos.z + (Math.random() - 0.5) * 4);
+      f.hasLastKnown = true;
+      f.alert = Math.max(f.alert, 4);
+      if (f.state === 'patrol') f.setState('chase');
+    }
   }
 
   // ---- remote (human) players: driven by network presence
@@ -718,6 +734,17 @@ class Bot {
           target = nav.nearest(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
         }
         if (target < 0) target = nav.validList[(Math.random() * nav.validList.length) | 0];
+        // Kill Confirmed: go and collect the dog tags that score for this team
+        const tags = game.modes.tags;
+        if (tags && tags.length && (diff.iq ?? 0.5) > 0.25 && Math.random() < 0.85) {
+          let bt = null, bd = 45;
+          for (const tg of tags) {
+            if (this.team === 'red' ? !tg.friend : tg.friend) continue;
+            const d = Math.hypot(tg.mesh.position.x - this.pos.x, tg.mesh.position.z - this.pos.z);
+            if (d < bd) { bd = d; bt = tg; }
+          }
+          if (bt) { const k = nav.nearest(bt.mesh.position.x, bt.mesh.position.z); if (k >= 0) target = k; }
+        }
         // steer clear of spots where teammates just died
         for (let tries = 0; tries < 3 && target >= 0 && (diff.iq ?? 0.5) > 0.4; tries++) {
           const q = nav.pos(target, this._v3);
@@ -797,6 +824,14 @@ class Bot {
       this.setState('patrol');
     }
 
+    // incoming mortar shells: run out of the blast radius
+    if (game.mortars && game.mortars.length) {
+      for (const m of game.mortars) {
+        const mdx = this.pos.x - m.pos.x, mdz = this.pos.z - m.pos.z;
+        if (Math.hypot(mdx, mdz) < 11 && (diff.iq ?? 0.5) > 0.2) { desired.set(mdx, 0, mdz); speed = 6.2; faceYaw = null; this.path = null; break; }
+      }
+    }
+
     // ----- movement -----
     const dl = Math.hypot(desired.x, desired.z);
     let tvx = 0, tvz = 0;
@@ -813,6 +848,7 @@ class Bot {
     this.stuckTimer += dt;
     if (this.stuckTimer > 1.5) {
       const moved = this.pos.distanceTo(this.stuckRef);
+      if (moved < 0.4 && speed > 0 && this.state === 'engage') { this.path = null; this.posTimer = 0; this.strafeDir = -this.strafeDir; }
       if (moved < 0.4 && speed > 0 && this.state !== 'engage') { this.path = null; this.repathTimer = 0; if (this.state === 'cover') this.setState('chase'); }
       this.stuckTimer = 0;
       this.stuckRef.copy(this.pos);
@@ -907,7 +943,7 @@ class Bot {
     let p = diff.accuracy * this.accuracyMul;
     p *= Math.max(0.25, Math.min(1.1, 1.15 - dist / this.weapon.falloff));
     const hs = Math.hypot(t.vel.x, t.vel.z);
-    p *= 1 - Math.min(0.4, (hs / 8) * 0.4);
+    p *= 1 - Math.min(0.4, (hs / 8) * 0.4) * (1 - (diff.iq ?? 0.5) * 0.5);
     if (t.sliding) p *= 0.6;
     if (!t.grounded) p *= 0.8;
     if (t.tacSprint) p *= 0.7;
@@ -978,7 +1014,7 @@ class Bot {
     this.head.rotation.x = this.aimPitch * 0.5;
     if (this.tag) {
       const p = this.game.player.pos;
-      this.tag.visible = Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45;
+      this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45;
     }
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
