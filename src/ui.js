@@ -531,7 +531,7 @@ export class UI {
       if (!i) return;
       const net = this.game.net;
       this.game.quitToMenu();
-      this.showOnline();
+      this.showOnline(false);
       await net.join(i.code, acc().name || 'Player', false);
       net.lobbyOpen = true;
       this.renderOnline();
@@ -604,7 +604,7 @@ export class UI {
         if (!net.room) { await net.join(Net.makeCode(), a.name || 'Player', true); }
         a.invite(uid, net.code);
         net.lobbyOpen = true;
-        this.showOnline();
+        this.showOnline(false);
       });
       const rm = document.createElement('button'); rm.className = 'ghost-btn small danger'; rm.textContent = '✕';
       rm.addEventListener('click', () => { this.click(); a.removeFriend(uid); });
@@ -631,6 +631,7 @@ export class UI {
       net.lobbyOpen = true;
       this.renderOnline();
     };
+    this.enterRoom = enter;
     $('btn-online').addEventListener('click', () => { this.click(); this.showOnline(); });
     $('on-host').addEventListener('click', () => enter(Net.makeCode(), true));
     $('on-join').addEventListener('click', () => {
@@ -675,14 +676,18 @@ export class UI {
 
   onlineBusy(b) { $('online-status').textContent = b ? 'Connecting…' : ''; }
 
-  showOnline() {
+  showOnline(auto = true) {
     const net = this.game.net;
     this.showMenu('multi');
     this.setTab('lobby');
     net.lobbyOpen = !!net.room;
     $('online-status').textContent = '';
     this.renderOnline();
-    net.connect().then(() => this.renderOnline());
+    net.connect().then(() => {
+      this.renderOnline();
+      // opening Multiplayer hosts a fresh room straight away, so there is a code to share
+      if (auto && !net.room && this.tab === 'lobby' && !this.menu.classList.contains('hidden')) this.enterRoom(Net.makeCode(), true);
+    });
   }
 
   renderOnline() {
@@ -756,7 +761,7 @@ export class UI {
   async joinRoom(code) {
     const net = this.game.net;
     this.game.quitToMenu();
-    this.showOnline();
+    this.showOnline(false);
     this.onlineBusy(true);
     await net.join(code, (this.game.account && this.game.account.name) || localStorage.getItem('hardline-callsign') || 'Player', false);
     this.onlineBusy(false);
