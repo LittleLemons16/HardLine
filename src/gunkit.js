@@ -4,9 +4,20 @@
 // Convention: barrel axis is y = 0 and points to -Z. Outlines are [z, y, radius?].
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAT, box, cyl, vcyl, xcyl, ball, ring, tube, buildOptic, buildMuzzle, buildLaser, buildVGrip, buildAGrip, buildBipod } from './gunparts.js';
+import { MAT, std, box, cyl, vcyl, xcyl, ball, ring, tube } from './gunparts.js';
+import { buildOptic, buildMuzzle, buildLaser, buildLight, buildGrip, buildBipod, buildStock, dressBarrel } from './attachments.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+// rubber sleeve and pull loop on the base of a fast magazine
+function pullTab(k, len, d, cv, w) {
+  const R = MAT.rubber, a = cv, r = Math.abs(cv) < 0.01 ? 0 : len / cv, z = r ? -(1 - Math.cos(a)) * r : 0, y = r ? -Math.sin(a) * r : -len;
+  k.part(null, [0, y, z], (g) => {
+    g.rotation.x = cv; k.P([[-d * 0.54, 0.024, 0.003], [d * 0.54, 0.024, 0.003], [d * 0.56, -0.011, 0.005], [-d * 0.56, -0.011, 0.005]], w + 0.0068, R, { b: 0.0025, s: 2 });
+    for (let i = 0; i < 4; i++) k.BB(0.0012, 0.0022, d * 0.8, MAT.dark, w / 2 + 0.0036, 0.017 - i * 0.0064, 0);
+    k.P([[-0.013, -0.009, 0.004], [0.013, -0.009, 0.004], [0.0115, -0.032, 0.011], [-0.0115, -0.032, 0.011]], 0.0115, R, { b: 0.002, s: 2, holes: [[[-0.0085, -0.012, 0.003], [0.0085, -0.012, 0.003], [0.0075, -0.0275, 0.008], [-0.0075, -0.0275, 0.008]]] });
+  });
+}
+const TIPS = { ap: MAT.dark, tracer: std(0xff5a1a, 0.1, 0.5), sub: MAT.alu };
 const PISTOL_OPTICS = ['reddot', 'reflex', 'microdot'];
 
 // Outline with optional corner radii.
@@ -46,8 +57,8 @@ export class Kit {
   constructor(gun, att, M, out, low = false) {
     Object.assign(this, { gun, att, M, out, low, g: out.group, p: out.group });
     this.optic = att.optic && att.optic !== 'iron' ? att.optic : null;
-    this.bMul = { short: 0.55, long: 1.4, heavy: 1.12 }[att.barrel] || 1;
-    this.rMul = att.barrel === 'heavy' ? 1.3 : 1;
+    this.bMul = { short: 0.55, long: 1.4, heavy: 1.12, match: 1.3 }[att.barrel] || 1;
+    this.rMul = { heavy: 1.3, match: 1.08 }[att.barrel] || 1;
     this.topY = 0.03; this.opticZ = 0; this.back = 0.1;
   }
 
@@ -182,7 +193,9 @@ export class Kit {
   // ---- barrel. from: hidden start, base: where the exposed part begins, tip: factory end
   barrel(o) {
     const y = o.y || 0, x = o.x || 0, r = o.r * this.rMul, mat = o.mat || MAT.metal;
-    const end = o.base - (o.base - o.tip) * (o.fixed ? 1 : this.bMul);
+    const kind = this.att.barrel, pistol = this.gun.cat === 'pistol';
+    let end = o.base - (o.base - o.tip) * (o.fixed ? 1 : this.bMul);
+    if (pistol && kind && kind !== 'stock') end = Math.min(o.tip, o.base) - { long: 0.034, ported: 0.026, match: 0.03 }[kind];
     const steps = o.steps || [[0, 1.3], [0.3, 1.3], [0.32, 1], [1, 1]];
     for (const xx of o.twin ? [-o.twin, o.twin] : [x]) {
       this.Z(r * 1.35, o.from, o.base - 0.004, mat, y, xx, 18);
@@ -192,12 +205,13 @@ export class Kit {
         this.Z(r * r0, lerp(o.base, end, t0), lerp(o.base, end, t1), mat, y, xx, 18, r * r1);
       }
       if (o.flutes && !this.low) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.5; this.Z(r * 0.2, lerp(o.base, end, 0.36), lerp(o.base, end, 0.92), MAT.dark, y + Math.sin(a) * r * 0.9, xx + Math.cos(a) * r * 0.9, 6); }
+      dressBarrel(this, kind, lerp(o.base, end, pistol ? 0 : 0.34), end, r * steps[steps.length - 1][1], y, xx);
       const bore = new THREE.Mesh(new THREE.CircleGeometry(r * 0.55, 14), MAT.tubeSide);
       bore.position.set(xx, y, end - 0.0006); bore.rotation.y = Math.PI; this.p.add(bore);
     }
     this.bEnd = end; this.bR = r; this.bY = y;
     const type = this.att.muzzle || 'none';
-    const mz = type === 'none' ? this.tip(o.muzzle || 'crown', end, r, y, o) : buildMuzzle(this.p, type, end, r, y, this.gun.cat === 'pistol');
+    const mz = type === 'none' ? this.tip(o.muzzle || 'crown', end, r, y, o) : buildMuzzle(this, type, end, r, y, pistol);
     this.out.muzzle.position.set(0, y, mz);
     return end;
   }
@@ -250,9 +264,9 @@ export class Kit {
   // ---- iron sights. front / rear: { z, y (surface), style }
   irons(y, front, rear) {
     this.iron = { y, rear: rear.z };
+    const f = front, q = rear, fz = f.onBarrel ? Math.max(f.z, this.bEnd + 0.018) : f.z; this.iron.front = fz;
     if (this.optic || this.gun.noIrons) return;
-    const D = MAT.dark, f = front, q = rear;
-    const fz = f.onBarrel ? Math.max(f.z, this.bEnd + 0.018) : f.z, h = y - f.y;
+    const D = MAT.dark, h = y - f.y;
     const post = () => { this.V(0.0013, 0.012, D, 0, y - 0.006, fz, 8, 0.001); this.B(0.0018, 0.0018, 0.0004, MAT.white, 0, y - 0.0016, fz + 0.0013); };
     if (f.style === 'tower') {
       // A-frame block pinned to the barrel
@@ -287,7 +301,7 @@ export class Kit {
     } else if (q.style === 'notch') {
       this.B(0.018, Math.max(0.003, qh - 0.0055), 0.009, D, 0, q.y + (qh - 0.0055) / 2, q.z); this.BB(0.0058, 0.0065, 0.008, D, 0.0058, y - 0.0032, q.z);
     } else if (q.style === 'drum') {
-      this.B(0.022, 0.007, 0.026, D, 0, q.y + 0.003, q.z); const m = this.Z(0.0112, q.z - 0.007, q.z + 0.007, D, y - 0.012, 0, 18); m.rotation.x = 0.35;
+      this.B(0.022, 0.007, 0.026, D, 0, q.y + 0.003, q.z); const m = this.Z(0.0112, q.z - 0.007, q.z + 0.007, D, y - 0.0185, 0, 18); m.rotation.x = 0.2;
       const a = this.R(0.0078, 0.0015, D, 0, y, q.z, 22); a.scale.z = 1.8; this.BB(0.003, 0.014, 0.018, D, 0.0118, q.y + 0.011, q.z);
     }
     this.p = prev;
@@ -306,12 +320,15 @@ export class Kit {
     }
     return this.P([...F, ...R.reverse()], w, mat, { b: o.b ?? 0.0015, ...o });
   }
-  round(x, y, z, r, len) { // cartridge pointing forward
+  round(x, y, z, r, len) { // cartridge pointing forward; the tip shows the ammunition type
+    const tip = TIPS[this.att.ammo];
     this.Z(r, z + len * 0.5, z - len * 0.12, MAT.brass, y, x, 10); this.Z(r * 0.78, z - len * 0.12, z - len * 0.5, MAT.copper, y, x, 10, r * 0.2);
+    if (tip) this.Z(r * 0.62, z - len * 0.3, z - len * 0.505, tip, y, x, 10, r * 0.2);
+    else if (this.att.ammo === 'hp') this.Z(r * 0.5, z - len * 0.36, z - len * 0.502, MAT.tubeSide, y, x, 10, r * 0.4);
   }
   // o: z, y, len, w, d, curve, style, mat. style: gi, poly, steel, waffle, clear, stick, box
   mag(o) {
-    const { out, att } = this, drum = att.mag === 'drum', ext = att.mag === 'ext' ? 1.35 : 1;
+    const { out, att } = this, drum = att.mag === 'drum', quad = att.mag === 'quad', ext = att.mag === 'ext' ? 1.35 : quad ? 1.22 : 1;
     const mat = o.mat || MAT.metal, w = o.w || 0.024, d = o.d || 0.06, c = o.curve || 0, st = o.style || 'gi';
     const len = drum ? 0.055 : o.len * ext;
     this.part('mag', [o.x || 0, o.y, o.z], (g) => {
@@ -319,6 +336,7 @@ export class Kit {
       const cv = c * (drum ? 0.2 : ext);
       this.arc(len, d, cv, -0.1, 1, 0, 1, w, mat, { b: 0.0024, s: 2 });
       const A = (s0, s1, t0, t1, ww, m) => this.arc(len, d, cv, s0, s1, t0, t1, ww, m, { b: 0.0006 });
+      if (quad) { A(0.34, 0.99, 0.0, 1.0, w * 1.62, mat); A(0.26, 0.36, 0.03, 0.97, w * 1.32, mat); for (let i = 0; i < 4; i++) A(0.42 + i * 0.13, 0.455 + i * 0.13, 0.08, 0.92, w * 1.66, MAT.dark); }
       if (drum) this.drum(len, o);
       else if (!this.low) {
         if (st === 'gi') { A(0.16, 0.93, 0.2, 0.27, w + 0.0022, mat); A(0.16, 0.93, 0.68, 0.75, w + 0.0022, mat); A(0.1, 0.13, 0, 1, w + 0.0018, mat); }
@@ -331,7 +349,8 @@ export class Kit {
       }
       if (!drum && !o.noFloor) {
         const m2 = o.floor || (st === 'poly' || st === 'waffle' ? mat : MAT.dark);
-        this.arc(len, d, cv, 1 - 0.006 / len, 1 + 0.008 / len, -0.04, 1.05, w + 0.0055, m2, { b: 0.0015 });
+        this.arc(len, d, cv, 1 - 0.006 / len, 1 + 0.008 / len, -0.04, 1.05, (quad ? w * 1.62 : w) + 0.0055, m2, { b: 0.0015 });
+        if (att.mag === 'fast') pullTab(this, len, d, cv, w);
       }
       if (!this.low) { const r = o.rr || 0.0052; this.round(w * 0.16, len * 0.1 + r * 0.7, -0.002, r, d * 0.86); this.B(w * 0.8, 0.002, d * 0.8, MAT.dark, 0, len * 0.1, 0); }
     });
@@ -346,21 +365,9 @@ export class Kit {
 
   // ---- stocks. build(kit) draws the factory stock; attachments can replace it.
   stock(y, build, o = {}) {
-    const a = this.att.stock, z = this.back, F = this.M.furn, D = MAT.dark;
+    const a = this.att.stock, z = this.back;
     this.part('stock', [0, 0, 0], () => {
-      if (a === 'none') {
-        this.P([[z - 0.002, y - 0.02, 0.004], [z + 0.012, y - 0.016, 0.005], [z + 0.012, y + 0.014, 0.005], [z - 0.002, y + 0.018, 0.004]], 0.03, D, { b: 0.003, s: 2 });
-        const r = this.R(0.008, 0.0018, MAT.metal, 0, y - 0.004, z + 0.018, 14); r.rotation.y = Math.PI / 2;
-      } else if (a === 'light') {
-        this.P([[z - 0.002, y + 0.012, 0.004], [z + 0.2, y + 0.018, 0.006], [z + 0.206, y - 0.088, 0.006], [z + 0.19, y - 0.088, 0.004], [z + 0.172, y - 0.05, 0.01], [z - 0.002, y - 0.018, 0.004]], 0.022, D, { b: 0.003, s: 2, holes: [[[z + 0.03, y + 0.004, 0.004], [z + 0.186, y + 0.007, 0.004], [z + 0.188, y - 0.056, 0.004], [z + 0.17, y - 0.036, 0.006], [z + 0.03, y - 0.012, 0.004]]] });
-        this.P([[z + 0.204, y + 0.022, 0.005], [z + 0.216, y + 0.02, 0.005], [z + 0.22, y - 0.092, 0.005], [z + 0.206, y - 0.092, 0.005]], 0.034, MAT.rubber, { b: 0.004, s: 2 });
-      } else if (a === 'heavy') {
-        this.Z(0.013, z - 0.002, z + 0.08, D, y);
-        this.P([[z + 0.03, y + 0.02, 0.008], [z + 0.21, y + 0.024, 0.006], [z + 0.214, y - 0.1, 0.006], [z + 0.15, y - 0.096, 0.008], [z + 0.12, y - 0.05, 0.016], [z + 0.034, y - 0.032, 0.008]], 0.038, F, { b: 0.006, s: 3, holes: [[[z + 0.14, y - 0.05, 0.008], [z + 0.19, y - 0.045, 0.008], [z + 0.194, y - 0.082, 0.006], [z + 0.158, y - 0.08, 0.006]]] });
-        this.P([[z + 0.05, y + 0.024, 0.006], [z + 0.176, y + 0.024, 0.006], [z + 0.17, y + 0.04, 0.008], [z + 0.06, y + 0.038, 0.008]], 0.034, MAT.rubber, { b: 0.007, s: 3 });
-        this.X(0.008, 0.045, D, 0, y + 0.006, z + 0.11, 14);
-        this.P([[z + 0.216, y + 0.028, 0.006], [z + 0.234, y + 0.024, 0.006], [z + 0.24, y - 0.106, 0.006], [z + 0.218, y - 0.104, 0.006]], 0.042, MAT.rubber, { b: 0.005, s: 3 });
-      } else build(z, y);
+      if (a && a !== 'std') buildStock(this, a, z, y); else build(z, y);
     });
     if (o.fixed) this.out.stockFixed = true;
   }
@@ -370,10 +377,10 @@ export class Kit {
   // ---- under-barrel mount at surface y, centre z; hand: default support hand point
   under(y, z, x, hand) {
     const u = this.att.under; let lg = hand;
-    if (u === 'vgrip') { buildVGrip(this.p, y, z); lg = [-0.004, y - 0.05, z]; }
-    else if (u === 'agrip') { buildAGrip(this.p, y, z); lg = [-0.004, y - 0.022, z + 0.026]; }
-    else if (u === 'laser') this.out.laser = buildLaser(this.p, x + 0.015, y + 0.022, z);
-    else if (u === 'bipod') buildBipod(this.p, (this.bY || 0) - this.bR - 0.006, Math.max(this.bEnd + 0.06, z - 0.12), this.bR);
+    if (['vgrip', 'stub', 'ergo', 'agrip'].includes(u)) { lg = buildGrip(this, u, y, z); this.out.vertGrip = u !== 'agrip'; }
+    else if (u === 'laser') this.out.laser = buildLaser(this, x, y + 0.022, z);
+    else if (u === 'flashlight') this.out.light = buildLight(this, x, y + 0.022, z);
+    else if (u === 'bipod') buildBipod(this, (this.bY || 0) - this.bR - 0.006, Math.max(this.bEnd + 0.06, z - 0.12));
     this.out.leftGrip = lg;
   }
 
@@ -383,16 +390,20 @@ export class Kit {
     let sightY = this.iron ? this.iron.y : this.topY + 0.03, rearZ = this.iron ? this.iron.rear : this.back - 0.02;
     if (this.optic && (!small || PISTOL_OPTICS.includes(this.optic))) {
       const on = small && out.slide && !this.fixedOptic ? out.slide : this.coverOptic ? out.cover : null;
-      const r = buildOptic(on ? this.host(on) : this.g, this.optic, this.topY, this.opticZ, small);
-      sightY = r.sightY; rearZ = r.rearZ;
+      const prev = this.p; this.p = on ? this.host(on) : this.g;
+      const r = buildOptic(this, this.optic, this.topY, this.opticZ, small); this.p = prev;
+      sightY = r.sightY; rearZ = r.rearZ; out.reticle = r.reticle || null; out.scope = !!r.scope;
     }
-    out.sightY = sightY;
-    if (small) { out.adsZ = -0.34 - rearZ; out.hip.set(0.13, -0.15, -0.34); }
+    // the point the eye holds on target: front sight tip, or the middle of the optic
+    out.sightY = sightY; out.frontZ = this.optic ? this.opticZ : this.iron?.front ?? this.bEnd ?? -0.3;
+    if (small) { out.adsZ = (this.optic ? -0.2 : -0.34) - rearZ; out.hip.set(0.13, -0.15, -0.34); }
     else {
-      const eye = this.optic ? (['acog', 'sniper', 'scope6'].includes(this.optic) ? 0.2 : 0.3) : 0.2;
-      out.adsZ = Math.min(-eye - rearZ, (this.optic ? -0.06 : -0.12) - this.back);
+      const eye = this.optic ? ({ reddot: 0.115, microdot: 0.105, reflex: 0.125, holo: 0.115, hybrid: 0.075 }[this.optic] || 0.2) : 0.2;
+      out.adsZ = Math.min(-eye - rearZ, (this.optic ? 0.02 : -0.12) - this.back);
       out.hip.set(0.15, -0.165, ['sniper', 'lmg', 'marksman'].includes(gun.cat) ? -0.55 : -0.5);
     }
+    // keep the firing hand and forearm out of the sight picture on guns gripped far back
+    out.adsZ = Math.min(out.adsZ, (this.optic ? -0.16 : -0.25) - out.rightGrip[2]);
     if (o.hip) out.hip.add(new THREE.Vector3(...o.hip));
     out.eject.set(...(o.eject || [0.025, 0.012, -0.03]));
     out.reload = o.reload || 'ar';

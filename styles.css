@@ -133,39 +133,20 @@ html, body {
 #hitmarker.head i { width: 3px; }
 @keyframes hm { from { transform: scale(1.5); } to { transform: scale(1); } }
 
-/* scope */
-#scope { position: absolute; inset: 0; }
-#scope .scope-lens {
+/* scopes: the middle of every reticle is the exact middle of the screen, where shots land */
+.scope { position: absolute; inset: 0; pointer-events: none; --lens: 41vmin; }
+#scope-acog { --lens: 36vmin; }
+#scope-tac { --lens: 39vmin; }
+.scope .scope-lens {
   position: absolute; inset: 0;
-  background: radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 36vmin, rgba(0,0,0,0.55) 40vmin, #000 40.5vmin, #000 100%);
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0, transparent calc(var(--lens) * 0.8), rgba(6,8,12,0.3) calc(var(--lens) * 0.9), rgba(0,0,0,0.92) calc(var(--lens) - 0.4vmin), #000 var(--lens), #050506 calc(var(--lens) + 0.2vmin), #17191c calc(var(--lens) + 0.9vmin), #0a0b0c calc(var(--lens) + 1.6vmin), #000 calc(var(--lens) + 3.4vmin)),
+    radial-gradient(circle at 38% 30%, rgba(120,150,220,0.09) 0, transparent calc(var(--lens) * 0.75));
 }
-#scope .scope-line { position: absolute; background: rgba(0,0,0,0.9); }
-#scope .scope-line.h { left: 0; right: 0; top: 50%; height: 1px; margin-top: -0.5px; }
-#scope .scope-line.v { top: 0; bottom: 0; left: 50%; width: 1px; margin-left: -0.5px; }
-#scope .scope-post { position: absolute; background: #000; }
-#scope .scope-post.l { left: calc(50% - 40vmin); width: 34vmin; top: 50%; height: 5px; margin-top: -2.5px; }
-#scope .scope-post.r { right: calc(50% - 40vmin); width: 34vmin; top: 50%; height: 5px; margin-top: -2.5px; }
-#scope .scope-post.b { bottom: calc(50% - 40vmin); height: 34vmin; left: 50%; width: 5px; margin-left: -2.5px; }
-#scope .scope-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #ff2a1f; box-shadow: 0 0 4px #ff2a1f; }
-#scope-acog { position: absolute; inset: 0; pointer-events: none; }
-#scope-acog .acog-lens {
-  position: absolute; inset: 0;
-  background: radial-gradient(circle at center, rgba(40,60,50,0.06) 0, rgba(0,0,0,0) 30vmin, rgba(0,0,0,0.6) 34vmin, #050505 35vmin, #050505 100%);
-}
-#scope-acog .acog-chevron {
-  position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin-left: -9px; margin-top: -2px;
-  border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 13px solid #ff8a1a;
-  filter: drop-shadow(0 0 3px rgba(255,140,30,0.8));
-}
-#scope-acog .acog-chevron::after {
-  content: ''; position: absolute; left: -5px; top: 5px; width: 0; height: 0;
-  border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid rgba(20,20,20,0.85);
-}
-#scope-acog .acog-stem { position: absolute; left: 50%; top: calc(50% + 11px); width: 2px; height: 16vmin; margin-left: -1px; background: rgba(10,10,10,0.85); }
-#scope-acog .acog-tick { position: absolute; left: 50%; height: 2px; background: rgba(10,10,10,0.85); }
-#scope-acog .acog-tick.t1 { top: calc(50% + 5vmin); width: 18px; margin-left: -9px; }
-#scope-acog .acog-tick.t2 { top: calc(50% + 9vmin); width: 13px; margin-left: -6.5px; }
-#scope-acog .acog-tick.t3 { top: calc(50% + 13vmin); width: 9px; margin-left: -4.5px; }
+.scope .scope-ret { position: absolute; left: 50%; top: 50%; width: calc(var(--lens) * 2); height: calc(var(--lens) * 2); margin: calc(var(--lens) * -1) 0 0 calc(var(--lens) * -1); overflow: visible; }
+.scope .lit { fill: #ff3a1c; filter: drop-shadow(0 0 2px rgba(255,60,20,0.85)); }
+.scope .lit-line { fill: none; stroke: #ff3a1c; stroke-width: 1; filter: drop-shadow(0 0 2px rgba(255,60,20,0.8)); }
+.scope .scope-num text { font: 600 3.2px ui-monospace, monospace; }
 #breath { position: absolute; left: 50%; top: calc(50% + 20vmin); transform: translateX(-50%); text-align: center; font-size: 12px; letter-spacing: 2px; color: rgba(255,255,255,0.7); --breath: 1; }
 #breath .breath-bar { width: 120px; height: 3px; background: rgba(255,255,255,0.2); margin-top: 4px; }
 #breath .breath-bar i { display: block; height: 100%; width: calc(var(--breath) * 100%); background: #fff; }

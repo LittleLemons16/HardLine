@@ -256,7 +256,7 @@ export const ATTACHMENTS = {
     reflex: { name: 'Reflex Sight', desc: 'Tiny open window, fastest aim of any optic', mods: { adsTime: 0.99 }, set: { adsFov: 0.78 } },
     microdot: { name: 'Micro Dot', desc: 'Compact enclosed dot, barely changes handling', mods: { adsTime: 0.98 }, set: { adsFov: 0.8 } },
     hybrid: { name: 'Hybrid Holo', desc: 'Holographic sight with a magnifier, 2x', mods: { adsTime: 1.1 }, set: { adsFov: 0.52 } },
-    scope6: { name: '6x Tactical Scope', desc: 'Long-range magnified chevron optic', mods: { adsTime: 1.2, sprintToFire: 1.08 }, set: { adsFov: 0.3, scope: 'acog' } },
+    scope6: { name: '6x Tactical Scope', desc: 'Long-range magnified chevron optic', mods: { adsTime: 1.2, sprintToFire: 1.08 }, set: { adsFov: 0.3, scope: 'tac' } },
     sniper: { name: '8x Sniper Scope', desc: 'High zoom, hold breath to steady', mods: { adsTime: 1.28, sprintToFire: 1.1 }, set: { adsFov: 0.22, scope: 'sniper' } }
   },
   muzzle: {
@@ -265,17 +265,17 @@ export const ATTACHMENTS = {
     flash: { name: 'Flash Guard', desc: 'Hides muzzle flash, steadier side-to-side', mods: { recoilH: 0.88 }, set: { hideFlash: true } },
     comp: { name: 'Compensator', desc: 'Strong vertical control', mods: { recoilV: 0.84, recoilH: 1.08 } },
     brake: { name: 'Muzzle Brake', desc: 'Balanced recoil reduction', mods: { recoilV: 0.9, recoilH: 0.9, adsTime: 1.04 } },
-    monolith: { name: 'Monolithic Suppressor', desc: 'Heavier, quieter and a bit more accurate', mods: { damage: 0.95, damageFar: 0.96, recoilV: 0.9, recoilH: 0.92, adsTime: 1.1, mobility: 0.97 }, set: { suppressed: true }, look: 'suppressor' },
-    linear: { name: 'Linear Comp', desc: 'Flatter shots, lighter than a brake', mods: { recoilV: 0.88, recoilH: 0.94, adsTime: 1.02 }, look: 'comp' },
-    booster: { name: 'Recoil Booster', desc: 'Faster follow-up shots, a little sharper kick', mods: { sprintToFire: 0.9, recoilV: 1.05, adsTime: 0.97 }, look: 'brake' },
+    monolith: { name: 'Monolithic Suppressor', desc: 'Heavier, quieter and a bit more accurate', mods: { damage: 0.95, damageFar: 0.96, recoilV: 0.9, recoilH: 0.92, adsTime: 1.1, mobility: 0.97 }, set: { suppressed: true } },
+    linear: { name: 'Linear Comp', desc: 'Flatter shots, lighter than a brake', mods: { recoilV: 0.88, recoilH: 0.94, adsTime: 1.02 } },
+    booster: { name: 'Recoil Booster', desc: 'Faster follow-up shots, a little sharper kick', mods: { sprintToFire: 0.9, recoilV: 1.05, adsTime: 0.97 } },
     choke: { name: 'Choke', desc: 'Tighter pellet spread, more range', mods: { pelletSpread: 0.64, range0: 1.2, range1: 1.2 } }
   },
   barrel: {
     stock: { name: 'Factory Barrel', desc: 'Balanced', mods: {} },
     short: { name: 'Short Barrel', desc: 'Faster handling, less range', mods: { range0: 0.8, range1: 0.8, adsTime: 0.9, hipSpread: 0.9, mobility: 1.03, recoilV: 1.08, sprintToFire: 0.9 } },
     long: { name: 'Long Barrel', desc: 'More range and damage at distance', mods: { range0: 1.25, range1: 1.25, damageFar: 1.06, recoilV: 0.95, adsTime: 1.1, mobility: 0.97 } },
-    ported: { name: 'Ported Barrel', desc: 'Less vertical kick, a touch more flash', mods: { recoilV: 0.93, adsTime: 1.02 }, look: 'stock' },
-    match: { name: 'Match Barrel', desc: 'Tighter spread, longer reach, slow to raise', mods: { range0: 1.15, range1: 1.15, adsSpread: 0.8, recoilH: 0.92, adsTime: 1.08 }, look: 'long' },
+    ported: { name: 'Ported Barrel', desc: 'Less vertical kick, a touch more flash', mods: { recoilV: 0.93, adsTime: 1.02 } },
+    match: { name: 'Match Barrel', desc: 'Tighter spread, longer reach, slow to raise', mods: { range0: 1.15, range1: 1.15, adsSpread: 0.8, recoilH: 0.92, adsTime: 1.08 } },
     heavy: { name: 'Heavy Barrel', desc: 'Much steadier, slower to aim', mods: { recoilV: 0.86, recoilH: 0.86, range0: 1.1, range1: 1.1, adsTime: 1.15, mobility: 0.95, sprintToFire: 1.1 } }
   },
   under: {
@@ -283,24 +283,24 @@ export const ATTACHMENTS = {
     vgrip: { name: 'Vertical Grip', desc: 'Less vertical recoil', mods: { recoilV: 0.88, adsTime: 1.04 } },
     agrip: { name: 'Angled Grip', desc: 'Faster aim, light recoil control', mods: { adsTime: 0.9, recoilV: 0.95, recoilH: 0.95 } },
     laser: { name: 'Tac Laser', desc: 'Tighter hip-fire, faster aim', mods: { hipSpread: 0.74, adsTime: 0.94 }, set: { laser: true } },
-    stub: { name: 'Stubby Grip', desc: 'Quick to aim, mild recoil control', mods: { adsTime: 0.94, recoilV: 0.96 }, look: 'vgrip' },
-    ergo: { name: 'Ergo Grip', desc: 'Comfortable, steady horizontal aim', mods: { recoilH: 0.86, adsTime: 1.03 }, look: 'agrip' },
-    flashlight: { name: 'Tac Light', desc: 'Tight hip-fire, slightly slower aim', mods: { hipSpread: 0.8, adsTime: 0.98 }, set: { laser: true }, look: 'laser' },
+    stub: { name: 'Stubby Grip', desc: 'Quick to aim, mild recoil control', mods: { adsTime: 0.94, recoilV: 0.96 } },
+    ergo: { name: 'Ergo Grip', desc: 'Comfortable, steady horizontal aim', mods: { recoilH: 0.86, adsTime: 1.03 } },
+    flashlight: { name: 'Tac Light', desc: 'Lights up dark corners, tighter hip-fire', mods: { hipSpread: 0.8, adsTime: 0.98 }, set: { light: true } },
     bipod: { name: 'Bipod', desc: 'Huge recoil reduction while crouched', mods: { adsTime: 1.03 }, set: { bipod: true } }
   },
   mag: {
     std: { name: 'Standard Mag', desc: 'Factory capacity', mods: {} },
     ext: { name: 'Extended Mag', desc: 'More rounds, slower reload', mods: { reload: 1.12, reloadEmpty: 1.12, reloadPer: 1.0, adsTime: 1.05, mobility: 0.99 }, magKey: 'ext' },
     fast: { name: 'Fast Mag', desc: 'Much faster reloads', mods: { reload: 0.72, reloadEmpty: 0.72, reloadPer: 0.75 } },
-    quad: { name: 'Quad Stack Mag', desc: 'Big capacity, fast to swap', mods: { reload: 0.92, reloadEmpty: 0.92, adsTime: 1.03 }, magKey: 'ext', look: 'ext' },
+    quad: { name: 'Quad Stack Mag', desc: 'Big capacity, fast to swap', mods: { reload: 0.92, reloadEmpty: 0.92, adsTime: 1.03 }, magKey: 'ext' },
     drum: { name: 'Drum Mag', desc: 'Huge capacity, heavy', mods: { reload: 1.35, reloadEmpty: 1.35, adsTime: 1.12, mobility: 0.96, sprintToFire: 1.1 }, magKey: 'drum' }
   },
   stock: {
     std: { name: 'Factory Stock', desc: 'Balanced', mods: {} },
     light: { name: 'Skeleton Stock', desc: 'Lighter and quicker', mods: { adsTime: 0.92, mobility: 1.03, recoilV: 1.08, sprintToFire: 0.95 } },
     heavy: { name: 'Combat Stock', desc: 'Steadier aim and recoil', mods: { recoilV: 0.9, recoilH: 0.85, adsTime: 1.06, mobility: 0.98 } },
-    balanced: { name: 'Balanced Stock', desc: 'Good at everything, great at nothing', mods: { recoilV: 0.95, recoilH: 0.95, adsTime: 0.97 }, look: 'std' },
-    marksman: { name: 'Marksman Stock', desc: 'Very steady, slow to aim', mods: { recoilV: 0.84, recoilH: 0.8, adsTime: 1.1, mobility: 0.97 }, look: 'heavy' },
+    balanced: { name: 'Balanced Stock', desc: 'Good at everything, great at nothing', mods: { recoilV: 0.95, recoilH: 0.95, adsTime: 0.97 } },
+    marksman: { name: 'Marksman Stock', desc: 'Very steady, slow to aim', mods: { recoilV: 0.84, recoilH: 0.8, adsTime: 1.1, mobility: 0.97 } },
     none: { name: 'No Stock', desc: 'Run-and-gun speed, big recoil', mods: { adsTime: 0.82, mobility: 1.06, recoilV: 1.25, recoilH: 1.25, sprintToFire: 0.85 } }
   },
   ammo: {
@@ -368,12 +368,12 @@ export function attachmentCount(build) {
   return n;
 }
 
-const MUL_KEYS = ['damage', 'damageFar', 'range0', 'range1', 'adsTime', 'hipSpread', 'recoilV', 'recoilH', 'mobility', 'reload', 'reloadEmpty', 'reloadPer', 'sprintToFire', 'pelletSpread'];
+const MUL_KEYS = ['damage', 'damageFar', 'range0', 'range1', 'adsTime', 'hipSpread', 'recoilV', 'recoilH', 'mobility', 'reload', 'reloadEmpty', 'reloadPer', 'sprintToFire', 'pelletSpread', 'adsSpread'];
 
 // Final firing profile for a build.
 export function computeStats(build) {
   const gun = GUNS[build.id];
-  const d = { ...gun, build, suppressed: false, hideFlash: false, laser: false, bipod: false, quiet: false, noTracer: false, scope: null };
+  const d = { ...gun, build, suppressed: false, hideFlash: false, laser: false, light: false, bipod: false, quiet: false, noTracer: false, scope: null };
   delete d.model;
   d.mag = gun.mags.std;
   const opticDefault = ATTACHMENTS.optic[slotDefault(gun, 'optic')];

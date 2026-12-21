@@ -20,21 +20,18 @@
     <div id="hud" class="hidden">
       <div id="vignette"></div>
       <div id="lowhp"></div>
-      <div id="scope" class="hidden">
+      <div id="scope" class="scope hidden">
         <div class="scope-lens"></div>
-        <div class="scope-line h"></div>
-        <div class="scope-line v"></div>
-        <div class="scope-post l"></div>
-        <div class="scope-post r"></div>
-        <div class="scope-post b"></div>
-        <div class="scope-dot"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#050607" fill="none"><path d="M-99 0H-1.6M1.6 0H99M0 -99V-1.6M0 1.6V99" stroke-width=".28"/><path d="M-99 0H-64M64 0H99M0 64V99" stroke-width="2"/><path d="M4 -0.9L4 0.9" stroke-width="0.22"/><path d="M-4 -0.9L-4 0.9" stroke-width="0.22"/><path d="M8 -0.9L8 0.9" stroke-width="0.22"/><path d="M-8 -0.9L-8 0.9" stroke-width="0.22"/><path d="M12 -0.9L12 0.9" stroke-width="0.22"/><path d="M-12 -0.9L-12 0.9" stroke-width="0.22"/><path d="M16 -0.9L16 0.9" stroke-width="0.22"/><path d="M-16 -0.9L-16 0.9" stroke-width="0.22"/><path d="M20 -1.6L20 1.6" stroke-width="0.22"/><path d="M-20 -1.6L-20 1.6" stroke-width="0.22"/><path d="M24 -0.9L24 0.9" stroke-width="0.22"/><path d="M-24 -0.9L-24 0.9" stroke-width="0.22"/><path d="M28 -0.9L28 0.9" stroke-width="0.22"/><path d="M-28 -0.9L-28 0.9" stroke-width="0.22"/><path d="M32 -0.9L32 0.9" stroke-width="0.22"/><path d="M-32 -0.9L-32 0.9" stroke-width="0.22"/><path d="M36 -0.9L36 0.9" stroke-width="0.22"/><path d="M-36 -0.9L-36 0.9" stroke-width="0.22"/><path d="M40 -1.6L40 1.6" stroke-width="0.22"/><path d="M-40 -1.6L-40 1.6" stroke-width="0.22"/><path d="M44 -0.9L44 0.9" stroke-width="0.22"/><path d="M-44 -0.9L-44 0.9" stroke-width="0.22"/><path d="M48 -0.9L48 0.9" stroke-width="0.22"/><path d="M-48 -0.9L-48 0.9" stroke-width="0.22"/><path d="M52 -0.9L52 0.9" stroke-width="0.22"/><path d="M-52 -0.9L-52 0.9" stroke-width="0.22"/><path d="M56 -0.9L56 0.9" stroke-width="0.22"/><path d="M-56 -0.9L-56 0.9" stroke-width="0.22"/><path d="M60 -1.6L60 1.6" stroke-width="0.22"/><path d="M-60 -1.6L-60 1.6" stroke-width="0.22"/><path d="M-0.9 4L0.9 4" stroke-width="0.22"/><path d="M-0.9 -4L0.9 -4" stroke-width="0.22"/><path d="M-0.9 8L0.9 8" stroke-width="0.22"/><path d="M-0.9 -8L0.9 -8" stroke-width="0.22"/><path d="M-0.9 12L0.9 12" stroke-width="0.22"/><path d="M-0.9 -12L0.9 -12" stroke-width="0.22"/><path d="M-0.9 16L0.9 16" stroke-width="0.22"/><path d="M-0.9 -16L0.9 -16" stroke-width="0.22"/><path d="M-1.6 20L1.6 20" stroke-width="0.22"/><path d="M-1.6 -20L1.6 -20" stroke-width="0.22"/><path d="M-0.9 24L0.9 24" stroke-width="0.22"/><path d="M-0.9 -24L0.9 -24" stroke-width="0.22"/><path d="M-0.9 28L0.9 28" stroke-width="0.22"/><path d="M-0.9 -28L0.9 -28" stroke-width="0.22"/><path d="M-0.9 32L0.9 32" stroke-width="0.22"/><path d="M-0.9 -32L0.9 -32" stroke-width="0.22"/><path d="M-0.9 36L0.9 36" stroke-width="0.22"/><path d="M-0.9 -36L0.9 -36" stroke-width="0.22"/><path d="M-1.6 40L1.6 40" stroke-width="0.22"/><path d="M-1.6 -40L1.6 -40" stroke-width="0.22"/><path d="M-0.9 44L0.9 44" stroke-width="0.22"/><path d="M-0.9 -44L0.9 -44" stroke-width="0.22"/><path d="M-0.9 48L0.9 48" stroke-width="0.22"/><path d="M-0.9 -48L0.9 -48" stroke-width="0.22"/><path d="M-0.9 52L0.9 52" stroke-width="0.22"/><path d="M-0.9 -52L0.9 -52" stroke-width="0.22"/><path d="M-0.9 56L0.9 56" stroke-width="0.22"/><path d="M-0.9 -56L0.9 -56" stroke-width="0.22"/><path d="M-1.6 60L1.6 60" stroke-width="0.22"/><path d="M-1.6 -60L1.6 -60" stroke-width="0.22"/></g><g class="scope-num" fill="#050607"><text x="2.6" y="20.9">5</text><text x="2.6" y="40.9">10</text><text x="2.6" y="60.9">15</text></g><circle r=".55" fill="#ff2a1f"/></svg>
         <div id="breath" class="hidden"><span>HOLD BREATH</span><div class="breath-bar"><i></i></div></div>
       </div>
-      <div id="scope-acog" class="hidden">
-        <div class="acog-lens"></div>
-        <div class="acog-chevron"></div>
-        <div class="acog-stem"></div>
-        <div class="acog-tick t1"></div><div class="acog-tick t2"></div><div class="acog-tick t3"></div>
+      <div id="scope-acog" class="scope hidden">
+        <div class="scope-lens"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#0a0b0c" fill="none"><path d="M0 9V58" stroke-width=".7"/><path d="M-7 15L7 15" stroke-width="0.7"/><path d="M-5.2 25L5.2 25" stroke-width="0.7"/><path d="M-3.8 36L3.8 36" stroke-width="0.7"/><path d="M-2.6 48L2.6 48" stroke-width="0.7"/></g><path class="lit" d="M0 0L6.4 9.6H3.5L0 4.4L-3.5 9.6H-6.4Z"/></svg>
+      </div>
+      <div id="scope-tac" class="scope hidden">
+        <div class="scope-lens"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#08090a" fill="none"><path d="M-54 0H-13M13 0H54M0 13V54" stroke-width=".45"/><path d="M-99 0H-54M54 0H99M0 54V99" stroke-width="1.9"/><path d="M18 -1.4L18 1.4" stroke-width="0.4"/><path d="M-18 -1.4L-18 1.4" stroke-width="0.4"/><path d="M24 -1.4L24 1.4" stroke-width="0.4"/><path d="M-24 -1.4L-24 1.4" stroke-width="0.4"/><path d="M30 -1.4L30 1.4" stroke-width="0.4"/><path d="M-30 -1.4L-30 1.4" stroke-width="0.4"/><path d="M36 -1.4L36 1.4" stroke-width="0.4"/><path d="M-36 -1.4L-36 1.4" stroke-width="0.4"/><path d="M42 -1.4L42 1.4" stroke-width="0.4"/><path d="M-42 -1.4L-42 1.4" stroke-width="0.4"/><path d="M48 -1.4L48 1.4" stroke-width="0.4"/><path d="M-48 -1.4L-48 1.4" stroke-width="0.4"/><path d="M-1.6 18L1.6 18" stroke-width="0.4"/><path d="M-1.6 24L1.6 24" stroke-width="0.4"/><path d="M-1.6 30L1.6 30" stroke-width="0.4"/><path d="M-1.6 36L1.6 36" stroke-width="0.4"/><path d="M-1.6 42L1.6 42" stroke-width="0.4"/><path d="M-1.6 48L1.6 48" stroke-width="0.4"/></g><g class="lit-line"><path d="M-6.4 -7.7A10 10 0 0 0 -6.4 7.7M6.4 -7.7A10 10 0 0 1 6.4 7.7"/></g><circle class="lit" r=".95"/></svg>
       </div>
 
       <div id="crosshair">

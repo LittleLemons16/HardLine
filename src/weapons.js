@@ -1,6 +1,7 @@
 // Weapons: build-driven firing profiles, procedural viewmodels, hitscan
 // (single-ball and multi-pellet), recoil, bloom, mag / shell-by-shell
 // reloads, bolt & pump cycling, tracers, muzzle flash, brass and lasers.
+import { setBipod } from './attachments.js';
 import * as THREE from 'three';
 import { GUNS, computeStats, sanitizeBuild } from './weapondata.js';
 import { applyPerks } from './progression.js';
@@ -19,6 +20,13 @@ export function damageAt(d, dist) {
   if (dist <= d.range0) return d.damage;
   if (dist >= d.range1) return d.damageFar;
   return d.damage + (d.damageFar - d.damage) * ((dist - d.range0) / (d.range1 - d.range0));
+}
+
+const FORWARD = new THREE.Vector3(0, 0, -1);
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  q.addColorStop(0, '#fff'); q.addColorStop(0.18, 'rgba(255,255,255,0.95)'); q.addColorStop(0.35, 'rgba(255,255,255,0.3)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 export class WeaponManager {
@@ -55,6 +63,7 @@ export class WeaponManager {
     this._handPose = new Float32Array(21);
     this._inv = new THREE.Matrix4(); this._sh = new THREE.Vector3(); this._pole = new THREE.Vector3();
     this.flashTimer = 0;
+    this.lock = 1; this.legs = 0; this.torch = null; this.laserDot = null;
 
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 2, 2);
     vmScene.add(this.muzzleLight);
@@ -101,6 +110,7 @@ export class WeaponManager {
       };
     });
     this.current = 0;
+    this.setupLights();
     this.resetState();
   }
 
@@ -212,7 +222,9 @@ export class WeaponManager {
     if (player.sliding) s *= 1.35;
     if (player.crouching) s *= 0.8;
     s += this.bloom;
-    const ads = d.adsSpread + this.bloom * 0.12 + (speed > 0.5 ? d.adsSpread * 0.5 : 0);
+    // a settled, aimed first shot goes exactly where the sight points; movement and rapid fire open it up
+    const loose = Math.min(1, this.bloom / Math.max(0.2, d.bloomMax * 0.6)) + Math.min(1, speed / 5) * 0.6 + (player.grounded ? 0 : 1);
+    const ads = d.adsSpread * Math.min(1.5, loose) + this.bloom * 0.1;
     if (d.scope === 'sniper' && this.adsProgress < 0.96) return s;
     return s + (ads - s) * this.adsEase;
   }
@@ -733,9 +745,15 @@ export class WeaponManager {
 
     g.position.copy(pos);
     g.rotation.set(rx, ry, rz);
+    // aiming: the eye keeps the front sight (or the optic's window) on the line of fire
+    this.lock = damp(this.lock, s.reloadTimer > 0 || this.swapTimer > 0 || !player.alive ? 0 : 1, 12, dt);
+    const hold = ads * ads * this.lock;
+    if (hold > 0.001) {
+      const f = this._pole.set(0, m.sightY, m.frontZ).applyEuler(g.rotation).add(pos), w = hold * (m.reticle || m.scope ? 0.8 : 1);
+      pos.x -= f.x * w; pos.y -= f.y * w; g.position.copy(pos);
+    }
     g.scale.setScalar((this.game.settings.viewScale || 0.85) * (1 - ads) + ads);
     g.visible = !this.scoped;
-    if (m.laser) m.laser.visible = ads < 0.6 && !player.sprinting;
     // the stock sits under the cheek when aiming; keep it out of the sight picture
     if (m.stock) m.stock.visible = ads < 0.55;
 
@@ -744,8 +762,57 @@ export class WeaponManager {
       if (this.flashTimer <= 0) { m.flash.visible = false; this.muzzleLight.intensity = 0; }
     }
     g.updateMatrix();
+    if (m.legL) { this.legs = damp(this.legs, player.crouching && !player.sliding && !player.sprinting ? 1 : 0, 9, dt); setBipod(m, this.legs); }
     this.placeArms(s, pumpPull, ads);
     g.updateMatrixWorld(true);
+    this.placeReticle(m);
+    this.updateLights(m, player, camera, ads);
+  }
+
+  // A collimated reticle appears on the target, not on the glass: slide it to wherever the line
+  // of fire (the middle of the view) crosses the window, and hide it once that is off the glass.
+  placeReticle(m) {
+    const q = m.reticle; if (!q) return;
+    const o = q.mesh, inv = this._inv.copy(o.parent.matrixWorld).invert(), e = this._sh.set(0, 0, 0).applyMatrix4(inv), d = this._pole.set(0, 0, -1).transformDirection(inv);
+    const t = (q.z - e.z) / d.z, x = e.x + d.x * t, y = e.y + d.y * t;
+    let on = d.z < -0.5 && t > 0.02 && (q.round ? Math.hypot(x, y - q.y) < q.w : Math.abs(x) < q.w && Math.abs(y - q.y) < q.h);
+    if (on && q.tube) { const u = (q.tube[0] - e.z) / d.z; on = u > 0 && Math.hypot(e.x + d.x * u, e.y + d.y * u - q.y) < q.tube[1]; }
+    o.visible = on; if (!on) return;
+    o.position.set(x, y, q.z); o.scale.setScalar(q.size * t); o.updateMatrixWorld(true);
+  }
+
+  // Laser: beam and dot meet on the line of fire. Tac light: a real spotlight in the world.
+  updateLights(m, player, camera, ads) {
+    const on = player.alive && !player.sprinting && this.swapTimer <= 0, reach = 60;
+    let dot = false;
+    if (m.laser) {
+      const show = m.laser.visible = on && ads < 0.6 && this.slot.reloadTimer <= 0;
+      if (show) {
+        camera.getWorldPosition(this._sh); camera.getWorldDirection(this._pole);
+        const wall = this.game.physics.raycast(this._sh, this._pole, reach), bot = this.game.ai.raycastBots(this._sh, this._pole, wall ? wall.t : reach), t = bot ? bot.t : wall ? wall.t : reach;
+        const par = m.laser.parent, inv = this._inv.copy(par.matrixWorld).invert(), aim = this._tmp.set(0, 0, -t).applyMatrix4(inv).sub(m.laser.position), len = aim.length();
+        m.laser.quaternion.setFromUnitVectors(FORWARD, aim.normalize()); m.laser.scale.set(1, 1, Math.min(len, 6)); m.laser.updateMatrixWorld(true);
+        if (bot || wall) { dot = true; this.laserDot.position.copy(this._sh).addScaledVector(this._pole, t - 0.03); this.laserDot.scale.setScalar(0.022 + t * 0.0042); }
+      }
+    }
+    if (this.laserDot) this.laserDot.visible = dot;
+    if (this.torch) {
+      const k = m.light && player.alive ? 1 : 0; this.torch.intensity = damp(this.torch.intensity, k * 260, 18, 1 / 60);
+      camera.getWorldPosition(this._sh); this._right.set(1, 0, 0).applyQuaternion(camera.quaternion); this._up.set(0, 1, 0).applyQuaternion(camera.quaternion); camera.getWorldDirection(this._pole);
+      this.torch.position.copy(this._sh).addScaledVector(this._right, 0.12).addScaledVector(this._up, -0.1); this.torch.target.position.copy(this._sh).addScaledVector(this._pole, 12);
+      if (!on && k) this.torch.target.position.y -= 9;
+      this.torch.updateMatrixWorld(); this.torch.target.updateMatrixWorld();
+    }
+  }
+
+  // World-side parts of the lights exist only while the loadout uses them.
+  setupLights() {
+    const sc = this.game.scene, has = (k) => this.slots.some((s) => s.model[k]);
+    if (!sc) return;
+    if (has('laser') && !this.laserDot) { this.laserDot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xff3020, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); this.laserDot.renderOrder = 5; sc.add(this.laserDot); }
+    if (this.laserDot) this.laserDot.visible = false;
+    if (has('light') && !this.torch) { this.torch = new THREE.SpotLight(0xf2f6ff, 0, 42, 0.34, 0.65, 1.6); sc.add(this.torch, this.torch.target); }
+    else if (!has('light') && this.torch) { sc.remove(this.torch, this.torch.target); this.torch.dispose(); this.torch = null; }
   }
 
   // Puts both hands where the action needs them and lets the arms follow from the shoulders.
@@ -759,6 +826,7 @@ export class WeaponManager {
       else L.setPose(F.left.pose);
     }
     if (pumpPull) L.root.position.z += pumpPull * 0.085;
+    if (m.reticle && !m.vertGrip && !pose.left.on) L.root.position.y -= 0.012 * ads; // thumb drops below the optic's window
     if (pose.right.on) { R.root.position.copy(pose.right.pos); R.root.quaternion.copy(pose.right.rot); P.set(pose.right.pose); }
     else { R.root.position.copy(F.right.pos); R.root.quaternion.copy(F.right.rot); P.set(F.right.pose); }
     // trigger discipline: the finger rests along the frame and only goes in to shoot
@@ -767,7 +835,7 @@ export class WeaponManager {
     // shoulders stay with the body while the gun moves about
     const inv = this._inv.copy(m.group.matrix).invert(), sh = this._sh, pole = this._pole;
     const sway = Math.sin(this.feel.t * 1.55) * 0.003;
-    R.solve(sh.set(0.185, -0.245 + sway, 0.10 - ads * 0.02).applyMatrix4(inv), pole.set(0.62 + ads * 0.25, -1, 0.12).transformDirection(inv));
+    R.solve(sh.set(0.185, -0.245 + sway, 0.10 - ads * 0.02).applyMatrix4(inv), pole.set(0.62 - ads * 0.5, -1, 0.12 - ads * 0.1).transformDirection(inv));
     L.solve(sh.set(-0.165, -0.255 + sway, 0.03).applyMatrix4(inv), pole.set(-0.5, -1, 0.05).transformDirection(inv));
   }
 

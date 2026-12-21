@@ -150,12 +150,11 @@ export function buildGunModel(gun, build, opts = {}) {
   const out = {
     group: new THREE.Group(), muzzle: new THREE.Object3D(), mag: null, magAnim: 'drop', magIdleVisible: true, magLen: 0.15, magGrab: [0, -0.08, 0],
     bolt: null, stock: null, stockFixed: false, pump: null, slide: null, slideTravel: 0, charge: null, portBolt: null, trigger: null, hammer: null,
-    cover: null, belt: null, barrels: null, crane: null, cylinder: null, rounds: null, laser: null, flash: null,
+    reticle: null, scope: false, light: null, legL: null, legR: null, cover: null, belt: null, barrels: null, crane: null, cylinder: null, rounds: null, laser: null, flash: null,
     sightY: 0, hip: new THREE.Vector3(), adsZ: -0.25, eject: new THREE.Vector3(), magHomeRot: new THREE.Euler(),
     rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], arms: null, vertGrip: false, magInGrip: false, beltFed: false, flashSize: 0.16, reload: 'ar', rack: null, travel: 0.06, recip: false
   };
   const att = { ...build.att };
-  for (const slot of Object.keys(att)) { const look = ATTACHMENTS[slot]?.[att[slot]]?.look; if (look) att[slot] = look; }
   const recipe = RECIPES[gun.id] || RECIPES[{ pistol: 'm1911', smg: 'mp5', lmg: 'm249', shotgun: 'm870', marksman: 'm14', sniper: 'm24' }[gun.cat]] || RECIPES.m4;
   recipe(new Kit(gun, att, M, out, !!opts.low));
   out.group.add(out.muzzle);
@@ -163,11 +162,10 @@ export function buildGunModel(gun, build, opts = {}) {
   out.mag.visible = out.magIdleVisible;
   finishGun(out.group, camo, !!opts.low);
   out.magRounds = out.mag.children.filter((c) => { const b = c.material?.userData.base || c.material; return b === MAT.brass || b === MAT.copper; });
-  out.vertGrip = att.under === 'vgrip';
   out.magInGrip = Math.abs(out.mag.position.z - out.rightGrip[2]) < 0.035 && out.magIdleVisible;
   if (opts.arms !== false) out.arms = new Arms(out, gun.id + JSON.stringify(att), gun.cat === 'pistol');
-  const suppressed = att.muzzle === 'suppressor';
-  out.flash = muzzleFlash(out.muzzle, out.flashSize * (suppressed ? 0.45 : att.muzzle === 'flash' ? 0.35 : att.muzzle === 'comp' || att.muzzle === 'brake' ? 1.2 : 1));
+  const FLASH = { suppressor: 0.4, monolith: 0.3, flash: 0.32, linear: 0.8, comp: 1.2, brake: 1.25, booster: 1.35 };
+  out.flash = muzzleFlash(out.muzzle, out.flashSize * (FLASH[att.muzzle] ?? 1) * (att.barrel === 'ported' ? 1.12 : att.barrel === 'short' ? 1.25 : 1));
   out.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   return out;
 }

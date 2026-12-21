@@ -12,6 +12,7 @@ export class HUD {
     this.hitmarker = $('hitmarker');
     this.scope = $('scope');
     this.scopeAcog = $('scope-acog');
+    this.scopeTac = $('scope-tac');
     this.vignette = $('vignette');
     this.lowhp = $('lowhp');
     this.healthFill = $('health-fill');
@@ -214,6 +215,7 @@ export class HUD {
   setScope(type) {
     this.scope.classList.toggle('hidden', type !== 'sniper');
     this.scopeAcog.classList.toggle('hidden', type !== 'acog');
+    this.scopeTac.classList.toggle('hidden', type !== 'tac');
   }
 
   hit(kill, headshot) {
