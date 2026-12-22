@@ -574,3 +574,6 @@ function boneDown(dir, face, out) {
   if (_bz.lengthSq() < 1e-6) _bz.set(0, 0, 1); _bz.normalize(); _bx.crossVectors(_by, _bz);
   return out.setFromRotationMatrix(_m.makeBasis(_bx, _by, _bz));
 }
+
+// shared with the other figures that use this skeleton
+export { B, makeBones, buildBody, soldierGun, HEAD_AT, HEAD_SCALE, SHOULDER, ELBOW, WRIST, FORE_DIR, PELVIS_Y, TORSO_Y, CHEST_Y, HEAD_Y, ANKLE_Y, KNEE_Y, boneDown };

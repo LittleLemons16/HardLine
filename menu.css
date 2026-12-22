@@ -270,3 +270,7 @@ body.fit-small.fit-tall .me { min-width: 0; flex: 0 1 190px; } body.fit-small.fi
 .lo-pause .seg { flex-wrap: nowrap; gap: 4px; } .lo-pause .seg-btn { min-width: 0; }
 /* phones held upright: names keep their full width and the row scrolls */
 body.fit-tall .lo-bar .seg-btn { flex: 0 0 auto; min-width: max-content; padding: 4px 12px; } body.fit-small.fit-tall .bar-logo { font-size: 24px; } body.fit-small.fit-tall .bar .me { flex: 0 1 140px; }
+
+.gone { display: none !important; }
+.zm-info img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; display: block; } .zm-info ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 9px; font-size: 16px; line-height: 1.4; } .zm-info b { color: var(--accent, #ffd98a); margin-right: 6px; }
+#go-board.one { grid-template-columns: 1fr; }

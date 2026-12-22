@@ -10,7 +10,8 @@ export const MAP_INFO = {
   resort: { name: 'Coral Bay', max: 12 },
   foundry: { name: 'Foundry', max: 12 },
   railyard: { name: 'Railyard', max: 16 },
-  airbase: { name: 'Airbase', max: 16 }
+  airbase: { name: 'Airbase', max: 16 },
+  ravenmoor: { name: 'Ravenmoor', max: 4 }
 };
 export const MAP_NAMES = Object.fromEntries(Object.entries(MAP_INFO).map(([id, m]) => [id, m.name]));
 export const TEAM_SIZES = [1, 2, 3, 4, 6, 8, 10, 12, 16];

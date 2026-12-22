@@ -1,0 +1,126 @@
+// The undead: their own body, face, walk and fall on the same skeleton the soldiers use.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { B, makeBones, buildBody, HEAD_AT, SHOULDER, ELBOW, WRIST, FORE_DIR, PELVIS_Y, TORSO_Y, CHEST_Y, HEAD_Y, ANKLE_Y, KNEE_Y, SoldierRig } from './soldier.js';
+import { ellipsoid, limb, smin, smax, sstep, mix, polygonize, toGeometry, occlusion } from './sdf.js';
+import { frozenHand, handQuat, POSES } from './hands.js';
+import { normalFrom } from './gunparts.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ONE = V(1, 1, 1), damp = (c, t, l, dt) => c + (t - c) * (1 - Math.exp(-l * dt));
+const noise = (() => {
+  const h = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+  return (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = (t) => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k), l = (a, b, t) => a + (b - a) * t; return l(l(l(h(i, j, k), h(i + 1, j, k), u), l(h(i, j + 1, k), h(i + 1, j + 1, k), u), v), l(l(h(i, j, k + 1), h(i + 1, j, k + 1), u), l(h(i, j + 1, k + 1), h(i + 1, j + 1, k + 1), u), v), w); };
+})();
+
+// ---------------------------------------------------------------- shape
+function buildHead() {
+  const skull = ellipsoid(0, 0.045, 0.012, 0.079, 0.096, 0.098), jaw = ellipsoid(0, -0.062, -0.036, 0.047, 0.040, 0.052), chin = ellipsoid(0, -0.088, -0.068, 0.024, 0.016, 0.018), nose = ellipsoid(0, 0.002, -0.094, 0.011, 0.021, 0.013), brow = ellipsoid(0.030, 0.053, -0.076, 0.032, 0.012, 0.020), cheek = ellipsoid(0.046, 0.002, -0.066, 0.020, 0.013, 0.020), ear = ellipsoid(0.083, 0.018, 0.012, 0.009, 0.030, 0.019), neck = limb(0, -0.17, 0.022, 0, -0.03, 0.016, 0.052, 0.050);
+  const mouth = ellipsoid(0, -0.044, -0.092, 0.027, 0.021, 0.036), socket = ellipsoid(0.031, 0.030, -0.092, 0.019, 0.014, 0.020), hollow = ellipsoid(0.062, -0.030, -0.062, 0.017, 0.024, 0.032);
+  const flesh = (x, y, z) => { let d = smin(skull(x, y, z), jaw(x, y, z), 0.035); d = smin(d, neck(x, y, z), 0.04); d = smin(d, brow(x, y, z), 0.014); d = smin(d, cheek(x, y, z), 0.02); d = smin(d, nose(x, y, z), 0.012); d = smin(d, chin(x, y, z), 0.02); d = smin(d, ear(x, y, z), 0.008); return smax(smax(d, -hollow(x, y, z), 0.02), -socket(x, y, z), 0.008); };
+  const teeth = (x, y, z) => { const bite = Math.min(Math.abs(y + 0.029), Math.abs(y + 0.061)) - 0.0055; return smax(smax(Math.hypot(x, (z + 0.050) * 0.95) - 0.030, bite, 0.002), -(Math.abs(Math.sin(Math.atan2(x, -(z + 0.050)) * 9)) * 0.004 - 0.0008), 0.001); };
+  const fn = (x, y, z) => { const ax = Math.abs(x); return Math.min(smax(flesh(ax, y, z), -mouth(ax, y, z), 0.006), teeth(ax, y, z)); };
+  const g = toGeometry(polygonize(fn, [-0.115, -0.17, -0.135, 0.115, 0.16, 0.13], 0.0098), 0.3, (_, x, y, z, nx, ny, nz) => {
+    const ax = Math.abs(x), k = 0.35 + 0.65 * occlusion(fn, x, y, z, nx, ny, nz, 0.016), t = sstep(-0.13, -0.065, y), n = noise(x * 60 + 5, y * 60, z * 60), m = mouth(ax, y, z), so = socket(ax, y, z);
+    let c = [0.17, 0.168, 0.12].map((v) => v * (0.75 + n * 0.5));
+    if (teeth(ax, y, z) < 0.0015 && m < 0.012) c = [0.42, 0.36, 0.20]; else if (m < 0.004) c = [0.05, 0.006, 0.005]; else if (m < 0.026) { const q = sstep(0.026, 0.006, m) * (0.4 + n * 0.6); c = [mix(c[0], 0.13, q), mix(c[1], 0.012, q), mix(c[2], 0.010, q)]; }
+    if (so < 0.012) { const q = sstep(0.012, 0.0, so); c = c.map((v) => v * (1 - q * 0.88)); }
+    const hair = sstep(0.055, 0.075, y + (z > 0.02 ? 0.055 : 0) + n * 0.03 - 0.012) * sstep(0.35, 0.5, noise(x * 26 + 2, y * 22, z * 26 + 7)); c = c.map((v, i) => mix(v, [0.022, 0.019, 0.016][i], hair));
+    return { c: c.map((v) => v * k), m: 0, b: [B.chest, B.head], w: [1 - t, t] };
+  }, 1);
+  g.translate(...HEAD_AT); return g;
+}
+const OUTFITS = [ // shirt, trousers, how torn, stains
+  { top: [0.062, 0.078, 0.098], low: [0.055, 0.058, 0.066] }, { top: [0.19, 0.19, 0.155], low: [0.15, 0.155, 0.135] }, { top: [0.115, 0.075, 0.045], low: [0.075, 0.066, 0.05] }, { top: [0.05, 0.05, 0.055], low: [0.04, 0.04, 0.045] }
+];
+let shapes = null, mats = null;
+function build(low) {
+  if (shapes) return shapes;
+  const body = buildBody(low ? 0.027 : 0.023), head = buildHead(), attr = (g, n) => g.attributes[n], slot = new Uint8Array(attr(body, 'position').count);
+  for (const gr of body.groups) for (let i = gr.start; i < gr.start + gr.count; i++) slot[body.index.array[i]] = gr.materialIndex;
+  body.clearGroups(); head.clearGroups();
+  const solid = (g, bone, fill) => { const n = attr(g, 'position').count, like = (name, size, f) => { const T = attr(body, name).array.constructor, a = new T(n * size); for (let i = 0; i < n; i++) f(a, i * size, i); g.setAttribute(name, new THREE.BufferAttribute(a, size, attr(body, name).normalized)); }; for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); like('uv', 2, (a, o, i) => { a[o] = attr(g, 'position').getX(i) * 3; a[o + 1] = attr(g, 'position').getY(i) * 3; }); like('color', 3, (a, o, i) => { const c = fill(i); a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; }); like('skinIndex', 4, (a, o) => { a[o] = bone; }); like('skinWeight', 4, (a, o) => { a[o] = 1; }); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); return g; };
+  const claw = POSES.hook.map((v, i) => mix(POSES.open[i], v, 0.42)), hands = [-1, 1].map((s) => {
+    const g = frozenHand(s, { pose: claw }, 0.0066), P = attr(g, 'position'), d = V(FORE_DIR.x * s, FORE_DIR.y, FORE_DIR.z); g.applyMatrix4(new THREE.Matrix4().compose(V(WRIST.x * s, WRIST.y, WRIST.z), handQuat(d.toArray(), [-s * 0.74, -0.66, 0.2]), V(1.03, 1.03, 1.08)));
+    return solid(g, s < 0 ? B.foreL : B.foreR, (i) => { const n = noise(P.getX(i) * 70, P.getY(i) * 70, P.getZ(i) * 70), tip = sstep(0.09, 0.17, Math.hypot(P.getX(i) - WRIST.x * s, P.getY(i) - WRIST.y, P.getZ(i) - WRIST.z)); return [mix(0.15, 0.09, tip * n * 1.4), mix(0.15, 0.03, tip * n * 1.4), mix(0.108, 0.025, tip * n * 1.4)].map((v) => v * (0.7 + n * 0.5)); });
+  });
+  const eye = mergeGeometries([-1, 1].map((s) => new THREE.SphereGeometry(0.0118, 10, 8).translate(0.031 * s + HEAD_AT[0], 0.030 + HEAD_AT[1], -0.0735 + HEAD_AT[2]))); solid(eye, B.head, () => [1, 1, 1]);
+  const norm = (g) => { for (const n of ['uv', 'color', 'skinIndex', 'skinWeight']) { const w = attr(body, n), a = attr(g, n); if (a.array.constructor !== w.array.constructor || a.normalized !== w.normalized) g.setAttribute(n, new THREE.BufferAttribute(w.array.constructor.from(a.array), a.itemSize, w.normalized)); } return g; };
+  const skin = mergeGeometries([body, norm(head), ...hands], false), all = mergeGeometries([skin, eye], true), P = attr(all, 'position'), nb = slot.length, base = attr(all, 'color').array.slice(), seg = V(...ELBOW.toArray());
+  shapes = OUTFITS.map((o, v) => {
+    const c = base.slice();
+    for (let i = 0; i < nb; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ao = slot[i] === 4 ? 1 : base[i * 3], n = noise(x * 13 + v * 9, y * 13, z * 13), f = noise(x * 48, y * 48 + v * 5, z * 48), gore = noise(x * 8 + v * 17, y * 7 + 3, z * 8);
+      let q;
+      if (slot[i] === 4) { q = [base[i * 3], base[i * 3 + 1], base[i * 3 + 2]].map((k) => k * 1.4); } else {
+        const ax = Math.abs(x), along = (ax - seg.x) * FORE_DIR.x + (y - seg.y) * FORE_DIR.y + (z - seg.z) * FORE_DIR.z, sleeve = x < 0 === (v % 2 === 0) ? 0.03 : 0.12, armBare = slot[i] === 0 && ax > 0.24 && along > sleeve - 0.05 + n * 0.09, legBare = slot[i] === 1 && y < 0.36 + n * 0.12 && (x < 0) === (v < 2), hole = noise(x * 9 + v * 31, y * 9, z * 9 + 4) > 0.80;
+        const bare = armBare || legBare || hole; q = bare ? [0.15, 0.15, 0.108].map((k) => k * (0.7 + f * 0.6)) : (slot[i] === 1 ? o.low : o.top).map((k) => k * (0.42 + n * 0.55 + f * 0.35) * (y < 0.9 || noise(x * 21, y * 17, z * 21 + v) > 0.3 ? 1 : 0.55));
+        const stain = Math.max(sstep(0.62, 0.78, gore) * 0.85, z < 0 && y > 1.28 ? sstep(0.17, 0.03, ax) * sstep(1.2, 1.5, y) * (0.35 + n * 0.8) : 0, hole ? 0.45 : 0) * (0.6 + f * 0.6); q = [mix(q[0], 0.095, Math.min(1, stain)), mix(q[1], 0.010, Math.min(1, stain)), mix(q[2], 0.008, Math.min(1, stain))]; q = q.map((k) => k * ao);
+      }
+      c[i * 3] = q[0]; c[i * 3 + 1] = q[1]; c[i * 3 + 2] = q[2];
+    }
+    const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(all.attributes)) g.setAttribute(n, n === 'color' ? new THREE.BufferAttribute(c, 3) : a); g.setIndex(all.index); all.groups.forEach((k, i) => g.addGroup(k.start, k.count, i)); return g;
+  });
+  const weave = normalFrom('weave', 0.5).clone(); weave.repeat.set(20, 20); weave.needsUpdate = true;
+  mats = {
+    body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: weave, envMapIntensity: 0.55 }), burnt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: weave, color: 0x5a3a30, emissive: 0x5a1600, emissiveIntensity: 0.3, envMapIntensity: 0.4 }), brute: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, normalMap: weave, color: 0xb08c86, envMapIntensity: 0.6 }),
+    eyes: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.5, 0.35) }), hot: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.7, 0.1) }), red: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.25, 0.2) })
+  };
+  return shapes;
+}
+export function warmUndead(low) { build(low); return shapes; }
+
+// ---------------------------------------------------------------- movement
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = V(), _w = V(), _w2 = V();
+export class UndeadRig {
+  constructor({ shadows = true, low = false } = {}) {
+    this.group = new THREE.Group(); this.bones = makeBones(); this.group.add(this.bones[0]); this.group.updateMatrixWorld(true); this.skeleton = new THREE.Skeleton(this.bones);
+    const g = build(low); this.body = new THREE.SkinnedMesh(g[0], [mats.body, mats.eyes]); this.body.bind(this.skeleton, new THREE.Matrix4()); this.body.castShadow = shadows; this.body.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2); this.group.add(this.body);
+    // the shared way of falling expects something in the hands
+    const o = () => new THREE.Object3D(); Object.assign(this, { gun: o(), handL: o(), handR: o(), handM: o(), mag: o(), G: { magIdle: false }, model: { magHome: V(), magHomeRot: new THREE.Euler() }, _w: V(), _cm: new THREE.Matrix4(), _cq: new THREE.Quaternion() });
+    this.leg = SoldierRig.prototype.leg; this.arm = SoldierRig.prototype.arm; this.fall = SoldierRig.prototype.die;
+    this.dress(0, ''); this.reset();
+  }
+  dispose() { this.skeleton.dispose(); }
+  dress(outfit, kind) { this.body.geometry = shapes[outfit % shapes.length]; this.body.material = kind === 'burner' ? [mats.burnt, mats.hot] : kind === 'brute' ? [mats.brute, mats.red] : [mats.body, mats.eyes]; }
+  reset() {
+    Object.assign(this, { phase: Math.random(), run: 0, move: 0, reachK: 0, crawl: 0, climbK: 0, hit: 0, t: Math.random() * 30, drop: 0, dead: null, posed: false, limp: Math.random() * 0.5, loll: (Math.random() - 0.5) * 0.5, bend: Math.random() * 0.14 });
+    this.bones[B.head].scale.setScalar(1); this.body.geometry && (this.headless = false);
+  }
+  pop() { this.bones[B.head].scale.setScalar(0.001); this.headless = true; }
+  flinch(k = 1) { this.hit = Math.min(1.4, this.hit + 0.6 * k); }
+  // s: { speed, reach (0..1), swipe (0..1 or -1), hand, crawl, climb (0..1), rise (0..1) }
+  update(dt, s) {
+    const b = this.bones, P = b[B.pelvis], t = (this.t += dt), speed = s.speed || 0;
+    this.run = damp(this.run, sstep(2.4, 4.8, speed), 6, dt); this.move = damp(this.move, sstep(0.1, 0.7, speed), 8, dt); this.reachK = damp(this.reachK, s.reach || 0, 5, dt); this.crawl = damp(this.crawl, s.crawl ? 1 : 0, 7, dt); this.climbK = damp(this.climbK, s.climb ? 1 : 0, 9, dt); this.hit = damp(this.hit, 0, 7, dt);
+    const run = this.run, mv = this.move, pn = this.crawl, cb = this.climbK, stride = mix(0.62 + speed * 0.34, 0.8, pn); this.phase = (this.phase + dt * speed / stride) % 1; const ph = this.phase * Math.PI * 2, duty = mix(0.66, 0.40, run), reach = Math.min(0.5, stride * duty / 2), S = Math.sin(ph), limp = this.limp * (1 - run);
+    const lean = 0.10 + this.bend + 0.24 * run + this.reachK * 0.10 - this.hit * 0.45, sway = S * mix(0.055, 0.03, run) * mv + Math.sin(t * 1.3) * 0.02;
+    P.position.set(sway, PELVIS_Y - 0.05 - run * 0.05 - Math.abs(Math.cos(ph)) * 0.022 * mv - (S > 0 ? limp * 0.07 * S : 0), 0.05 - lean * 0.12); P.quaternion.setFromEuler(_e.set(-lean * 0.35, S * 0.12 * mv, -S * (0.05 + limp * 0.08) * mv, 'YXZ'));
+    if (pn > 0.001) { P.position.set(mix(P.position.x, S * 0.04 * mv, pn), mix(P.position.y, 0.135, pn), mix(P.position.z, 0.30, pn)); P.quaternion.slerp(_q.setFromEuler(_e.set(-1.48, 0, S * 0.16 * mv, 'YXZ')), pn); }
+    for (const d of [-1, 1]) {
+      const u = (this.phase + (d < 0 ? 0 : 0.5)) % 1; let k, lift = 0, toe = 0; if (u < duty) { k = 1 - 2 * u / duty; toe = -0.3 * sstep(-0.3, -1, k); lift = 0.05 * sstep(-0.4, -1, k); } else { const w = (u - duty) / (1 - duty), e = w * w * (3 - 2 * w); k = -1 + 2 * e; lift = Math.sin(Math.PI * w) * mix(d > 0 ? 0.03 : 0.07, 0.20, run); toe = -0.4 * (1 - w); }
+      const x = d * mix(0.13, 0.085, mv), y = ANKLE_Y + lift * mv, z = mix(d < 0 ? -0.08 : 0.10, -k * reach * (d > 0 ? 1 - limp * 0.5 : 1), mv);
+      if (pn > 0.01) { this.leg(d, mix(x, d * 0.13, pn), mix(y, 0.075, pn), mix(z, 1.12 + Math.sin(ph * 2 + d) * 0.015, pn), mix(toe, -0.3, pn), 0.1, 0.2, 0, pn); continue; }
+      if (cb > 0.01) { this.leg(d, d * 0.15, mix(y, d > 0 ? 0.56 : 0.18, cb), mix(z, d > 0 ? -0.24 : 0.36, cb), mix(toe, -0.5, cb), 0.3, 0.2, cb * 0.4); continue; }
+      this.leg(d, x, y, z, toe * mv, 0.16, d < 0 ? 0.15 : 0.32);
+    }
+    b[B.torso].quaternion.setFromEuler(_e.set(mix(-lean * 0.5, 0.16, pn) - cb * 0.4, -S * 0.12 * mv, S * 0.07 * mv, 'YXZ'));
+    const swipe = s.swipe >= 0 ? s.swipe : -1, side = s.hand || 1, sw = swipe < 0 ? 0 : swipe < 0.4 ? sstep(0, 0.4, swipe) * -0.45 : mix(-0.45, 0.6, sstep(0.4, 0.62, swipe)) * (1 - sstep(0.7, 1, swipe));
+    b[B.chest].quaternion.setFromEuler(_e.set(mix(-lean * 0.45 + this.hit * 0.3, 0.3, pn), sw * side - S * 0.10 * mv + Math.sin(t * 0.9) * 0.05, Math.sin(t * 1.1) * 0.04, 'YXZ'));
+    const M = _m2.compose(P.position, P.quaternion, ONE); for (const i of [B.torso, B.chest]) M.multiply(_m.compose(b[i].position, b[i].quaternion, ONE));
+    const cm = this._cm.copy(M), cq = this._cq.setFromRotationMatrix(M);
+    b[B.head].position.set(0, HEAD_Y - CHEST_Y, 0.004); b[B.head].quaternion.copy(cq).invert().multiply(_q.setFromEuler(_e.set(-0.10 + this.hit * 0.5 + Math.sin(t * 2.1) * 0.05 - run * 0.02, Math.sin(t * 0.7) * 0.14 * (1 - this.reachK) + sw * 0.3 * side, this.loll + Math.sin(t * 1.7) * 0.07, 'YXZ')));
+    for (const d of [-1, 1]) {
+      // hanging loose, reaching out, or crawling hand over hand
+      const r = this.reachK * (d > 0 ? 1 : 0.86), osc = Math.sin(ph + (d < 0 ? 0 : Math.PI)), w = _w; w.set(SHOULDER[0] * d + d * 0.10, 1.03 + Math.abs(osc) * 0.04 * mv, -0.20 - osc * 0.16 * mv - run * 0.16);
+      _w2.set(d * (0.13 + 0.03 * Math.sin(t * 2.3 + d)), 1.36 + 0.07 * Math.sin(t * 1.9 + d * 2) + (d < 0 ? 0.03 : -0.05), -0.58 - 0.05 * Math.sin(t * 2.7 + d)); w.lerp(_w2, r);
+      if (swipe >= 0 && d === side) { const up = sstep(0, 0.36, swipe), dn = sstep(0.4, 0.62, swipe), bk = sstep(0.68, 1, swipe); _w2.set(d * mix(0.34, -0.06, dn), mix(1.36 + up * 0.42, 1.08, dn), mix(-0.34, -0.70, dn)); w.lerp(_w2, up * (1 - bk)); }
+      if (pn > 0.001) { const u = Math.max(0, osc) * mv; _w2.set(d * (0.24 - 0.05 * osc), 0.05 + u * 0.12, P.position.z - 0.72 - osc * 0.22 - 0.12); w.lerp(_w2, pn); }
+      if (cb > 0.01) w.lerp(_w2.set(d * 0.24, 0.98, -0.52), cb);
+      if (s.rise >= 0 && s.rise < 1) w.lerp(_w2.set(d * 0.24, 1.95 + Math.sin(t * 6 + d) * 0.08, -0.12), sstep(0.9, 0.35, s.rise));
+      this.arm(d, w, cm, cq, _p.set(d * 0.8, -0.8, 0.35)); this[d < 0 ? 'handL' : 'handR'].position.copy(w);
+    }
+    this.drop = mix(0, 1.12, pn);
+    this.group.position.y = s.rise >= 0 && s.rise < 1 ? -1.85 * (1 - sstep(0, 1, s.rise)) : 0;
+  }
+  die(t, dir) { this.fall(t, dir); if (this.headless) this.bones[B.head].scale.setScalar(0.001); }
+}

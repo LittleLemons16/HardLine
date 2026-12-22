@@ -231,6 +231,7 @@ class Game {
   }
 
   perkOn(id) {
+    const o = this.modes && this.modes.obj; if (o && o.perkOn) return o.perkOn(id);
     const s = this.settings;
     return Array.isArray(s.perks) && s.perks.includes(id) && this.profile.isUnlocked('perk', id);
   }
@@ -491,7 +492,8 @@ class Game {
     this.time = 0;
     this.effects.clear();
     this.hud.clearTransient();
-    this.loadMap(s.map);
+    const undead = !this.online && s.mode === 'zombies'; this.zmResult = null;
+    this.loadMap(undead ? 'ravenmoor' : s.map);
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
@@ -506,12 +508,12 @@ class Game {
     const sp = homeSpawns[(Math.random() * homeSpawns.length) | 0] || this.map.spawnPoints[0];
     this.player.reset(sp);
     // teams are always even: you + (size - 1) teammates vs size enemies
-    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[s.map].max));
+    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[undead ? 'ravenmoor' : s.map].max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
-    else this.ai.setup(size, size - 1, s.difficulty);
+    else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty);
     // bots below your skill rank are practice: no XP and no gun kills
-    this.botLevel = this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
+    this.botLevel = undead ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
     this.modes.begin();
@@ -628,10 +630,10 @@ class Game {
     this.hud.show(false);
     this.audio.radio();
     const st = this.stats;
-    const bonus = (win ? 1500 : 600) + st.kills * 10;
+    const zm = this.zmResult, bonus = zm ? Math.min(12000, 200 + zm.rounds * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
     this.awardXp(bonus);
-    if (!practice) this.profile.recordMatch(win, st.kills, st.headshots);
+    if (!practice && !zm) this.profile.recordMatch(win, st.kills, st.headshots);
     const rankMove = this.botLevel ? addMatch(this.skill, this.botLevel, st, win) : '';
     if (this.botLevel) this.profile.save();
     // once ranked, the next match starts on bots that count
@@ -644,7 +646,7 @@ class Game {
   // Everyone in the match, best first.
   scoreboard() {
     const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths }];
-    for (const b of this.ai.bots) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0 });
+    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0 });
     return rows.sort((a, b) => b.k - a.k || a.d - b.d);
   }
 
@@ -706,6 +708,7 @@ class Game {
   }
 
   onBotKilled(bot, info) {
+    if (bot.zombie) { this.modes.obj?.onKill(bot, info); return; }
     const st = this.stats;
     st.kills++;
     this.streak++;
@@ -761,6 +764,7 @@ class Game {
   // Bot-on-bot kill (ally killed an enemy or the reverse).
   onBotKilledByBot(killer, victim, how = '') {
     if (this.state !== 'playing') return;
+    if (victim.zombie) { this.modes.obj?.onBotKill(killer); return; }
     killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
     this.modes.onBotDeath(victim, killer);
     const own = this.modes.obj && this.modes.obj.noKillScore;
@@ -833,6 +837,7 @@ class Game {
     const from = new THREE.Vector3(pos.x, pos.y + 0.6, pos.z);
     const tmp = new THREE.Vector3();
     let anyHit = false;
+    const zm = this.modes.obj; if (zm) zm.blasting = true;
     for (const b of this.ai.bots) {
       if (ghost || !b.alive || b.team === (by ? by.team : 'blue')) continue;
       tmp.set(b.pos.x, b.pos.y + 1.1, b.pos.z);
@@ -845,6 +850,7 @@ class Game {
       this.hud.damageNumber(tmp, dmg, false, killed);
       if (killed) this.onBotKilled(b, { headshot: false, weapon: source, distance: d });
     }
+    if (zm) zm.blasting = false;
     if (anyHit) { this.hud.hit(false, false); this.audio.hitmarker(); }
     this.breakables.blast(pos, radius, maxDmg);
     // enemy grenades hurt; your own mortars, grenades and barrel blasts never do (only the shake reaches you)

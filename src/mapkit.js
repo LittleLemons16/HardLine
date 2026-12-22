@@ -1707,6 +1707,7 @@ export class MapBuilder {
       spawnPoints,
       barrels, panes: this.paneDefs, paneMesh, crates: this.crateDefs, crateMeshes: this.crateMeshes || [],
       minimapRects: this.rects,
+      navCell: this.def.navCell,
       bounds: { minX: -this.W, maxX: this.W, minZ: -this.D, maxZ: this.D },
       weather,
       skyUpdate(time, dt, camera, pixelHeight, fov) {

@@ -1,5 +1,6 @@
 // Map registry. Every map is symmetric-ish along Z: the blue team starts
 // on the +Z end, the red team on the -Z end.
+import { RAVENMOOR } from './maps_zombies.js';
 import * as THREE from 'three';
 import { buildAirbase, buildFoundry } from './maps_big.js';
 import { MapBuilder, CONT_H, CONT_W, CONT_L } from './mapkit.js';
@@ -572,6 +573,8 @@ MAPS.railyard = {
   },
   build: buildRailyard
 };
+
+MAPS.ravenmoor = RAVENMOOR;
 
 export const MAP_ORDER = ['dock', 'outpost', 'killhouse', 'oldtown', 'city', 'whiteout', 'resort', 'foundry', 'railyard', 'airbase'];
 

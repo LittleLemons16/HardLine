@@ -1160,7 +1160,7 @@ export class AIManager {
   }
 
   buildNav() {
-    this.nav = new NavGrid(this.game.physics, this.game.map.bounds);
+    this.nav = new NavGrid(this.game.physics, this.game.map.bounds, this.game.map.navCell);
   }
 
   setup(enemyCount, allyCount, difficulty) {

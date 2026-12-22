@@ -132,3 +132,16 @@ body.touch-mode .gear-row { display: none; } body.dead #flash-white, body.dead #
 #use-bar { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); zoom: var(--hud); width: 190px; text-align: center; font-size: 13px; letter-spacing: 0.08em; text-shadow: var(--ts); } #use-bar div { height: 7px; margin-top: 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); overflow: hidden; } #use-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
 #death-screen.watch .death-card { display: none; } #death-screen.watch::after { content: attr(data-watch); position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: rgba(10, 13, 14, 0.7); font-size: 15px; white-space: nowrap; }
 body.dead #t-pause { pointer-events: auto; }
+
+/* Zombies: round tally, points, perks and power-ups */
+.zmode #scorebar { display: none; }
+#zm { position: absolute; top: calc(10px + var(--safe-t, 0px)); left: 50%; transform: translateX(-50%); zoom: var(--hud); display: grid; justify-items: center; gap: 2px; text-shadow: 0 1px 4px #000, 0 0 14px rgba(0, 0, 0, 0.6); }
+#zm.hidden { display: none; }
+#zm .zr { color: #e03325; height: 38px; display: flex; gap: 10px; align-items: center; } #zm .zr b { font: 700 42px/38px var(--font-display); }
+#zm .tally { position: relative; display: flex; gap: 6px; padding: 0 5px; } #zm .tally s { width: 5px; height: 32px; border-radius: 3px; background: currentColor; transform: rotate(3deg); box-shadow: 0 0 8px rgba(224, 51, 37, 0.5); } #zm .tally s:nth-child(even) { transform: rotate(-4deg) translateY(1px); }
+#zm .tally em { position: absolute; left: -3px; right: -3px; top: 14px; height: 5px; border-radius: 3px; background: currentColor; transform: rotate(-24deg); }
+#zm .zp { position: relative; } #zm .zp b { font: 600 25px/27px var(--font-display); color: #ffd98a; font-variant-numeric: tabular-nums; } #zm .zp i { position: absolute; left: calc(100% + 8px); top: 4px; font: 600 17px/20px var(--font-display); color: #fff3cf; white-space: nowrap; }
+#zm .zk { display: flex; gap: 5px; } #zm .zk span { width: 25px; height: 25px; border-radius: 6px; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 15px; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+#zm .zu { font: 700 18px/22px var(--font-display); color: #8dffb0; white-space: pre; }
+.zdown::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(90, 0, 0, 0.12) 30%, rgba(80, 0, 0, 0.72) 100%); }
+.zmode #streaks { display: none; }

@@ -229,6 +229,17 @@ export class UI {
     this.buildMatchOptions();
   }
 
+  // Zombies has its own map and rules, so most of the match options go away.
+  aloneMode(on) {
+    for (const id of ['opt-score', 'opt-difficulty', 'diff-note']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
+    $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
+  }
+  zombieOptions(m, pick) {
+    const s = this.game.settings, n = Math.min(4, s.teamSize), best = this.game.profile.data.zmBest || 0; $('mode-desc').textContent = m.desc; $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot teammate${n > 2 ? 's' : ''}` : 'on your own';
+    this.seg($('opt-team'), [1, 2, 3, 4].map((k) => [k, k === 1 ? 'Solo' : `${k} players`]), n, pick('teamSize', true)); $('opt-team').classList.remove('many');
+    $('play-sum').innerHTML = `<b>Ravenmoor</b> · Zombies · ${n > 1 ? `you + ${n - 1}` : 'solo'}${best ? ` · best: round ${best}` : ''}`;
+  }
+
   // ---------------- loadout ----------------
   renderPerks() {
     const g = this.game, s = g.settings, pr = g.profile;
@@ -329,7 +340,7 @@ export class UI {
     const g = this.game, s = g.settings;
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
-      const m = MODES[s.mode] || MODES.tdm;
+      const m = MODES[s.mode] || MODES.tdm; this.aloneMode(!!m.alone); if (m.alone) { this.zombieOptions(m, pick); return; }
       this.seg($('opt-score'), [20, 30, 50].map((v, i) => [v, m.limits ? `${m.limits[i]} ${m.of}` : String(v)]), s.scoreLimit, pick('scoreLimit', true));
       const n = Math.min(s.teamSize, MAP_INFO[s.map].max);
       $('mode-desc').textContent = m.desc;
@@ -941,11 +952,12 @@ export class UI {
 
   showGameOver(win, reason) {
     const g = this.game, st = g.stats, r = g.lastResult, sk = g.skill, move = r && r.rankMove, lv = g.profile.info;
-    const draw = g.teamScore === g.enemyScore, mode = (MODES[g.modeId] || MODES.tdm).name;
-    $('go-title').textContent = draw ? 'Draw' : win ? 'Victory' : 'Defeat';
+    const zm = g.zmResult, draw = !zm && g.teamScore === g.enemyScore, mode = (MODES[g.modeId] || MODES.tdm).name;
+    $('go-title').textContent = zm ? 'Overrun' : draw ? 'Draw' : win ? 'Victory' : 'Defeat';
     $('go-title').className = draw ? '' : win ? 'win' : 'lose';
     $('go-reason').textContent = `${mode} on ${g.map.name}. ${reason}.`;
     $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
+    if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div>`;
 
     // level bar: runs from where you started the match to where you are now
     const up = r.levelAfter > r.levelBefore, from = !up && r.xpBefore.need ? r.xpBefore.into / r.xpBefore.need : 0, to = lv.need ? lv.into / lv.need : 1, gained = r.bonus + Math.max(0, r.killXp);
@@ -964,7 +976,7 @@ export class UI {
     $('go-xp').innerHTML = bits.join('');
 
     const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
-    $('go-board').innerHTML = list('blue', 'Your team') + list('red', 'Enemy');
+    $('go-board').innerHTML = list('blue', 'Your team') + (zm ? '' : list('red', 'Enemy')); $('go-board').classList.toggle('one', !!zm);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }

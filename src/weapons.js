@@ -98,22 +98,33 @@ export class WeaponManager {
   // builds: { id, att, camo } for the primary and secondary.
   setLoadout(primaryBuild, secondaryBuild) {
     for (const s of this.slots) { this.root.remove(s.model.group); disposeGunModel(s.model); }
-    const builds = [sanitizeBuild(primaryBuild, 'm4'), sanitizeBuild(secondaryBuild, 'm1911')];
-    this.slots = builds.map((b) => {
-      const def = applyPerks(computeStats(b), (id) => this.game.perkOn(id));
-      const model = buildGunModel(GUNS[b.id], b);
-      model.group.visible = false;
-      this.root.add(model.group);
-      return {
-        def, model, mag: def.mag, reserve: def.reserve, cooldown: 0, reloadTimer: 0, reloadTotal: 0, reloadEmpty: false, reloadStage: 0,
-        boltTimer: 0, boltStage: 0, phase: '', phaseT: 0, cancel: false, suppressed: def.suppressed,
-        pose: newPose(), shotAge: 9, turns: 0, pull: 0, open: 0
-      };
-    });
+    const builds = [sanitizeBuild(primaryBuild, 'm4')]; if (secondaryBuild) builds.push(sanitizeBuild(secondaryBuild, 'm1911'));
+    this.slots = builds.map((b) => this.makeSlot(b));
     this.current = 0;
     this.setupLights();
     this.resetState();
   }
+
+  makeSlot(b, extra = {}) {
+      const base = applyPerks(computeStats(b), (id) => this.game.perkOn(id)), def = this.tune ? this.tune({ ...base }, extra) : base;
+      const model = buildGunModel(GUNS[b.id], b);
+      model.group.visible = false;
+      this.root.add(model.group);
+      return {
+        id: b.id, base, ...extra, def, model, mag: def.mag, reserve: def.reserve, cooldown: 0, reloadTimer: 0, reloadTotal: 0, reloadEmpty: false, reloadStage: 0,
+        boltTimer: 0, boltStage: 0, phase: '', phaseT: 0, cancel: false, suppressed: def.suppressed,
+        pose: newPose(), shotAge: 9, turns: 0, pull: 0, open: 0
+      };
+  }
+
+  // Picks a gun up: into the free slot, or in place of the one in your hands.
+  giveGun(build, extra = {}) {
+    this.cancelReload(); this.slot.model.flash.visible = false; this.slot.model.group.visible = false; const s = this.makeSlot(sanitizeBuild(build, 'm4'), extra);
+    if (this.slots.length < 2) this.slots.push(s); else { const old = this.slot; this.root.remove(old.model.group); disposeGunModel(old.model); this.slots[this.current] = s; }
+    this.current = this.slots.indexOf(s); s.model.group.visible = true; this.adsProgress = this.adsEase = 0; this.queued = 0; this.scoped = false; this.resetMagVisual(s); this.setupLights(); this.beginRaise(s); this.game.audio.weaponSwap();
+  }
+  // Works every gun's numbers out again after a perk or an upgrade.
+  retune() { for (const s of this.slots) { const d = this.tune ? this.tune({ ...s.base }, s) : s.base; s.def = d; s.mag = Math.min(s.mag, d.mag); } }
 
   // Scavenger: tops up reserve ammo by a fraction of each magazine.
   addReserve(frac) {
@@ -462,7 +473,7 @@ export class WeaponManager {
     s.model.muzzle.getWorldPosition(this._muzzleWorld);
     camera.localToWorld(this._muzzleWorld);
     const tc = { red: 0xff5a4a, green: 0x7dff7a, cyan: 0x6fe6ff, purple: 0xc58aff, white: 0xffffff }[this.game.settings.tracerColor];
-    const tracerColor = tc || (s.suppressed ? 0xbfd6ff : 0xffd88a);
+    const tracerColor = d.beam || tc || (s.suppressed ? 0xbfd6ff : 0xffd88a);
     const showTracer = !d.noTracer && (d.tracerAll || this.shotIndex % d.tracerEvery === 0 || d.tracerEvery === 1);
 
     if (d.pellets > 1) {
@@ -501,6 +512,7 @@ export class WeaponManager {
       } else if (res.kind === 'world') {
         this.worldImpact(d, res.hit, d.damage);
       }
+      if (d.onHit) d.onHit(this._end, res.kind === 'bot' ? res.hit.bot : null);
       if (showTracer) game.effects.tracer(this._muzzleWorld, this._end, tracerColor, 480, d.bolt ? 9 : 5);
     }
 

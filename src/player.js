@@ -62,7 +62,7 @@ export class Player {
     this.grounded = true;
     this.crouching = false;
     this.sliding = false;
-    this.prone = false;
+    this.prone = false; this.down = false;
     this.climb = null; this.ledge = null; this.ledgeT = 0;
     this.slideTimer = 0;
     this.slideCooldown = 0;
@@ -113,12 +113,14 @@ export class Player {
 
   takeDamage(amount, fromPos, attackerName) {
     if (!this.alive || this.spawnProtect > 0) return false;
+    const obj = this.game.modes.obj; if (this.down) return false; if (obj && obj.hurt) amount = obj.hurt(amount);
     this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1) * (this.game.perkOn('flak') ? (this.health < 40 ? 0.8 : 0.93) : 1);
     this.lastDamageTime = this.game.time;
     this.flinchPitch += (Math.random() * 0.6 + 0.4) * 0.02 * Math.min(2, amount / 20);
     this.flinchYaw += (Math.random() - 0.5) * 0.03 * Math.min(2, amount / 20);
     this.game.hud.damageFrom(fromPos, amount);
     this.game.audio.hurt();
+    if (this.health <= 0 && obj && obj.onDown) return obj.onDown(attackerName) && false;
     if (this.health <= 0) {
       this.health = 0;
       this.alive = false;
@@ -327,7 +329,7 @@ export class Player {
     this.game.audio.land(); this.game.audio.cloth();
   }
   standUp() {
-    if (!this.prone || !this.fits(CROUCH_H)) return;
+    if (!this.prone || this.down || !this.fits(CROUCH_H)) return;
     this.prone = false; this.crouching = !this.fits(STAND_H); this.game.audio.cloth();
   }
 

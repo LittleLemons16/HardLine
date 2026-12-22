@@ -130,6 +130,10 @@ export class PostFX {
     gtao.output = GTAOPass.OUTPUT.Default;
     gtao.updateGtaoMaterial({ distanceExponent: 1.6, thickness: 1.4, samples: 16, distanceFallOff: 0.9, screenSpaceRadius: false });
     gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1.4, rings: 2, samples: 16 });
+    // glows, name tags and other see-through things cast no contact shadow
+    const hide = gtao._overrideVisibility;
+    if (hide) gtao._overrideVisibility = function () { hide.call(this); this.scene.traverseVisible((o) => { if (o.isSprite || (o.isMesh && !Array.isArray(o.material) && o.material.depthWrite === false && o.children.length === 0)) this._late.push(o); }); for (const o of this._late) { o.visible = false; this._visibilityCache.push(o); } this._late.length = 0; };
+    gtao._late = [];
     this.gtao = gtao;
     this.composer.insertPass(gtao, 1);
   }

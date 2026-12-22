@@ -324,6 +324,30 @@ export class AudioSys {
   ring(k) { if (!this.ctx) return; const o = this._out(0.11 * k, 0, 0), t = this.ctx.currentTime; this._tone(o, t, 'sine', 3950, 3900, 1 + k * 2.6, 0.9, 0.01); this._tone(o, t, 'sine', 5230, 5200, 0.8 + k * 1.8, 0.4, 0.01); }
   stab() { if (!this.ctx) return; const o = this._out(0.6, -0.1, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.09, 'lowpass', 900, 1.4, 1.1); this._noise(o, t + 0.02, 0.07, 'bandpass', 2600, 2, 0.5); }
 
+  // ---- the Zombies mode
+  zap(pos, k = 1) { if (!this.ctx) return; const o = this._at(pos, 0.6 * k, 0.2), t = this.ctx.currentTime; this._tone(o, t, 'sawtooth', 1800, 90, 0.22, 0.4); for (let i = 0; i < 5; i++) this._noise(o, t + i * 0.035, 0.03, 'highpass', 2500 + Math.random() * 3000, 1, 0.8); }
+  deny() { if (!this.ctx) return; const o = this._out(0.3, 0, 0.02), t = this.ctx.currentTime; this._tone(o, t, 'square', 190, 180, 0.1, 0.4); this._tone(o, t + 0.13, 'square', 150, 140, 0.16, 0.4); }
+  buy() { if (!this.ctx) return; const o = this._out(0.32, 0, 0.08), t = this.ctx.currentTime; this._noise(o, t, 0.04, 'bandpass', 3000, 3, 0.8); this._tone(o, t + 0.05, 'triangle', 1318, 1318, 0.18, 0.5); this._tone(o, t + 0.12, 'triangle', 1975, 1975, 0.4, 0.5); }
+  hammer(pos) { if (!this.ctx) return; const o = this._at(pos, 0.8, 0.2), t = this.ctx.currentTime; for (const d of [0, 0.13]) { this._noise(o, t + d, 0.05, 'lowpass', 1400, 1, 1.1); this._tone(o, t + d, 'triangle', 310, 170, 0.07, 0.6); } }
+  sparkle(pos) { if (!this.ctx) return; const o = this._at(pos, 0.4, 0.4, 0.08), t = this.ctx.currentTime; [880, 1175, 1480, 1760].forEach((f, i) => this._tone(o, t + i * 0.07, 'sine', f, f, 0.4, 0.3, 0.01)); }
+  power() { if (!this.ctx) return; const o = this._out(0.32, 0, 0.35), t = this.ctx.currentTime; [294, 370, 440, 587, 740].forEach((f, i) => this._tone(o, t + i * 0.055, 'triangle', f, f, 0.55, 0.32, 0.01)); }
+  powerOn() { if (!this.ctx) return; const o = this._out(0.6, 0, 0.4), t = this.ctx.currentTime; this._noise(o, t, 0.1, 'lowpass', 700, 1, 1.3); this._tone(o, t + 0.08, 'sawtooth', 30, 96, 1.6, 0.35, 0.3); this._tone(o, t + 0.3, 'sine', 60, 192, 1.6, 0.4, 0.3); }
+  downed() { if (!this.ctx) return; const o = this._out(0.6, 0, 0.4), t = this.ctx.currentTime; this._tone(o, t, 'sine', 160, 38, 1.4, 0.9, 0.01); this._noise(o, t, 0.7, 'lowpass', 500, 1, 0.8); }
+  claw(pos) { if (!this.ctx) return; const o = this._at(pos, 0.8, 0.1), t = this.ctx.currentTime; this._noise(o, t, 0.13, 'bandpass', 1500, 0.9, 1.1); this._noise(o, t + 0.04, 0.12, 'lowpass', 700, 1.2, 1); }
+  chime(pos) { if (!this.ctx) return; const o = this._at(pos, 0.5, 0.4, 0.08), t = this.ctx.currentTime; [523, 622, 784, 932, 784, 1046, 1244, 1046, 1568].forEach((f, i) => { this._tone(o, t + i * 0.36, 'sine', f, f, 0.6, 0.3, 0.004); this._tone(o, t + i * 0.36, 'triangle', f * 2, f * 2, 0.25, 0.1, 0.004); }); }
+  sting(kind) {
+    if (!this.ctx) return; const o = this._out(0.4, 0, 0.6), t = this.ctx.currentTime, L = { round: [[73.4, 0], [87.3, 0.5], [69.3, 1.0], [110, 1.5]], clear: [[146.8, 0], [138.6, 0.4], [110, 0.8]], burner: [[65.4, 0], [92.5, 0.3], [65.4, 0.6], [98, 0.9], [61.7, 1.2]], lose: [[110, 0], [103.8, 0.6], [82.4, 1.2], [55, 1.8]] }[kind];
+    for (const [f, d] of L) { this._tone(o, t + d, 'sawtooth', f, f * 0.995, 1.5, 0.22, 0.03); this._tone(o, t + d, 'sine', f * 2, f * 2, 1.7, 0.3, 0.02); this._tone(o, t + d, 'triangle', f * 3.01, f * 3, 0.9, 0.12, 0.01); }
+  }
+  // a throat made of a rough buzz through two shifting vowels
+  undead(pos, kind, pitch = 1) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, K = { groan: [82, 66, 1.3, 420, 760, 0.5], scream: [190, 130, 0.8, 760, 1500, 0.6], attack: [150, 95, 0.42, 620, 1250, 0.7], pain: [170, 120, 0.25, 560, 1100, 0.4], die: [130, 48, 0.95, 640, 380, 0.65] }[kind], o = this._at(pos, K[5], 0.18, 0.16), v = 0.9 + Math.random() * 0.25, d = K[2] * v;
+    const s = c.createOscillator(), w = c.createOscillator(), wg = c.createGain(), g = c.createGain(); s.type = 'sawtooth'; s.frequency.setValueAtTime(K[0] * pitch * v, t); s.frequency.linearRampToValueAtTime(K[0] * pitch * v * 1.18, t + d * 0.3); s.frequency.exponentialRampToValueAtTime(K[1] * pitch * v, t + d); w.type = 'square'; w.frequency.value = 23 + Math.random() * 14; wg.gain.value = 24 * pitch; w.connect(wg); wg.connect(s.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + Math.min(0.12, d * 0.25)); g.gain.setValueAtTime(1, t + d * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    for (const [f0, f1, q, k] of [[K[3], K[4], 5, 1], [K[3] * 2.4, K[4] * 1.7, 7, 0.6], [2700, 2300, 5, 0.25]]) { const b = c.createBiquadFilter(), bg = c.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f0 * pitch, t); b.frequency.linearRampToValueAtTime(f1 * pitch, t + d * 0.5); b.frequency.linearRampToValueAtTime(f0 * pitch * 0.9, t + d); bg.gain.value = k * 1.6; s.connect(b); b.connect(bg); bg.connect(g); }
+    g.connect(o); this._noise(o, t, d * 0.8, 'bandpass', 1300 * pitch, 1.2, 0.22, 0.05); s.start(t); w.start(t); s.stop(t + d + 0.05); w.stop(t + d + 0.05);
+  }
+
   weaponSwap() {
     if (!this.ctx) return;
     const out = this._out(0.35, 0, 0.02);

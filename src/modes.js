@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
+import { Zombies } from './zombies.js';
 
 export const MODES = {
+  zombies: { name: 'Zombies', short: 'ZM', desc: 'Hold out against endless rounds of the undead in Ravenmoor. Earn points, buy guns and perks, open the building up.', obj: Zombies, alone: true },
   tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
   hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
   kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
@@ -14,7 +16,7 @@ export const MODES = {
   snipers: { name: 'Snipers Only', short: 'SNP', desc: 'Bolt-action and marksman rifles only.', lockCats: ['sniper'], botKey: 'marksman' },
   shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
 };
-export const MODE_ORDER = ['tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+export const MODE_ORDER = ['zombies', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
