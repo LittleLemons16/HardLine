@@ -1,5 +1,6 @@
 // HARDLINE — entry point: renderer, scene, lighting, game loop,
 // match state (menu / playing / paused / game over), scoring, killstreaks.
+import { soldierDetail } from './soldier.js';
 import { Net } from './net.js';
 import { Account } from './account.js';
 import { Fit } from './fit.js';
@@ -969,6 +970,9 @@ class Game {
     this.effects.setPointScale(r.domElement.height, this.camera.fov);
     if (this.map.weather) this.map.weather.update(this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
     if (this.map.skyUpdate) this.map.skyUpdate(this.worldTime, this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
+    soldierDetail(this.camera);
+    // the scene is drawn more than once a frame, its shadows only need drawing once (every other frame on light settings)
+    r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !this.quality.low || (this.frameNo = (this.frameNo || 0) + 1) % 2 === 0;
     if (this.postfx) {
       this.postfx.grade.uniforms.uTime.value = this.worldTime;
       this.postfx.render();

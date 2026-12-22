@@ -14,7 +14,7 @@ const texCache = new Map();
 const nrmCache = new Map();
 const roughCache = new Map();
 
-function mulberry(seed) {
+export function mulberry(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6D2B79F5) >>> 0;
@@ -112,13 +112,13 @@ function texRough(key, size, draw, repeat) {
 }
 
 // draw the same shape in the 8 neighbouring tiles so repeat textures stay seamless
-function wrap9(g, s, fn) {
+export function wrap9(g, s, fn) {
   for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
     g.save(); g.translate(ox, oy); fn(); g.restore();
   }
 }
 
-function speckle(g, s, rnd, count, alpha, light, maxR = 2.2) {
+export function speckle(g, s, rnd, count, alpha, light, maxR = 2.2) {
   const v = light ? 255 : 0;
   for (let i = 0; i < count; i++) {
     g.fillStyle = `rgba(${v},${v},${v},${(rnd() * alpha).toFixed(3)})`;
@@ -127,7 +127,7 @@ function speckle(g, s, rnd, count, alpha, light, maxR = 2.2) {
   }
 }
 
-function blotches(g, s, rnd, count, rgb, alpha, rMin, rMax, wrap = true) {
+export function blotches(g, s, rnd, count, rgb, alpha, rMin, rMax, wrap = true) {
   for (let i = 0; i < count; i++) {
     const x = rnd() * s, y = rnd() * s, rx = rMin + rnd() * (rMax - rMin), ry = rx * (0.5 + rnd() * 0.6), rot = rnd() * 3, a = rnd() * alpha;
     const fn = () => { g.fillStyle = `rgba(${rgb},${a.toFixed(3)})`; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
@@ -135,7 +135,7 @@ function blotches(g, s, rnd, count, rgb, alpha, rMin, rMax, wrap = true) {
   }
 }
 
-function cracks(g, s, rnd, n, alpha, lw = 1.4) {
+export function cracks(g, s, rnd, n, alpha, lw = 1.4) {
   for (let i = 0; i < n; i++) {
     let x = rnd() * s, y = rnd() * s, a = rnd() * Math.PI * 2;
     g.strokeStyle = `rgba(24,22,20,${(alpha * (0.5 + rnd() * 0.5)).toFixed(3)})`;
@@ -155,7 +155,7 @@ function cracks(g, s, rnd, n, alpha, lw = 1.4) {
   }
 }
 
-function drip(g, x, y, len, w, rgb, a) {
+export function drip(g, x, y, len, w, rgb, a) {
   const grd = g.createLinearGradient(0, y, 0, y + len);
   grd.addColorStop(0, `rgba(${rgb},${a})`);
   grd.addColorStop(0.6, `rgba(${rgb},${a * 0.45})`);
@@ -627,7 +627,9 @@ const TEXDEF = {
 };
 
 export const TEX = {};
-for (const key of Object.keys(TEXDEF)) TEX[key] = () => makeTexture(key, TEXDEF[key].size, TEXDEF[key].draw, TEXDEF[key].repeat !== false);
+const addTexture = (key) => { TEX[key] = () => makeTexture(key, TEXDEF[key].size, TEXDEF[key].draw, TEXDEF[key].repeat !== false); };
+export function defineTextures(defs) { for (const key of Object.keys(defs)) { TEXDEF[key] = defs[key]; addTexture(key); } }
+for (const key of Object.keys(TEXDEF)) addTexture(key);
 export function normalOf(key, mul = 1) { const d = TEXDEF[key]; return texNormal(key, d.size, d.draw, d.repeat !== false, (d.n || 1) * mul); }
 export function roughOf(key) { const d = TEXDEF[key]; return texRough(key, d.size, d.draw, d.repeat !== false); }
 
@@ -1044,6 +1046,7 @@ export class MapBuilder {
   mat(key, material) { this.mats.set(key, material); return material; }
 
   _push(map, key, geo) {
+    if (!geo.index) { const n = geo.attributes.position.count, a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; geo.setIndex(new THREE.BufferAttribute(a, 1)); }
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(geo);
   }
@@ -1072,7 +1075,10 @@ export class MapBuilder {
 
   // Stacked, staggered sandbag courses filling an axis-aligned footprint.
   _sandbagWall(x, z, alongX, len, h, thick) {
-    const base = new THREE.SphereGeometry(1, 9, 7);
+    const base = new THREE.SphereGeometry(1, 14, 8), bp = base.attributes.position, sq = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+    for (let i = 0; i < bp.count; i++) { const px = sq(bp.getX(i), 0.55), pz = sq(bp.getZ(i), 0.7); bp.setXYZ(i, px, sq(bp.getY(i), 0.72) * (1 - 0.22 * Math.abs(px) ** 3), pz); }
+    base.computeVertexNormals();
+    { const uv = base.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.9, uv.getY(i) * 0.3); }
     const rnd = mulberry(((Math.abs(x * 73 + z * 131) | 0) + 17) % 9973);
     const rows = Math.max(2, Math.round(h / 0.21)), bh = h / rows;
     const bagLen = 0.58, across = thick > 0.7 ? 2 : 1, rowDepth = thick / across;
@@ -1426,31 +1432,21 @@ export class MapBuilder {
         const a = i * 1.57 + x;
         this.deco(cylBetween([x + Math.cos(a) * 0.34 * scale, 0, z + Math.sin(a) * 0.34 * scale], [x + Math.cos(a) * 0.08 * scale, 0.44 * scale, z + Math.sin(a) * 0.08 * scale], 0.075 * scale, 6), 'bark');
       }
-      // irregular, wobbling needle whorls around the upper trunk
-      const layers = 7;
+      // whorls of drooping boughs: each is a many-pointed star, long and short points alternating
+      const layers = this.quality.low || !collide ? 7 : 12, B = collide && !this.quality.low ? 13 : 9;
+      const whorl = (r, y, hh, i, key, grow = 1, lift = 0) => {
+        const N = B * 2, V = [0, hh, 0], I = [], U = [0.5, 0.5];
+        for (let k = 0; k < N; k++) {
+          const a = (k / N) * Math.PI * 2 + i * 1.17 + x, tip = k % 2 === 0, w = 0.82 + 0.18 * Math.sin(k * 2.7 + i * 1.9 + z), R = r * (tip ? w : 0.5) * grow, m = 0.5;
+          V.push(Math.cos(a) * R * m, hh * 0.42 + lift, Math.sin(a) * R * m, Math.cos(a) * R, (tip ? -0.13 * r * w : 0.1 * hh) + lift * (tip ? 0.3 : 1), Math.sin(a) * R); U.push(0.5, 0.7, 0.5, 1);
+          const p0 = 1 + k * 2, p1 = 1 + ((k + 1) % N) * 2; I.push(0, p1, p0, p0, p1, p0 + 1, p1, p1 + 1, p0 + 1);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); g.translate(x, y, z); this.deco(g, key);
+      };
       for (let i = 0; i < layers; i++) {
-        const t = i / (layers - 1);
-        const r = (2.75 - t * 2.2) * scale * (i % 2 ? 0.86 : 1.05) * (1 + 0.08 * Math.sin(i * 2.1 + x));
-        const hh = (2.4 - t * 0.95) * scale;
-        const ox = Math.sin(i * 1.7 + x * 0.7) * 0.16 * scale, oz = Math.cos(i * 2.3 + z * 0.5) * 0.16 * scale;
-        const y = H * 0.14 + i * H * 0.112 + hh * 0.3;
-        const c = new THREE.ConeGeometry(r, hh, 11, 2);
-        const p = c.attributes.position;
-        for (let k = 0; k < p.count; k++) {
-          const vx = p.getX(k), vy = p.getY(k), vz = p.getZ(k);
-          const k1 = 1 + 0.14 * Math.sin(vx * 3.4 + vy * 2.6 + i * 1.3);
-          p.setX(k, vx * k1); p.setZ(k, vz * k1);
-        }
-        c.rotateY(i * 0.9 + x * 0.3);
-        c.translate(x + ox, y + hh / 2, z + oz);
-        c.computeVertexNormals();
-        this.deco(c, i % 2 ? 'foliage' : 'foliageDark');
-        if (this.theme.snowCaps) {
-          const tip = new THREE.ConeGeometry(r * 0.6, hh * 0.5, 11, 1);
-          tip.rotateY(i * 0.9 + x * 0.3);
-          tip.translate(x + ox, y + hh * 1.1, z + oz);
-          this.deco(tip, 'snow');
-        }
+        const t = i / (layers - 1), r = (2.5 * (1 - t) ** 0.85 + 0.28) * scale * (1 + 0.07 * Math.sin(i * 2.1 + x)), y = H * (0.17 + t * 0.76), hh = (H * 0.76 * 1.9) / layers;
+        whorl(r, y, hh, i, i % 2 ? 'foliage' : 'foliageDark'); if (collide && !this.quality.low) whorl(r * 0.96, y - hh * 0.1, hh, i + 0.4, 'foliageDark', 0.86);
+        if (this.theme.snowCaps) whorl(r, y + 0.05 * scale, hh, i, 'snow', 0.8, 0.05 * scale);
       }
     }
     if (collide) this.physics.addBox(x - 0.25, 0, z - 0.25, x + 0.25, 8 * scale, z + 0.25, { type: 'tree' });
@@ -1481,10 +1477,24 @@ export class MapBuilder {
   }
 
   finishGround() {
-    const slabs = [], box = new THREE.Box3();
+    const slabs = [...(this.slabs || [])], box = new THREE.Box3();
     for (const k of ['asph', 'walk']) for (const g of this.decos.get(k) || []) { box.setFromBufferAttribute(g.attributes.position); if (box.min.y < 0.05 && box.max.y < 0.3) slabs.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, maxY: box.max.y }); }
     let seed = 7; for (const c of this.def.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     this.ground.finish(this.rects, slabs, seed, this.group);
+  }
+
+  // One mesh per material, or one per 52 m square of it when there is a lot, so what is behind you is not drawn.
+  meshes(geos, mat) {
+    let n = 0;
+    for (const g of geos) n += g.attributes.position.count;
+    if (n < 9000) return [new THREE.Mesh(mergeGeometries(geos), mat)];
+    const cells = new Map();
+    for (const g of geos) {
+      const p = g.attributes.position, m = p.count >> 1, k = Math.round((p.getX(0) + p.getX(m)) / 104) + ',' + Math.round((p.getZ(0) + p.getZ(m)) / 104);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(g);
+    }
+    return [...cells.values()].map((l) => new THREE.Mesh(mergeGeometries(l), mat));
   }
 
   finish() {
@@ -1502,19 +1512,21 @@ export class MapBuilder {
       if (!geos.length) continue;
       const mat = matOf(key);
       mat.shadowSide = THREE.FrontSide; // cast from the lit face, so no light leaks in under a wall
-      const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
-      mesh.castShadow = this.shadows && key !== 'line' && key !== 'lineWhite';
-      mesh.receiveShadow = this.shadows;
-      group.add(mesh);
+      for (const mesh of this.meshes(geos, mat)) {
+        mesh.castShadow = this.shadows && key !== 'line' && key !== 'lineWhite';
+        mesh.receiveShadow = this.shadows;
+        group.add(mesh);
+      }
     }
     for (const [key, geos] of this.decos) {
       if (!geos.length) continue;
       const mat = matOf(key);
-      const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
-      const flat = key === 'far' || key === 'slate' || key === 'puddle' || key === 'line' || key === 'lineWhite' || key === 'foliageLight';
-      mesh.receiveShadow = this.shadows && key !== 'far' && key !== 'slate';
-      mesh.castShadow = this.shadows && key !== 'far' && key !== 'slate' && key !== 'line' && key !== 'lineWhite' && !flat;
-      group.add(mesh);
+      const flat = ['far', 'slate', 'towerface', 'puddle', 'line', 'lineWhite', 'foliageLight', 'pane', 'paneLit', 'glassPane', 'poolWater', 'water'].includes(key);
+      for (const mesh of this.meshes(geos, mat)) {
+        mesh.receiveShadow = this.shadows && key !== 'far' && key !== 'slate' && key !== 'towerface';
+        mesh.castShadow = this.shadows && !flat && !/^frame|^txt|^lamp|^floor|^walk|^asph|^lawn|^cardboard|^target/.test(key);
+        group.add(mesh);
+      }
     }
 
     // ---- containers: corrugated body (instanced, tinted) + steel frame (instanced)

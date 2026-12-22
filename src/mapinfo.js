@@ -7,9 +7,9 @@ export const MAP_INFO = {
   oldtown: { name: 'Old Town', max: 12 },
   city: { name: 'Midtown', max: 12 },
   whiteout: { name: 'Whiteout', max: 12 },
-  resort: { name: 'Resort', max: 12 },
+  resort: { name: 'Coral Bay', max: 12 },
   foundry: { name: 'Foundry', max: 12 },
-  railyard: { name: 'Rail Yard', max: 16 },
+  railyard: { name: 'Railyard', max: 16 },
   airbase: { name: 'Airbase', max: 16 }
 };
 export const MAP_NAMES = Object.fromEntries(Object.entries(MAP_INFO).map(([id, m]) => [id, m.name]));

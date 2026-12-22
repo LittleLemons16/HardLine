@@ -3,18 +3,23 @@
 import * as THREE from 'three';
 
 const EPS = 1e-4;
+const CELL = 4, REACH = 1.2, NONE = [];
+const cellKey = (i, j) => (i + 4096) * 8192 + j + 4096;
 
 export class Physics {
   constructor() {
     this.boxes = [];
     this.ramps = [];
     this.gravity = 18;
+    this.cells = new Map(); // boxes sorted into map squares, so lookups only touch what is nearby
+    this._ray = 0;
     this._hit = { t: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), collider: null };
   }
 
   clear() {
     this.boxes.length = 0;
     this.ramps.length = 0;
+    this.cells.clear();
   }
 
   addBox(minX, minY, minZ, maxX, maxY, maxZ, data = {}) {
@@ -26,8 +31,18 @@ export class Physics {
       ...data
     };
     this.boxes.push(box);
+    box.ray = 0;
+    for (let i = Math.floor((minX - REACH) / CELL); i <= Math.floor((maxX + REACH) / CELL); i++) {
+      for (let j = Math.floor((minZ - REACH) / CELL); j <= Math.floor((maxZ + REACH) / CELL); j++) {
+        const k = cellKey(i, j), list = this.cells.get(k);
+        if (list) list.push(box); else this.cells.set(k, [box]);
+      }
+    }
     return box;
   }
+
+  // Every box that could touch something up to REACH metres around a point.
+  near(x, z) { return this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE; }
 
   // Ramp rises from h0 at the min edge to h1 at the max edge along `axis`.
   addRamp(minX, maxX, minZ, maxZ, axis, h0, h1, data = {}) {
@@ -54,8 +69,9 @@ export class Physics {
   // Highest walkable surface below maxY under a square footprint.
   groundHeight(x, z, radius, maxY) {
     let h = 0;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    const list = this.near(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       if (!b.active) continue;
       if (x + radius <= b.min.x || x - radius >= b.max.x || z + radius <= b.min.z || z - radius >= b.max.z) continue;
       if (b.max.y <= maxY + EPS && b.max.y > h) h = b.max.y;
@@ -73,8 +89,9 @@ export class Physics {
   topSurface(x, z, radius) {
     let maxTop = 0;
     let minTop = Infinity;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    const list = this.near(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       if (!b.active || b.dynamic || b.min.y > 2.0) continue;
       if (x + radius <= b.min.x || x - radius >= b.max.x || z + radius <= b.min.z || z - radius >= b.max.z) continue;
       if (b.max.y > maxTop) maxTop = b.max.y;
@@ -91,8 +108,9 @@ export class Physics {
 
   pointTop(x, z) {
     let h = 0;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    const list = this.near(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       if (!b.active || b.dynamic || b.min.y > 2.0) continue;
       if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue;
       if (b.max.y > h) h = b.max.y;
@@ -108,8 +126,9 @@ export class Physics {
 
   // True when a character footprint at (x,z) with feet at feetY intersects a blocking box.
   footprintBlocked(x, z, radius, feetY, height, stepHeight) {
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    const list = this.near(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       if (!b.active) continue;
       if (x + radius <= b.min.x || x - radius >= b.max.x || z + radius <= b.min.z || z - radius >= b.max.z) continue;
       if (b.max.y > feetY + stepHeight && b.min.y < feetY + height) return true;
@@ -124,8 +143,9 @@ export class Physics {
 
   _resolveAxis(pos, axis, prev, radius, height, stepHeight) {
     let blocked = false;
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    const list = this.near(pos.x, pos.z);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
       if (!b.active) continue;
       if (b.max.y <= pos.y + stepHeight || b.min.y >= pos.y + height) continue;
       if (pos.x + radius <= b.min.x || pos.x - radius >= b.max.x || pos.z + radius <= b.min.z || pos.z - radius >= b.max.z) continue;
@@ -180,8 +200,9 @@ export class Physics {
     }
     // ceiling
     if (vel.y > 0) {
-      for (let i = 0; i < this.boxes.length; i++) {
-        const b = this.boxes[i];
+      const list = this.near(pos.x, pos.z);
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
         if (!b.active) continue;
         if (pos.x + radius <= b.min.x || pos.x - radius >= b.max.x || pos.z + radius <= b.min.z || pos.z - radius >= b.max.z) continue;
         if (b.min.y > prevY + height - EPS && b.min.y < pos.y + height) {
@@ -246,16 +267,29 @@ export class Physics {
     return ts;
   }
 
-  // Nearest hit against world geometry. Returns shared hit object or null.
+  // Nearest hit against world geometry. Boxes marked `pass` (wire fences) stop people, not bullets. Returns shared hit object or null.
   raycast(origin, dir, maxDist, ignore = null) {
     let best = maxDist;
     let bestCol = null, bestAxis = 0, bestSign = 0, bestPlane = false, bestK = 0;
     const res = { axis: 0, sign: 0, tExit: 0, plane: false, k: 0 };
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
-      if (!b.active || b === ignore) continue;
-      const t = Physics.rayAABB(origin, dir, b.min, b.max, best, res);
-      if (t >= 0 && t < best) { best = t; bestCol = b; bestAxis = res.axis; bestSign = res.sign; bestPlane = false; }
+    // walk the map squares the ray crosses and stop at the first one that holds a hit
+    const id = ++this._ray, sx = dir.x > 0 ? 1 : -1, sz = dir.z > 0 ? 1 : -1;
+    const ax = Math.abs(dir.x) > 1e-9 ? CELL / Math.abs(dir.x) : Infinity, az = Math.abs(dir.z) > 1e-9 ? CELL / Math.abs(dir.z) : Infinity;
+    let ci = Math.floor(origin.x / CELL), cj = Math.floor(origin.z / CELL);
+    let tx = ax === Infinity ? Infinity : ((ci + (sx > 0 ? 1 : 0)) * CELL - origin.x) / dir.x;
+    let tz = az === Infinity ? Infinity : ((cj + (sz > 0 ? 1 : 0)) * CELL - origin.z) / dir.z;
+    for (let n = 0, tIn = 0; n < 400 && tIn <= best; n++) {
+      const list = this.cells.get(cellKey(ci, cj));
+      if (list) for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (b.ray === id) continue;
+        b.ray = id;
+        if (!b.active || b.pass || b === ignore) continue;
+        const t = Physics.rayAABB(origin, dir, b.min, b.max, best, res);
+        if (t >= 0 && t < best) { best = t; bestCol = b; bestAxis = res.axis; bestSign = res.sign; bestPlane = false; }
+      }
+      if (tx === Infinity && tz === Infinity) break;
+      if (tx < tz) { tIn = tx; tx += ax; ci += sx; } else { tIn = tz; tz += az; cj += sz; }
     }
     for (let i = 0; i < this.ramps.length; i++) {
       const r = this.ramps[i];

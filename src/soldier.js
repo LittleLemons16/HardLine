@@ -346,9 +346,20 @@ function shadowOnly(o) {
 const damp = (c, t, l, dt) => c + (t - c) * (1 - Math.exp(-l * dt));
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _pole = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _eu = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), ONE = V(1, 1, 1), DOWN = V(0, -1, 0);
 
+// Every figure in the match, so distant ones can switch to lighter shapes and drop their shadow.
+const RIGS = new Set();
+export function soldierDetail(camera) {
+  const zoom = camera.fov / 70;
+  for (const r of RIGS) {
+    if (r.first || !r.group.parent) continue; const d = r.group.position.distanceTo(camera.position) * zoom, far = d > (r.isFar ? 24 : 27), cast = r.shadows && d < 55;
+    if (far !== r.isFar) { r.isFar = far; r.body.geometry = bodyGeometry(far || r.low); }
+    if (cast !== r.casts) { r.casts = cast; r.group.traverse((o) => { if (o.isMesh) { if (o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = cast && o.userData.cast; } }); }
+  }
+}
+
 export class SoldierRig {
   constructor(team, gunId, { shadows = true, low = false, first = false } = {}) {
-    this.low = low; this.group = new THREE.Group();
+    this.low = low; this.isFar = false; this.casts = shadows; RIGS.add(this); this.group = new THREE.Group();
     this.bones = makeBones(); this.group.add(this.bones[0]); this.group.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(this.bones), mats = teamMats(team);
     const add = (geo, m, cast) => { const o = new THREE.SkinnedMesh(geo, m); o.bind(skeleton, new THREE.Matrix4()); o.castShadow = cast; o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.7); if (first) o.frustumCulled = false; this.group.add(o); return o; };
@@ -362,8 +373,9 @@ export class SoldierRig {
     this.gun = new THREE.Group(); this.group.add(this.gun); this.muzzle = new THREE.Object3D(); this.gun.add(this.muzzle);
     this.pose = newPose(); this.setGun(gunId); this.reset();
   }
-  dispose() { this.skeleton.dispose(); }
+  dispose() { RIGS.delete(this); this.skeleton.dispose(); }
   setGun(id) {
+    this.casts = this.shadows;
     const G = this.G = soldierGun(id, this.low), glove = gloveMaterial();
     for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) o?.removeFromParent();
     const show = (o) => { o.traverse((q) => { if (q.isMesh) { q.castShadow = this.shadows && q.castShadow; } }); return o; };

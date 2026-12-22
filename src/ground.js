@@ -135,6 +135,13 @@ const LAYERS = {
     for (let i = 0; i < 220; i++) { const s = 3 + r() ** 4 * 15; b.stone(r(), r(), s, 2 + s * 0.06, vary(r, P, 0.3), 0.2, 0.25); }
     for (let i = 0; i < 90; i++) b.stroke(b.walk(r(), r(), r() * TAU, 3, 0.012, 0.7), 1.3 + r(), 2.6, vary(r, [[92, 70, 48], [150, 124, 86], [112, 88, 60]], 0.3), 0.95);
   }],
+  // mown lawn: thousands of blades over dark soil
+  grass: [2.4, 2.2, (b) => {
+    const { S, r } = b, n = noise(S, 5, 5, 101), f = noise(S, 200, 2, 102, 0.8);
+    b.fill((i) => { const v = 0.5 + n[i] * 0.4 + (f[i] - 0.5) * 0.4; return [n[i] * 0.8 + f[i] * 0.3, 78 * v, 92 * v, 44 * v, 1]; });
+    const C = [[104, 134, 58], [88, 118, 48], [122, 146, 70], [76, 104, 42], [138, 148, 82], [96, 128, 60]];
+    for (let i = 0; i < 9500; i++) { const l = 0.006 + r() * 0.014; b.stroke(b.walk(r(), r(), r() * TAU, 2, l, 0.6), 1 + r() * 0.8, 1.0 + r() * 1.4, vary(r, C, 0.4), 0.95); }
+  }],
   // trodden dry grass and straw
   straw: [2.6, 2.0, (b) => {
     const { S, r } = b, n = noise(S, 6, 5, 61), f = noise(S, 200, 2, 62, 0.8);
@@ -171,7 +178,7 @@ function layer(name, low) {
   const [map, nrm] = b.textures(relief, low ? 2 : 8), out = { map, nrm, scale: 1 / size }; baked.set(id, out); return out;
 }
 let drift = null; // four unrelated slow noises, stretched to use the full range
-function driftTex() {
+export function driftTex() {
   if (drift) return drift; const S = 256, d = new Uint8Array(S * S * 4);
   [0, 1, 2, 3].forEach((c) => { const n = noise(S, [4, 6, 5, 9][c], 6, 300 + c, 0.55); for (let i = 0; i < n.length; i++) d[i * 4 + c] = clamp((n[i] - 0.5) * 2.1 + 0.5) * 255; });
   return drift = tex(d, S, false, 2);
@@ -184,6 +191,7 @@ const SURFACES = {
   sand: { a: 'sand', b: 'hardpan', cover: -0.12, vary: 1.5, wall: -0.45, wear: 0.7, macro: 0.2, depth: 0.014, wet: 0.7, stain: 0.12, grime: 0.12, litter: { stone: [0xb59a78, 0.3, 0.75], tuft: [0xb09a5a, 0.05, 0.4], leaf: [0x9a7b4a, 0.03, 0.15] }, decals: 'soft' },
   dirt: { a: 'dirt', b: 'straw', cover: -0.18, vary: 1.5, wall: 0.45, wear: -0.7, macro: 0.32, depth: 0.014, wet: 1, stain: 0.3, grime: 0.2, litter: { stone: [0x8f8678, 0.3, 0.6], tuft: [0x7c8a44, 0.14, 0.85], leaf: [0x8c6c3c, 0.12, 0.4] }, decals: 'soft' },
   snow: { a: 'snow', b: 'slush', cover: -0.42, vary: 1.2, wall: -0.5, wear: 1.15, macro: 0.07, depth: 0.02, wet: 0.5, stain: 0.08, grime: 0.05, litter: { stone: [0xe4ebf4, 0.2, 0.5], tuft: [0xa2946a, 0.04, 0.3], leaf: [0x7c6242, 0.03, 0.12] }, decals: 'snow' },
+  grass: { a: 'grass', b: 'dirt', cover: -0.55, vary: 1.1, wall: 0.35, wear: 0, macro: 0.3, depth: 0.012, wet: 0.6, stain: 0.1, grime: 0.1 },
   pave: { a: 'pave', b: 'grit', cover: -0.62, vary: 1.0, wall: 0.7, wear: 0, macro: 0.22, depth: 0.005, wet: 0.8, stain: 0.35, grime: 0.3 }
 };
 const surfaceOf = (key, theme) => ({ ...(SURFACES[key] || SURFACES.asphalt), ...(theme?.ground || {}) });

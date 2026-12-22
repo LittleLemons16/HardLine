@@ -2,6 +2,9 @@
 // keep the builders short; everything is axis-aligned so bots can navigate it.
 import * as THREE from 'three';
 import { TEX, normalOf, roughOf } from './mapkit.js';
+import { basics, paint } from './surfaces.js';
+import { house, row, box, skyline } from './structures.js';
+import * as P from './props.js';
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
 // Extruded shapes arrive non-indexed; give them an index so they merge with the
@@ -18,7 +21,7 @@ const indexed = (g) => {
 export function mats(k) {
   const cn = normalOf('concrete'), cr = roughOf('concrete');
   const tint = (key, color, rough = 0.9, metal = 0.02) => k.mat(key, std({ map: TEX.concrete(), normalMap: cn, roughnessMap: cr, roughness: rough, metalness: metal, color, envMapIntensity: 0.6 }));
-  tint('brick', 0xb86c54); tint('stucco', 0xe9e1cf); tint('slate', 0x828c9a); tint('sandstone', 0xd9c7a0);
+  tint('slate', 0x828c9a); basics(k); paint(k, 'brick'); paint(k, 'stucco'); paint(k, 'sandstone');
   tint('olive', 0x6b7450, 0.78, 0.18); tint('oliveDark', 0x4a5238, 0.8, 0.18); tint('hangar', 0x9ca9b4, 0.55, 0.5); tint('rust', 0x9c5834, 0.7, 0.4);
   k.mat('sand', std({ map: TEX.sand(), normalMap: normalOf('sand'), roughnessMap: roughOf('sand'), color: 0xe0cfa8, roughness: 0.95, envMapIntensity: 0.4 }));
   k.mat('glass', std({ color: 0x101c26, roughness: 0.05, metalness: 0.92, envMapIntensity: 1.8 }));
@@ -53,8 +56,8 @@ export function wreckMats(k) {
 }
 
 const line = (k, x, z, w, d) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, 0.03, z); k.deco(g, 'line'); };
-const stripe = (k, x, z, w, d, key = 'lineWhite') => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, 0.032, z); k.deco(g, key); };
-const road = (k, x0, z0, x1, z1, mark = true) => {
+export const stripe = (k, x, z, w, d, key = 'lineWhite') => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, 0.032, z); k.deco(g, key); };
+export const road = (k, x0, z0, x1, z1, mark = true) => {
   k.decoBox(x1 - x0, 0.03, z1 - z0, (x0 + x1) / 2, 0.015, (z0 + z1) / 2, 'asph');
   if (!mark) return;
   if (z1 - z0 > x1 - x0) for (let z = z0 + 2; z < z1 - 3; z += 6) line(k, (x0 + x1) / 2, z + 1.5, 0.25, 3);
@@ -265,44 +268,10 @@ function cylinder(k, x, z, r, h, key, type = 'tank') {
   const cap = new THREE.CylinderGeometry(r * 0.96, r, 0.5, 20); cap.translate(x, h + 0.25, z); k.deco(cap, 'dark');
 }
 
-// A one-storey shell (collidable walls, doors, windows, roof, interior) with an
-// optional tall block above it for skyline and a rooftop kit.
+const SKIN = { stucco: 'stuccoWhite', olive: 'tinGreen', concrete: 'stuccoGrey', slate: 'brickDark', brick: 'brick', sandstone: 'brickTan' };
 function building(k, cx, cz, w, d, o = {}) {
-  const h = o.h ?? 3.4, key = o.key ?? 'stucco';
-  k.room(cx, cz, w, d, { h, thick: 0.35, key, roof: true, roofKey: o.roofKey ?? 'slate', lintel: 2.7, doors: o.doors || {} });
-  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-  // interior partition + furniture
-  if (o.rooms !== false && w >= 12 && d >= 12) {
-    const px = cx + (o.split ?? 0);
-    k.wall(px, z0 + 0.2, px, z1 - 0.2, { h, thick: 0.25, key, lintel: 2.7, gaps: [{ at: d * 0.3, w: 2.2 }, { at: d * 0.75, w: 2.2 }] });
-    k.wall(x0 + 0.2, cz, px, cz, { h, thick: 0.25, key, lintel: 2.7, gaps: [{ at: (px - x0) * 0.5, w: 2.2 }] });
-    k.crate(x0 + 2, z0 + 2, 1.0); k.crate(x1 - 2, z1 - 2, 1.1); k.crate(px + 2.2, z0 + 1.8, 0.9);
-    k.solid(x1 - 4.5, 0, cz - 1, x1 - 1.5, 0.85, cz + 0.4, 'wood', 'barrier', { minimap: false });
-    k.solid(x0 + 1.2, 0, z1 - 4, x0 + 2.0, 1.9, z1 - 1.2, 'dark', 'rack', { minimap: false });
-  }
-  // upper floors as a solid block (nobody can enter) with window bands
-  if (o.tall) {
-    const top = 3.65 + o.tall;
-    k.solid(x0 - 0.1, 3.65, z0 - 0.1, x1 + 0.1, top, z1 + 0.1, key, 'wall', { minimap: false });
-    for (let y = 4.9; y < top - 0.6; y += 2.6) {
-      k.decoBox(w - 2.4, 1.2, 0.1, cx, y, z0 - 0.15, 'glass'); k.decoBox(w - 2.4, 1.2, 0.1, cx, y, z1 + 0.15, 'glass');
-      k.decoBox(0.1, 1.2, d - 2.4, x0 - 0.15, y, cz, 'glass'); k.decoBox(0.1, 1.2, d - 2.4, x1 + 0.15, y, cz, 'glass');
-    }
-    k.decoBox(w + 0.6, 0.5, d + 0.6, cx, top + 0.25, cz, 'trim');
-    k.solid(cx - 2, top + 0.5, cz - 1.5, cx + 2, top + 2, cz + 1.5, 'dark', 'roof', { minimap: false });
-  } else {
-    // low-rise parapet + roof clutter
-    for (const [bx, bz, bw, bd] of [[cx, z0, w, 0.25], [cx, z1, w, 0.25], [x0, cz, 0.25, d], [x1, cz, 0.25, d]]) k.decoBox(bw, 0.5, bd, bx, h + 0.5, bz, 'trim');
-    k.decoBox(2.2, 1.0, 1.6, cx - w * 0.2, h + 0.75, cz, 'steel'); k.decoBox(0.12, 3, 0.12, cx + w * 0.3, h + 1.7, cz + d * 0.2, 'dark');
-  }
-  // awning over each door that faces out
-  if (o.awning) for (const s of Object.keys(o.doors || {})) {
-    const at = (o.doors[s][0]?.at) || 0;
-    if (s === 's') k.decoBox(3.6, 0.15, 1.4, cx + at, 2.9, z1 + 0.7, 'cloth0');
-    if (s === 'n') k.decoBox(3.6, 0.15, 1.4, cx + at, 2.9, z0 - 0.7, 'cloth1');
-    if (s === 'e') k.decoBox(1.4, 0.15, 3.6, x1 + 0.7, 2.9, cz + at, 'cloth2');
-    if (s === 'w') k.decoBox(1.4, 0.15, 3.6, x0 - 0.7, 2.9, cz + at, 'cloth3');
-  }
+  const long = w >= d, big = w * d > 150;
+  return house(k, cx, cz, w, d, { key: SKIN[o.key] || o.key || 'stuccoWhite', floors: o.tall ? Math.round(o.tall / 3.1) : 0, frame: 'frameDark', trim: 'limestone', lintel: o.key !== 'olive', floor: 'floorTile', roofKey: 'tin', awning: false, walls: o.rooms === false ? [] : big ? [[long ? 'x' : 'z', 0, [0]]] : [], use: o.use || ['office', 'store'], doors: o.doors || {}, pitch: o.pitch, roof: o.roof, sign: o.sign, cornice: o.cornice });
 }
 
 function outdoorScatter(k, spots) {
@@ -314,104 +283,6 @@ function outdoorScatter(k, spots) {
     else if (t === 'tree') k.tree(x, z, 'pine', a || 0.9);
     else if (t === 'lamp') lamp(k, x, z);
   }
-}
-
-// ====================================================================== CITY
-export function buildCity(k) {
-  mats(k);
-  k.perimeter(7, 'concrete');
-  // road network + sidewalks
-  road(k, -7, -90, 7, 90);
-  road(k, -70, 27, 70, 37); road(k, -70, -37, 70, -27);
-  walk(k, 7, -90, 11, 90); walk(k, -11, -90, -7, 90);
-  walk(k, -70, 37, 70, 40); walk(k, -70, 24, 70, 27); walk(k, -70, -40, 70, -37); walk(k, -70, -27, 70, -24);
-  for (let z = -84; z <= 84; z += 14) { if (Math.abs(Math.abs(z) - 32) < 8) continue; lamp(k, 9, z); lamp(k, -9, z + 7); }
-  // plaza fountain
-  cylinder(k, 0, 0, 3.6, 0.9, 'walk', 'barrier');
-  k.decoBox(0.6, 2.2, 0.6, 0, 1.6, 0, 'stucco'); k.decoBox(2.2, 0.15, 2.2, 0, 2.7, 0, 'stucco');
-  for (const [px, pz] of [[-8, -8], [8, 8], [-8, 8], [8, -8]]) { k.solid(px - 1.2, 0, pz - 1.2, px + 1.2, 0.6, pz + 1.2, 'concrete', 'barrier'); k.tree(px, pz, 'pine', 0.7, false); }
-
-  // ----- west side
-  building(k, -35, 62, 36, 40, { key: 'brick', tall: 9, doors: { e: [{ at: -8 }, { at: 8, type: 'window', w: 2 }], n: [{ at: 6 }], s: [{ at: -10 }, { at: 8 }] }, awning: true });
-  building(k, -35, -62, 36, 40, { key: 'stucco', doors: { e: [{ at: 6 }], s: [{ at: -8 }], n: [{ at: 8 }, { at: -9 }], w: [{ at: 0, w: 3 }] }, awning: true });
-  building(k, -46, 10, 24, 28, { key: 'sandstone', tall: 5, doors: { e: [{ at: -6 }, { at: 6 }], n: [{ at: 0 }], s: [{ at: 0 }] } });
-  building(k, -22, -10, 14, 20, { key: 'brick', doors: { n: [{ at: 0 }], s: [{ at: 0 }], e: [{ at: 4 }], w: [{ at: -4 }] } });
-  building(k, -22, 20, 14, 5.5, { key: 'stucco', rooms: false, doors: { e: [{ at: 0 }] } });
-  // ----- east side
-  building(k, 35, 62, 36, 40, { key: 'stucco', doors: { w: [{ at: 8 }, { at: -8 }], n: [{ at: -6 }], s: [{ at: 10 }, { at: -8 }] }, awning: true });
-  building(k, 35, -62, 36, 40, { key: 'slate', roofKey: 'dark', tall: 13, doors: { w: [{ at: -6 }, { at: 8, type: 'window', w: 2 }], s: [{ at: 8 }], n: [{ at: -8 }] } });
-  building(k, 46, -8, 24, 30, { key: 'brick', doors: { w: [{ at: 4 }, { at: -9 }], s: [{ at: 0 }], n: [{ at: 0 }] }, awning: true });
-  building(k, 22, 12, 14, 20, { key: 'sandstone', doors: { n: [{ at: 0 }], s: [{ at: 0 }], w: [{ at: 4 }], e: [{ at: -4 }] } });
-  building(k, 22, -22, 14, 5.5, { key: 'stucco', rooms: false, doors: { w: [{ at: 0 }] } });
-  // rooftop access ramp on the low brick building
-  k.ramp(-15, -9, -20.4, -18.4, 'z', 0, 0.01);
-
-  // ---------- city dressing: neon signs, puddles, crossings, plaza, rooftop kit, skyline
-  textSign(k, 'MIDTOWN', -16.76, 7.4, 50, 7.2, 1.5, 'x', '#ffd34d', '#131519', 1.6);
-  textSign(k, 'OPEN 24H', -16.76, 10.1, 68, 5.6, 1.2, 'x', '#8dff9a', '#0f1812', 1.6);
-  textSign(k, 'HARDLINE', 16.76, 11.0, -54, 8.4, 1.7, '-x', '#ff8a4a', '#161316', 1.7);
-  textSign(k, 'ARENA', 16.76, 13.9, -70, 4.8, 1.3, '-x', '#ff5fa8', '#190f18', 1.6);
-  textSign(k, 'HOTEL', -33.7, 5.95, 10, 5.0, 1.3, 'x', '#6fe2ff', '#101820', 1.6);
-  textSign(k, 'CAFE', -14.76, 2.7, -1.5, 2.8, 0.85, 'x', '#ff6a6a', '#1a1414', 1.5);
-  textSign(k, 'PAWN', 33.8, 2.65, 8, 2.8, 0.85, '-x', '#ffb44d', '#1a1510', 1.5);
-  // crosswalks and stop bars
-  for (const z of [25.4, 38.6, -25.4, -38.6]) for (let x = -5.6; x <= 5.6; x += 1.6) stripe(k, x, z, 0.8, 2.2);
-  for (const s of [-1, 1]) for (const x of [12.4, -12.4]) for (let z = 28.2; z <= 35.8; z += 1.3) stripe(k, x, s * z, 2.2, 0.8);
-  stripe(k, 3.3, 22.4, 6.0, 0.35); stripe(k, -3.3, 41.6, 6.0, 0.35); stripe(k, -3.3, -22.4, 6.0, 0.35); stripe(k, 3.3, -41.6, 6.0, 0.35);
-  // rain puddles reflecting the golden sky
-  // (y = 0.036 keeps them above the 0.03 thick road surface)
-  for (const [x, z, rx, rz, rot] of [[-3.6, 8, 1.7, 0.8, 0.2], [4.0, -10, 1.9, 0.9, -0.2], [2.8, 31, 2.1, 1.0, 0.05], [-22, 33.5, 2.6, 1.0, 0.08], [30, -31, 2.2, 0.9, -0.1], [-4.5, 58, 1.6, 0.8, 0.3], [3.2, -64, 1.8, 0.8, 0.1], [-40, -33, 2.4, 0.9, 0.0], [48, 31.5, 2.0, 0.9, 0.15], [-1.5, -44, 1.5, 0.7, 0.0], [1.8, 78, 1.4, 0.7, 0.2], [-2.4, -80, 1.5, 0.7, -0.1], [-34, 27.5, 1.6, 0.7, 0.1], [36, -27.5, 1.6, 0.7, -0.1]]) k.puddle(x, z, rx, rz, rot, 0.036);
-  // plaza: fountain water, upper bowl, benches and warm lamps
-  k.puddle(0, 0, 3.06, 3.06, 0, 0.925);
-  k.puddle(0, 0, 0.86, 0.86, 0, 2.79);
-  const finial = new THREE.SphereGeometry(0.3, 10, 8); finial.translate(0, 3.05, 0); k.deco(finial, 'stucco');
-  for (const [bx, bz, rot] of [[5.2, 5.2, 0], [-5.2, -5.2, 0], [5.2, -5.2, 0], [-5.2, 5.2, 0]]) {
-    const ca = Math.cos(rot + Math.PI / 4), sa = Math.sin(rot + Math.PI / 4);
-    k.decoBox(1.9, 0.1, 0.55, bx, 0.48, bz, 'wood', rot + Math.PI / 4);
-    k.decoBox(1.9, 0.5, 0.1, bx + ca * 0.28, 0.78, bz - sa * 0.28, 'wood', rot + Math.PI / 4);
-    for (const q of [-0.7, 0.7]) k.decoBox(0.12, 0.46, 0.5, bx + ca * q, 0.23, bz - sa * q, 'dark', rot + Math.PI / 4);
-  }
-  for (const [sx, sz] of [[1, -1], [-1, 1]]) {
-    k.lampPost(sx * 9.2, sz * 12.5, { h: 5.8, dir: sx > 0 ? Math.PI : 0, glowOpacity: 0.6, size: 2.1, light: 9, dist: 17 });
-  }
-  for (const s of [-1, 1]) for (const z of [-66, -44, 46, 68]) k.tree(s * 9.4, z, 'pine', 0.78);
-  // rooftop water tower + antenna on the tall blocks
-  for (const [lx, lz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) k.pipe([-47 + lx * 1.15, 12.65, 72 + lz * 1.15], [-47 + lx, 17.7, 72 + lz], 0.09, 'steel', 6);
-  { const tank = new THREE.CylinderGeometry(2.4, 2.4, 4.0, 16); tank.translate(-47, 19.7, 72); k.deco(tank, 'wood');
-    const lid = new THREE.ConeGeometry(2.6, 1.5, 16); lid.translate(-47, 22.45, 72); k.deco(lid, 'rust'); }
-  k.pipe([35, 16.65, -56], [35, 25.5, -56], 0.09, 'steel', 6);
-  k.decoBox(0.28, 0.28, 0.28, 35, 25.6, -56, 'lampRed'); k.glow(35, 25.6, -56, 0xff4a3a, 2.6, 0.8);
-  k.pipe([16.9, 12.65, 78], [16.9, 20.5, 78], 0.08, 'steel', 6); k.decoBox(0.24, 0.24, 0.24, 16.9, 20.6, 78, 'lampRed'); k.glow(16.9, 20.6, 78, 0xff4a3a, 2.2, 0.7);
-  // hazy skyline ring around the district
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2 + 0.07;
-    const rx = 88 + (i % 4) * 14, rz = 108 + ((i * 3) % 5) * 13;
-    const bw = 11 + (i * 7) % 16, bd = 11 + (i * 5) % 15, bh = 18 + ((i * 13) % 46);
-    const x = Math.cos(a) * rx, z = Math.sin(a) * rz;
-    k.decoBox(bw, bh, bd, x, bh / 2, z, i % 3 ? 'slate' : 'far', a);
-    if (bh > 36 && i % 2 === 0) {
-      for (let y = 6; y < bh - 4; y += 5.2) {
-        k.decoBox(bw * 0.84, 0.85, bd + 0.14, x, y, z, i % 4 ? 'glass' : 'windowCool', a);
-        k.decoBox(bw + 0.14, 0.85, bd * 0.84, x, y, z, i % 4 ? 'glass' : 'windowCool', a);
-      }
-    }
-    if (i % 6 === 0) { k.pipe([x, bh, z], [x, bh + 9, z], 0.12, 'dark', 4); k.decoBox(0.4, 0.4, 0.4, x, bh + 9.1, z, 'lampRed'); k.glow(x, bh + 9.1, z, 0xff4030, 3.4, 0.6); }
-  }
-
-  // street life
-  const cars = [[3.5, 55, 1, 'carA'], [-3.5, 41, 1, 'carC'], [3.5, 17, 1, 'carB'], [-3.5, -20, 1, 'carD'], [3.5, -45, 1, 'carE'], [-3.5, -68, 1, 'carA'], [3.5, 74, 1, 'carD'],
-    [-20, 32, 0, 'carB'], [26, 32, 0, 'carC'], [-45, -32, 0, 'carE'], [50, -32, 0, 'carA'], [-58, 32, 0, 'carD'], [62, 32, 0, 'carB']];
-  for (const [x, z, az, m] of cars) car(k, x, z, !!az, m);
-  car(k, -3.5, -2, true, 'carC', true); // stranded bus
-  outdoorScatter(k, [['bag', -4, 24, 1], ['bag', 4, 24, 1], ['bag', -4, -24, 1], ['bag', 4, -24, 1], ['bar', -14, 33, 1], ['bar', 14, 31, 1], ['bar', -14, -31, 1], ['bar', 14, -33, 1],
-    ['barrel', -14, 6], ['barrel', 14, -10], ['barrel', 30, 22], ['barrel', -30, -24], ['barrel', 60, -42], ['barrel', -60, 44],
-    ['crate', -62, 60], ['crate', -62, 62.4, 1.0], ['crate', 62, -60], ['crate', 60.6, -60, 1.0], ['crate', -60, -20], ['crate', 62, 20],
-    ['tree', -62, 12], ['tree', -62, -12], ['tree', 62, 4], ['tree', 62, -22], ['tree', -62, 80], ['tree', 62, -80]]);
-  for (const s of [-1, 1]) { // alley dumpsters and stacks behind the big blocks
-    k.solid(-59, 0, s * 45 - 0.9, -57.4, 1.3, s * 45 + 0.9, 'rust', 'barrier'); k.solid(58, 0, s * 52 - 0.9, 59.6, 1.3, s * 52 + 0.9, 'rust', 'barrier');
-    k.container(-64, 0, s * 66, false, 0x2d4f7c); k.container(64, 0, -s * 70, false, 0x8a3324);
-  }
-  for (const [x, z] of [[0, 86], [-4, 86], [4, 86], [-10, 84], [10, 84], [-62, 76], [62, 76], [-62, 52], [62, 56], [0, 80], [-6, 80], [6, 80]]) k.spawnPair(x, z);
 }
 
 // Parked twin-engine fighter: lathe-turned fuselage, bubble canopy, swept wing
@@ -518,7 +389,9 @@ export function buildAirbase(k) {
   const hangar = (cx, cz, faceX) => {
     const w = 30, d = 22, h = 7.5;
     const doors = faceX > 0 ? { e: [{ at: 0, w: 16 }], n: [{ at: 8 }], s: [{ at: -8 }] } : { w: [{ at: 0, w: 16 }], n: [{ at: -8 }], s: [{ at: 8 }] };
-    k.room(cx, cz, d, w, { h, thick: 0.4, key: 'hangar', roof: true, roofKey: 'hangar', lintel: 6.5, doors: { ...doors } });
+    paint(k, 'tin'); paint(k, 'tinBlue'); k.room(cx, cz, d, w, { h, thick: 0.4, key: 'tin', roof: true, roofKey: 'tin', lintel: 6.5, doors: { ...doors } });
+    k.decoBox(d - 0.9, 0.05, w - 0.9, cx, 0.03, cz, 'walk'); for (let i = -2; i <= 2; i++) { k.decoBox(0.2, 0.2, w - 1, cx + i * 4.4, h - 0.5, cz, 'gun'); for (let q = -13; q < 13; q += 2.6) k.pipe([cx + i * 4.4, h - 0.5, cz + q], [cx + i * 4.4, h - 0.02, cz + q + 1.3], 0.05, 'gun', 5); k.decoBox(0.3, 0.1, 1.6, cx + i * 4.4, h - 0.7, cz, 'lampCool'); }
+    for (let q = -14; q <= 14; q += 4) for (const e of [-1, 1]) k.decoBox(0.3, h, 0.3, cx + e * (d / 2 - 0.55), h / 2, cz + q, Math.abs(q) < 9 && e === faceX ? 'dark' : 'gun');
     k.decoBox(d + 1, 0.8, w + 1, cx, h + 0.7, cz, 'trim');
     for (let i = -3; i <= 3; i++) k.decoBox(0.5, 0.2, w, cx + i * 3, h + 0.35, cz, 'steel');
     // skylights, door portal frame and interior lamps
@@ -528,8 +401,7 @@ export function buildAirbase(k) {
     k.decoBox(0.7, 0.7, 17.2, fx, 6.9, cz, 'paint');
     k.glow(cx - faceX * 3, 6.4, cz - 4.5, 0xffd9a8, 3.4, 0.5); k.glow(cx - faceX * 3, 6.4, cz + 4.5, 0xffd9a8, 3.4, 0.5);
     // interior: workshop benches, tool racks, an engine on a stand
-    k.solid(cx - 3, 0, cz - 9, cx + 3, 1.0, cz - 7.5, 'steel', 'rack', { minimap: false });
-    k.solid(cx - 3, 0, cz + 7.5, cx + 3, 1.0, cz + 9, 'steel', 'rack', { minimap: false });
+    P.shelf(k, cx - 2, cz - 13.8, 0, 3.6); P.shelf(k, cx + 3, cz - 13.8, 0, 3.6); P.rack(k, cx - 1, cz + 13.6, 0, 5); P.forklift(k, cx + faceX * 6, cz + 10.6, 1); P.machine(k, cx - faceX * 8.6, cz - 9, 1, 0); P.drums(k, cx + faceX * 7, cz - 11.4, 4); P.pallets(k, cx - faceX * 8.6, cz + 10, 5, true); P.generator(k, cx, cz - 6, 1);
     k.crate(cx - faceX * 7, cz - 3, 1.4); k.crate(cx - faceX * 7, cz + 3, 1.0); k.barrel(cx - faceX * 8, cz + 6);
     k.solid(cx - 1.2, 0, cz - 1.2, cx + 1.2, 1.6, cz + 1.2, 'rust', 'vehicle');
   };
@@ -539,10 +411,10 @@ export function buildAirbase(k) {
   for (const [x, z] of [[-24, 36], [24, -36], [-26, -8], [26, 6], [-24, 74], [24, -76]]) plane(k, x, z);
 
   // control tower + ops building
-  building(k, 42, 4, 12, 12, { key: 'concrete', tall: 12, doors: { w: [{ at: 0 }], s: [{ at: 0 }] }, rooms: false });
-  k.decoBox(14, 2.2, 14, 42, 18.2, 4, 'glass'); k.decoBox(14.08, 0.6, 14.08, 42, 18.25, 4, 'windowCool'); k.decoBox(15, 0.5, 15, 42, 19.5, 4, 'dark'); k.decoBox(0.15, 4, 0.15, 44, 21.8, 4, 'steel');
-  for (const [cx, cz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) k.decoBox(0.22, 2.2, 0.22, 42 + cx, 18.2, 4 + cz, 'dark');
-  k.decoBox(0.3, 0.3, 0.3, 44, 23.9, 4, 'lampRed'); k.glow(44, 23.9, 4, 0xff4a3a, 2.8, 0.8);
+  building(k, 44, -10, 12, 12, { key: 'concrete', tall: 12, doors: { w: [{ at: 0 }], s: [{ at: 0 }] }, rooms: false });
+  k.decoBox(14, 2.2, 14, 44, 18.6, -10, 'glass'); k.decoBox(14.08, 0.6, 14.08, 44, 18.65, -10, 'windowCool'); k.decoBox(15, 0.5, 15, 44, 19.9, -10, 'dark'); k.decoBox(0.15, 4, 0.15, 46, 22.2, -10, 'steel');
+  for (const [cx, cz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) k.decoBox(0.22, 2.2, 0.22, 44 + cx, 18.6, -10 + cz, 'dark');
+  k.decoBox(0.3, 0.3, 0.3, 46, 24.3, -10, 'lampRed'); k.glow(46, 24.3, -10, 0xff4a3a, 2.8, 0.8);
 
   // ---------- airbase dressing: runway lights, apron lamps, fuel farm piping, horizon peaks, silhouettes
   for (let z = -84; z <= 84; z += 12) for (const s of [-1, 1]) {
@@ -573,8 +445,8 @@ export function buildAirbase(k) {
   k.solid(16.0, 0, 77.8, 16.4, 7.2, 78.2, 'steel', 'pole', { minimap: false });
   // distant ridges and far silhouettes beyond the walls
   for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + 0.17, r = 138 + (i % 4) * 17;
-    const rad = 42 + (i % 5) * 10, hgt = 15 + (i % 6) * 4.5;
+    const a = (i / 24) * Math.PI * 2 + 0.17;
+    const rad = 42 + (i % 5) * 10, hgt = 22 + (i % 6) * 8, r = 125 + rad * 1.4 + (i % 4) * 12;
     const c = new THREE.ConeGeometry(rad, hgt, 9);
     c.rotateY(a * 1.3 + i * 0.7); c.scale(1.4, 1, 0.9);
     c.translate(Math.cos(a) * r, hgt / 2 - 2, Math.sin(a) * r * 1.08); k.deco(c, i % 2 ? 'far' : 'slate');
@@ -584,7 +456,7 @@ export function buildAirbase(k) {
   k.decoBox(7, 20, 7, -78, 10, -78, 'far'); k.decoBox(10, 3.2, 10, -78, 21.4, -78, 'slate'); k.pipe([-78, 23, -78], [-78, 31, -78], 0.14, 'dark', 4); k.glow(-78, 31.1, -78, 0xff4a3a, 3.0, 0.6);
   k.decoBox(8, 24, 8, 84, 12, 88, 'far'); k.decoBox(11, 3.4, 11, 84, 25.5, 88, 'slate'); k.pipe([84, 27, 88], [84, 35, 88], 0.14, 'dark', 4); k.glow(84, 35.1, 88, 0xff4a3a, 3.0, 0.6);
   car(k, -28, 64, true, 'paint', true);
-  building(k, 56, 12, 14, 16, { key: 'olive', roofKey: 'olive', doors: { w: [{ at: -4 }], n: [{ at: 0 }] } });
+  building(k, 61, -14, 14, 16, { key: 'olive', roofKey: 'olive', doors: { w: [{ at: -4 }], n: [{ at: 0 }] } });
   building(k, -56, -50, 16, 14, { key: 'olive', roofKey: 'olive', doors: { e: [{ at: 0 }], s: [{ at: 4 }] } });
   building(k, -56, 18, 14, 22, { key: 'sandstone', doors: { e: [{ at: 0 }, { at: -6, type: 'window', w: 2 }], n: [{ at: 0 }] } });
   building(k, 56, 70, 18, 14, { key: 'sandstone', doors: { w: [{ at: 0 }], n: [{ at: -5 }] } });
@@ -597,11 +469,17 @@ export function buildAirbase(k) {
   const dish = new THREE.SphereGeometry(3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); dish.rotateX(Math.PI / 3); dish.translate(-15, 7, -1); k.deco(dish, 'jet');
   // defensive positions: sandbag nests & hesco walls along the runway edges
   for (const s of [-1, 1]) {
-    for (const z of [-62, -30, 0, 30, 62]) { sandbags(k, s * 14, z, false, 4.5); sandbags(k, s * 14 - s * 2.4, z + 2.5, true, 3.2); }
+    for (const z of [-62, -30, 0, 30, 62]) { if (Math.abs(z) === 30) P.hesco(k, s * 14, z, 4, false); else sandbags(k, s * 14, z, false, 4.5); sandbags(k, s * 14 - s * 2.4, z + 2.5, true, 3.2); }
     for (const x of [-68, 68]) k.barrier(x - s * 0, s * 20, false, 8, 1.6, 1.2, 'sand');
     k.barrier(s * 30, 56, true, 8, 1.6, 1.2, 'sand'); k.barrier(s * 30, -56, true, 8, 1.6, 1.2, 'sand');
     car(k, s * 36, 28, false, 'olive', false); car(k, s * 22, -50, true, 'olive', false);
     k.container(s * 32, 0, -4, false, 0x5a6670); k.container(s * 32, 0, 14, false, 0x3d6b3a);
+  }
+  for (const s of [-1, 1]) {
+    // tent camp, motor pool and a watchtower in each empty corner
+    P.tent(k, 38 * s, 62 * s, 6, 9); P.tent(k, 38 * s, 74 * s, 6, 9); P.hesco(k, 45 * s, 56 * s, 4, true); P.watchtower(k, 70 * s, 86 * s, 0); P.watchtower(k, -72 * s, 88 * s, 0); P.generator(k, 32.4 * s, 68 * s, 0); P.portaloo(k, 46 * s, 80 * s, 0); P.portaloo(k, 47.6 * s, 80 * s, 0); P.pallets(k, 30 * s, 82 * s, 5, true); P.spool(k, 28 * s, 36 * s, 0); P.drums(k, 47 * s, 34 * s, 4, 'plasticBlue');
+    P.fence(k, 22 * s, 52.6 * s, 30 * s, 52.6 * s, 2.4, { barb: true }); P.fence(k, 62 * s, 30 * s, 62 * s, 37 * s, 2.4, { barb: true }); P.pallets(k, -20 * s, 53 * s, 4, true); P.forklift(k, -24 * s, 55 * s, 1); for (let i = 0; i < 4; i++) P.cone(k, 13.4 * s, (8 + i * 1.6) * s); P.hesco(k, 34 * s, -24 * s, 4, false); P.hesco(k, -31 * s, 26 * s, 4, true);
+    for (const z of [-60, 0, 60]) P.fence(k, 79.4 * s, z - 28, 79.4 * s, z + 28, 5.6, { barb: true, solid: false }); for (const x of [-52, 0, 52]) P.fence(k, x - 26, 94.4 * s, x + 26, 94.4 * s, 5.6, { barb: true, solid: false });
   }
   car(k, 30, 60, true, 'olive', true); car(k, -30, -64, true, 'olive', true);
   outdoorScatter(k, [['barrel', -14, 20], ['barrel', 14, -20], ['barrel', 36, -14], ['barrel', -36, 14], ['crate', 20, 70], ['crate', 21.4, 70, 1.0], ['crate', -20, -70], ['crate', -21.4, -70, 1.0],
@@ -617,15 +495,15 @@ export function buildFoundry(k) {
   walk(k, -65, 8, 65, 11); walk(k, -65, -11, 65, -8);
   // main factory hall
   const hall = (cx, cz, w, d, h) => {
-    k.room(cx, cz, w, d, { h, thick: 0.5, key: 'rust', roof: true, roofKey: 'hangar', lintel: 5.5,
+    k.room(cx, cz, w, d, { h, thick: 0.5, key: paint(k, 'brick'), roof: true, roofKey: 'hangar', lintel: 5.5,
       doors: { n: [{ at: -9, w: 6 }, { at: 9, w: 6 }], s: [{ at: -9, w: 6 }, { at: 9, w: 6 }], e: [{ at: 0, w: 4 }], w: [{ at: 0, w: 4 }] } });
     // sawtooth roof ribs
     for (let x = cx - w / 2 + 3; x < cx + w / 2; x += 6) k.decoBox(0.4, 1.6, d, x, h + 1.2, cz, 'steel');
     // machine lines
-    for (const dz of [-14, -5, 5, 14]) for (const dx of [-11, 0, 11]) {
-      k.solid(cx + dx - 2.2, 0, cz + dz - 1.2, cx + dx + 2.2, 1.7, cz + dz + 1.2, dz % 2 ? 'steel' : 'paint', 'rack', { minimap: true });
-      k.decoBox(1.2, 1.2, 1.2, cx + dx + 0.5, 2.3, cz + dz, 'dark');
-    }
+    let mi = 0; for (const dz of [-13, -5, 5, 13]) for (const dx of [-11, 0, 11]) P.machine(k, cx + dx, cz + dz, (mi % 2) * 2, mi++);
+    P.pallets(k, cx - 6, cz - 9, 5, true); P.pallets(k, cx + 6, cz + 9, 5, true); P.drums(k, cx + 17, cz - 6, 4, 'plasticBlue'); P.drums(k, cx - 16, cz + 6, 4, 'plasticBlue'); P.forklift(k, cx + 6, cz - 1, 0);
+    // tall windows and brick piers on every outside wall
+    for (const s of [-1, 1]) { for (const q of [-19, -15.4, 0, 15.4, 19]) { box(k, 2.4, 3.6, 0.1, cx + q, 4.6, cz + s * (d / 2 + 0.28), 'pane'); for (const e of [-0.8, 0, 0.8]) box(k, 0.07, 3.6, 0.1, cx + q + e, 4.6, cz + s * (d / 2 + 0.32), 'frameDark'); for (const e of [-0.9, 0, 0.9]) box(k, 2.4, 0.07, 0.1, cx + q, 4.6 + e, cz + s * (d / 2 + 0.32), 'frameDark'); box(k, 2.9, 0.3, 0.3, cx + q, 2.7, cz + s * (d / 2 + 0.3), 'trim'); } for (const q of [-21.6, -13, -5, 5, 13, 21.6]) box(k, 0.8, h + 0.4, 0.6, cx + q, h / 2 + 0.2, cz + s * (d / 2 + 0.3), 'brick'); for (const q of [-15, -9, 9, 15]) { box(k, 0.1, 3.6, 2.4, cx + s * (w / 2 + 0.28), 4.6, cz + q, 'pane'); for (const e of [-0.8, 0, 0.8]) box(k, 0.1, 3.6, 0.07, cx + s * (w / 2 + 0.32), 4.6, cz + q + e, 'frameDark'); for (const e of [-0.9, 0, 0.9]) box(k, 0.1, 0.07, 2.4, cx + s * (w / 2 + 0.32), 4.6 + e, cz + q, 'frameDark'); } }
     // overhead gantry rails + hook block
     k.decoBox(w - 1, 0.5, 0.5, cx, h - 1.2, cz - d / 2 + 1.2, 'steel'); k.decoBox(w - 1, 0.5, 0.5, cx, h - 1.2, cz + d / 2 - 1.2, 'steel');
     k.decoBox(0.7, 0.7, d - 2, cx + 6, h - 1.0, cz, 'paint'); k.decoBox(0.25, 2.2, 0.25, cx + 6, h - 2.3, cz + 3, 'dark');
@@ -666,11 +544,11 @@ export function buildFoundry(k) {
     for (const dx of [-0.72, 0.72]) k.decoBox(0.08, 0.14, 150, tx + dx, 0.07, 0, 'steel');
     for (let z = -74.5; z <= 74.5; z += 0.9) k.decoBox(2.2, 0.08, 0.24, tx, 0.04, z, 'bark');
   }
-  k.solid(-59.3, 0.4, -12, -56.7, 2.4, -2, 'rust', 'vehicle'); k.solid(-59.3, 0.4, 2, -56.7, 2.4, 12, 'rust', 'vehicle');
-  k.solid(56.7, 0.4, -12, 59.3, 2.4, -2, 'steel', 'vehicle'); k.solid(56.7, 0.4, 2, 59.3, 2.4, 12, 'steel', 'vehicle');
-  for (const tx of [-58, 58]) for (const [z0, z1] of [[-12, -2], [2, 12]]) {
-    k.decoBox(2.86, 0.5, 10, tx, 2.72, (z0 + z1) / 2, 'steel');
-    k.decoBox(3.0, 0.2, 10.3, tx, 2.98, (z0 + z1) / 2, 'dark');
+  P.railcar(k, -58, -7, 'hopper', 'tinRust', false, 10); P.railcar(k, -58, 7, 'open', 'tinRed', false, 10); P.railcar(k, 58, -7, 'open', 'tinBlue', false, 10); P.railcar(k, 58, 7, 'hopper', 'tinRust', false, 10); P.railcar(k, -58, 34, 'flat'); P.railcar(k, 58, -38, 'flat');
+  for (const s of [-1, 1]) {
+    P.fence(k, 28 * s, 20 * s, 28 * s, 30 * s, 2.4); P.spool(k, 30 * s, 52 * s, 0); P.spool(k, 32 * s, 53 * s, 1); P.pallets(k, -30 * s, 52 * s, 6); P.pallets(k, 30 * s, -20 * s, 5, true); P.drums(k, -30 * s, 18 * s, 4); P.generator(k, 30 * s, 40 * s, 0); P.scaffold(k, -24.6 * s, 13 * s, 1, 3, 3); P.forklift(k, 34 * s, 62 * s, 1); P.portaloo(k, 62 * s, 74 * s, 0); for (let i = 0; i < 4; i++) P.cone(k, (18 + i * 1.8) * s, 9 * s); P.rack(k, -20 * s, 58 * s, 0, 5); P.waterTower(k, -28 * s, 76 * s, 0.8, 'tinRust');
+    row(k, s > 0 ? 'w' : 'e', 64.8 * s, -78, [[26, { key: 'brickDark', floors: 1, front: ['roller', 'window'] }], [30, { key: 'tinRust', floors: 2, bay: 5, front: ['roller'] }], [40, { key: 'brick', floors: 2, cornice: true, front: ['window', 'door'] }], [30, { key: 'tin', floors: 1, bay: 5, front: ['roller'] }], [28, { key: 'brickTan', floors: 2, front: ['window', 'roller'] }]], 9);
+    row(k, s > 0 ? 'n' : 's', 84.8 * s, -62, [[30, { key: 'brick', floors: 2, cornice: true, front: ['window', 'door'] }], [34, { key: 'tinBlue', floors: 1, bay: 5, front: ['roller'] }], [28, { key: 'brickDark', floors: 3, front: ['window', 'roller'] }], [30, { key: 'tinRust', floors: 1, bay: 5, front: ['roller'] }]], 9);
   }
   car(k, -33, 12, false, 'carE', false); car(k, 33, -12, false, 'carB', false); car(k, 12, 60, true, 'carD', true); car(k, -12, -60, true, 'carC', true);
 
@@ -700,13 +578,6 @@ export function buildFoundry(k) {
     const s2 = new THREE.CylinderGeometry(1.25, 1.5, 24, 12); s2.translate(sx2, 12, sz2); k.deco(s2, 'steel');
     k.decoBox(0.24, 0.24, 0.24, sx2, 24.2, sz2, 'lampRed'); k.glow(sx2, 24.2, sz2, 0xff4a3a, 2.2, 0.6);
   }
-  // lit office windows
-  for (const x of [-48, -44.5, -41, -36.5]) k.window(x, 1.85, 36.2, 1.5, 1.0, 'z', false);
-  for (const x of [-49.4, -42.4]) k.window(x, 1.85, 19.8, 1.5, 1.0, 'z', false);
-  for (const z of [-31.5, -26.5, -22]) k.window(52.2, 1.85, z, 1.5, 1.0, 'x', false);
-  for (const x of [41, 44.5, 48, 49.3]) k.window(x, 1.85, -36.2, 1.5, 1.0, 'z', true);
-  for (const x of [42.4, 47.2]) k.window(x, 1.85, -19.8, 1.5, 1.0, 'z', false);
-  for (const [x, z] of [[33.72, 28.5], [33.72, 31.5], [-33.72, -28.5], [-33.72, -31.5]]) k.decoBox(0.1, 1.05, 1.7, x, 5.25, z, 'windowGlow');
   // rain puddles on the apron reflecting dusk sky
   // (apron puddles sit on the road slab at y = 0.036, the rest on bare ground)
   for (const [x, z, rx, rz, rot] of [[-44, 3, 2.6, 1.1, 0.1], [-28, -4, 2.0, 0.9, -0.2], [-11, 2.5, 2.4, 1.0, 0.05], [6, -3, 2.2, 0.9, 0.15], [20, 4, 2.6, 1.0, -0.1], [36, -2, 2.0, 0.9, 0.2], [52, 3, 2.0, 0.8, 0.0], [-56, -3, 2.0, 0.8, 0.1], [0, 15, 1.5, 0.7, 0.2], [-14, -20, 1.4, 0.7, -0.2], [16, 22, 1.4, 0.7, 0.1], [-16, 46, 1.8, 0.8, 0.1], [16, -46, 1.8, 0.8, -0.1], [40, 68, 2.2, 0.9, 0.1], [-40, -68, 2.2, 0.9, -0.1]]) k.puddle(x, z, rx, rz, rot, Math.abs(z) <= 4.5 ? 0.036 : 0.022);
@@ -729,11 +600,7 @@ export function buildFoundry(k) {
   for (const [x, z, h] of [[92, -24, 46], [-88, 34, 42], [26, 116, 50], [-40, -114, 44], [74, 96, 38]]) {
     const st = new THREE.CylinderGeometry(1.5, 2.0, h, 10); st.translate(x, h / 2, z); k.deco(st, 'slate'); k.decoBox(0.34, 0.34, 0.34, x, h + 0.3, z, 'lampRed'); k.glow(x, h + 0.3, z, 0xff4a3a, 4.2, 0.65);
   }
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2 + 0.19, r = 84 + (i % 4) * 14;
-    const bw = 12 + (i * 7) % 16, bd = 12 + (i * 5) % 14, bh = 12 + ((i * 11) % 30);
-    k.decoBox(bw, bh, bd, Math.cos(a) * r, bh / 2, Math.sin(a) * r * 1.15, i % 3 ? 'slate' : 'far', a);
-  }
+  skyline(k, 36, 128, 150, 14, 52, { seed: 23 });
   outdoorScatter(k, [['barrel', -18, 20], ['barrel', -18, 22], ['barrel', 18, -20], ['barrel', 18, -22], ['barrel', 34, 50], ['barrel', -34, -50], ['crate', 8, 52], ['crate', 8, 53.4, 1.0], ['crate', -8, -52], ['crate', -8, -53.4, 1.0],
     ['bag', -10, 20, 1], ['bag', 10, -20, 1], ['bag', 30, 14, 0], ['bag', -30, -14, 0], ['bar', 0, 26, 1], ['bar', 0, -26, 1], ['lamp', 24, 70, 0, 1], ['lamp', -24, -70, 0, 1], ['tree', 62, 40], ['tree', -62, -40]]);
   for (const [x, z] of [[0, 81], [-6, 81], [6, 81], [-14, 78], [14, 78], [-30, 78], [30, 78], [-62, 70], [62, 70], [-62, 56], [62, 56], [-36, 74]]) k.spawnPair(x, z);
