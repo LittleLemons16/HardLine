@@ -52,7 +52,8 @@
         <div class="ks" id="ks-mortar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg><span class="ks-pips"></span><span class="ks-now">Mortar ready</span></div>
       </div>
 
-      <div id="zm" class="hidden"><div class="zr"></div><div class="zp"><b>500</b><i></i></div><div class="zk"></div><div class="zu"></div></div>
+      <div id="zm" class="hidden"><div class="zr"></div><div class="zp"><b>500</b><div class="zf"></div></div><div class="zk"></div><div class="zu"></div><div class="zo"></div></div>
+      <div id="zboss" class="gone"><span>The Warden</span><div><i></i></div></div>
       <div id="scorebar">
         <div class="you"><b id="score-you">0</b><div class="sbar"><i id="bar-you"></i></div></div>
         <div class="mid"><div id="match-timer">10:00</div><div class="limit">to <span id="score-limit">30</span></div></div>
@@ -116,6 +117,7 @@
       <button class="tbtn" id="t-chat" data-action="chat" aria-label="Quick chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500h16v11H11l-4.500 4v-4H4z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.600"/></svg></button>
       <button class="tbtn" id="t-pause" data-action="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></svg></button>
     </div>
+    <button id="zt" class="gone" aria-label="Drink your tonic"></button>
 
     <!-- ================= HUD EDITOR ================= -->
     <div id="hud-editor" class="hidden">
@@ -176,9 +178,12 @@
                 <ul>
                   <li><b>Windows</b> Zombies pull the boards off. Hold use to nail them back and earn points.</li>
                   <li><b>Points</b> Every hit and kill pays. Spend them on doors, wall guns and the mystery crate.</li>
-                  <li><b>Power</b> Find the switch in the Generator Room. It runs the perks, the shock trap and the Forge.</li>
-                  <li><b>Perks</b> Six machines, and you can carry four. Second Wind gets you up when you play alone.</li>
-                  <li><b>Down</b> Teammates can pick you up, and you can pick them up. If nobody can, it is over.</li>
+                  <li><b>Power</b> Find the switch in the Generator Room. It wakes the perks, the trap, the rift and the Forge.</li>
+                  <li><b>The Forge</b> Turns any gun into something stronger, with a new name and a special effect. Twice.</li>
+                  <li><b>Perks</b> Ten machines, and you can carry four. Second Wind gets you up when you play alone.</li>
+                  <li><b>Tonics</b> A surprise drink from the cart. Keep it for the right moment, then press 4.</li>
+                  <li><b>The Warden</b> Comes every tenth round. And they say the ravens know a secret.</li>
+                  <li><b>Friends</b> Host a room in Multiplayer and pick Zombies to play together online.</li>
                 </ul>
               </div>
             </div>
@@ -236,12 +241,14 @@
               <div class="panel">
                 <h2>Match <span id="on-cfg-who" class="note"></span></h2>
                 <div id="on-cfg" class="on-cfg">
-                  <div id="on-map" class="map-cards small"></div>
+                  <div id="on-mode" class="on-modes"></div>
+                  <div id="on-zm" class="on-zm gone"><img src="./maps/ravenmoor.jpg" alt="Ravenmoor at night"><p><b>Everyone against the horde.</b> Share Ravenmoor, pick each other up, and see how many rounds you last. Friends can join while you play.</p></div>
+                  <div id="on-vs"><div id="on-map" class="map-cards small"></div>
                   <h3>First team to</h3><div id="on-limit" class="seg"></div>
                   <h3>Time of day</h3><div id="on-time" class="seg"></div>
                   <h3>Weather</h3><div id="on-sky" class="seg"></div>
-                  <h3>Enemy bots</h3><div id="on-bots" class="seg"></div>
-                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div>
+                  <div id="on-bots-box"><h3>Enemy bots</h3><div id="on-bots" class="seg"></div></div>
+                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div></div>
                 </div>
                 <div id="on-cfg-view" class="cfg-view"></div>
               </div>

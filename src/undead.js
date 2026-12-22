@@ -63,8 +63,12 @@ function build(low) {
   const weave = normalFrom('weave', 0.5).clone(); weave.repeat.set(20, 20); weave.needsUpdate = true;
   mats = {
     body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: weave, envMapIntensity: 0.55 }), burnt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: weave, color: 0x5a3a30, emissive: 0x5a1600, emissiveIntensity: 0.3, envMapIntensity: 0.4 }), brute: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, normalMap: weave, color: 0xb08c86, envMapIntensity: 0.6 }),
+boss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, normalMap: weave, color: 0xa09db8, emissive: 0x0c0418, emissiveIntensity: 0.3, envMapIntensity: 0.8 }), ice: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1, color: 0xb8ecff, emissive: 0x1f5a78, emissiveIntensity: 0.9, envMapIntensity: 1.6 }), fire: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: weave, color: 0x4a2c20, emissive: 0xb83a08, emissiveIntensity: 0.55 }), violet: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 0.6, 3.4) }),
     eyes: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.5, 0.35) }), hot: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.7, 0.1) }), red: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.25, 0.2) })
   };
+  // a thin edge of moonlight, so a dark shape in a dark room can still be read
+  const rim = (m, c) => { m.onBeforeCompile = (sh) => { sh.uniforms.rimC = { value: new THREE.Color(...c) }; sh.fragmentShader = 'uniform vec3 rimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += rimC * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.4) + diffuseColor.rgb * 0.10;'); }; m.customProgramCacheKey = () => 'rim'; };
+  rim(mats.body, [0.075, 0.105, 0.15]); rim(mats.burnt, [0.5, 0.14, 0.03]); rim(mats.brute, [0.16, 0.07, 0.07]); rim(mats.boss, [0.055, 0.03, 0.12]); rim(mats.ice, [0.25, 0.6, 0.8]); rim(mats.fire, [0.9, 0.3, 0.05]);
   return shapes;
 }
 export function warmUndead(low) { build(low); return shapes; }
@@ -81,7 +85,20 @@ export class UndeadRig {
     this.dress(0, ''); this.reset();
   }
   dispose() { this.skeleton.dispose(); }
-  dress(outfit, kind) { this.body.geometry = shapes[outfit % shapes.length]; this.body.material = kind === 'burner' ? [mats.burnt, mats.hot] : kind === 'brute' ? [mats.brute, mats.red] : [mats.body, mats.eyes]; }
+  dress(outfit, kind) { this.body.geometry = shapes[outfit % shapes.length]; this.body.material = kind === 'burner' ? [mats.burnt, mats.hot] : kind === 'brute' ? [mats.brute, mats.red] : kind === 'boss' ? [mats.boss, mats.violet] : [mats.body, mats.eyes]; this.plain = this.body.material; if (kind === 'boss' || this.regalia) this.crown(kind === 'boss'); }
+  // the Warden's cap, collar, iron shoulders and the thing that burns in his chest
+  crown(on) {
+    if (!this.regalia) {
+      const iron = new THREE.MeshStandardMaterial({ color: 0x2c2a30, roughness: 0.42, metalness: 0.85 }), cloth = new THREE.MeshStandardMaterial({ color: 0x14131c, roughness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xc09a4a, roughness: 0.3, metalness: 0.95 }), hx = HEAD_AT[0], hy = HEAD_AT[1], hz = HEAD_AT[2], F = (g) => (g.index ? g.toNonIndexed() : g), cone = (r, h) => F(new THREE.ConeGeometry(r, h, 10));
+      const wear = (bone, parts, mat) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.geometry.applyMatrix4(this.skeleton.boneInverses[bone]); m.castShadow = true; this.bones[bone].add(m); return m; };
+      const cap = F(new THREE.LatheGeometry([[0.093, 0], [0.097, 0.045], [0.135, 0.085], [0.13, 0.1], [0, 0.108]].map((q) => new THREE.Vector2(...q)), 28)).rotateX(-0.08).translate(hx, hy + 0.092, hz + 0.012), peak = F(new THREE.CylinderGeometry(0.105, 0.11, 0.008, 24, 1, false, Math.PI * 0.68, Math.PI * 0.64)).rotateX(0.28).translate(hx, hy + 0.088, hz - 0.028);
+      const spikes = [], plates = []; for (const s of [-1, 1]) { const x = SHOULDER[0] * s, y = SHOULDER[1], z = SHOULDER[2] || 0; plates.push(F(new THREE.SphereGeometry(0.115, 18, 10, 0, 6.2832, 0, 1.5)).scale(1.15, 0.8, 1.1).rotateZ(-s * 0.4).translate(x + s * 0.03, y + 0.01, z)); for (let i = 0; i < 3; i++) spikes.push(cone(0.021, 0.15).rotateZ(-s * (0.25 + i * 0.4)).translate(x + s * (0.02 + i * 0.055), y + 0.145 - i * 0.03, z)); }
+      const ring = F(new THREE.TorusGeometry(0.082, 0.02, 8, 28)).rotateX(Math.PI / 2 - 0.15).translate(0, 1.475, 0.01), heart = F(new THREE.TorusGeometry(0.066, 0.012, 8, 28)).translate(0, 1.27, -0.142), bars = [-0.03, 0, 0.03].map((x) => F(new THREE.CylinderGeometry(0.005, 0.005, 0.125, 6)).translate(x, 1.27, -0.152));
+      this.regalia = [wear(B.head, [cap, peak], cloth), wear(B.head, [F(new THREE.TorusGeometry(0.097, 0.006, 6, 30)).rotateX(Math.PI / 2 - 0.08).translate(hx, hy + 0.104, hz + 0.012), F(new THREE.SphereGeometry(0.02, 12, 8)).scale(1, 1.3, 0.5).translate(hx, hy + 0.146, hz - 0.112)], gold), wear(B.chest, [...plates, ...spikes, ring, heart, ...bars], iron), wear(B.chest, [F(new THREE.SphereGeometry(0.05, 16, 12)).scale(1, 1, 0.5).translate(0, 1.27, -0.132)], mats.violet)];
+    }
+    for (const m of this.regalia) m.visible = on;
+  }
+  glaze(k) { this.body.material = k ? [mats[k], this.plain[1]] : this.plain; }
   reset() {
     Object.assign(this, { phase: Math.random(), run: 0, move: 0, reachK: 0, crawl: 0, climbK: 0, hit: 0, t: Math.random() * 30, drop: 0, dead: null, posed: false, limp: Math.random() * 0.5, loll: (Math.random() - 0.5) * 0.5, bend: Math.random() * 0.14 });
     this.bones[B.head].scale.setScalar(1); this.body.geometry && (this.headless = false);

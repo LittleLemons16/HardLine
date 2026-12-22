@@ -505,12 +505,12 @@ class Game {
     this.time = 0;
     this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
-    const undead = !this.online && s.mode === 'zombies'; this.zmResult = null;
+    const undead = this.online ? this.onlineCfg.gm === 'zm' : s.mode === 'zombies'; this.zmResult = null;
     this.loadMap(undead ? 'ravenmoor' : s.map);
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
-    this.modeId = this.online ? 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
+    this.modeId = undead ? 'zombies' : this.online ? 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.modes.limitFor(this.modeId, s.scoreLimit);
     this.modes.start(this.modeId);
     this.weapons.setLoadout(...this.loadoutBuilds());
@@ -542,7 +542,8 @@ class Game {
     this.hud.show(true);
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
-    this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
+    if (undead) this.hud.notify('RAVENMOOR', this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
+    else this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio();
     this.last = performance.now();
@@ -554,7 +555,7 @@ class Game {
     this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx };
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: cfg.gm === 'zm' ? 'zm' : '' }; if (this.onlineCfg.gm) this.onlineCfg.bots = 0;
     this.online = true;
     this.startMatch();
   }
@@ -630,7 +631,8 @@ class Game {
   }
 
   endMatch(win, reason) {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' && !(this.state === 'paused' && this.online)) return;
+    if (this.state === 'paused') this.ui.hideAll();
     this.state = 'gameover';
     const board = this.scoreboard();
     this.modes.clear();
@@ -935,11 +937,13 @@ class Game {
     if (!this.limiter.due(now, +this.settings.gfxFps)) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.lastDt = this.state === 'paused' ? 0 : dt;
+    this.lastDt = this.state === 'paused' && !this.online ? 0 : dt;
     this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
     this.music.update();
     if (this.state === 'playing') this.updatePlaying(dt);
+    // a match with other people does not stop because one of them opened the menu
+    else if (this.state === 'paused' && this.online) { this.controls.resetAll(); this.updatePlaying(dt); }
     else if (this.state === 'menu' || this.state === 'gameover') this.updateMenuCamera(dt);
     // the gunsmith has its own preview renderer; skip the arena behind it
     if (!(this.ui && this.ui.gunsmith.isOpen)) this.render();
@@ -968,7 +972,7 @@ class Game {
     this.gear.update(dt, c);
     this.weapons.update(dt, c, this.player, this.camera);
     this.breakables.update(dt);
-    if (c.killstreakPressed) this.callMortar();
+    if (c.killstreakPressed) { const z = this.modes.obj; if (z && z.useTonic) z.useTonic(); else this.callMortar(); }
     this.ai.update(dt);
     this.modes.update(dt);
     this.updateWorld(dt);
@@ -1073,7 +1077,7 @@ class Game {
     const fovTarget = 62 - this.weapons.adsEase * 12;
     if (Math.abs(this.vmCamera.fov - fovTarget) > 0.05) { this.vmCamera.fov = fovTarget; this.vmCamera.updateProjectionMatrix(); }
     this.effects.setPointScale(r.domElement.height, this.camera.fov);
-    if (this.rain) this.rain.update(this.lastDt || 0, this.camera);
+    if (this.rain) this.rain.update(this.lastDt || 0, this.camera, r.domElement.height);
     if (this.map.weather) this.map.weather.update(this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
     if (this.map.skyUpdate) this.map.skyUpdate(this.worldTime, this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
     soldierDetail(this.camera);

@@ -2,7 +2,7 @@
 // directional damage, killfeed, minimap with UAV sweep, banners, medals.
 import * as THREE from 'three';
 import { Markers } from './markers.js';
-import { TACTICALS } from './gear.js';
+import { GEAR_NAMES } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -91,7 +91,7 @@ export class HUD {
     const e = this.gearEls, key = g.frags + '|' + g.tacs + '|' + g.tactical;
     if (key !== this.gearKey) {
       this.gearKey = key;
-      e.frag.innerHTML = `<b>${g.frags}</b> Frag`; e.tac.innerHTML = `<b>${g.tacs}</b> ${TACTICALS[g.tactical]}`;
+      e.frag.innerHTML = `<b>${g.frags}</b> Frag`; e.tac.innerHTML = `<b>${g.tacs}</b> ${GEAR_NAMES[g.tactical]}`;
       for (const [el, n] of [[e.frag, g.frags], [e.tac, g.tacs], [e.tf, g.frags], [e.tt, g.tacs]]) el.classList.toggle('none', n <= 0);
       e.tf.dataset.n = g.frags; e.tt.dataset.n = g.tacs; e.tt.classList.toggle('fl', g.tactical === 'flash');
     }
@@ -374,7 +374,8 @@ export class HUD {
     this.deathTotal = d.total;
   }
   // Out for the round: the card makes way and you follow a teammate.
-  killcam(name) { const e = $('death-screen'), on = !!name; e.classList.toggle('replay', on); $('replay-tag').classList.toggle('on', on); $('replay-tag').innerHTML = ''; if (on) { const b = document.createElement('b'); b.textContent = 'KILL CAM'; const s = document.createElement('span'); s.textContent = `${name} · ${this.game.isTouchUI() ? 'tap here to skip' : 'Space to skip'}`; $('replay-tag').append(b, s); } }
+  replayBar(k, last) { const t = $('replay-tag'), i = t.querySelector('i'); if (i) i.style.transform = `scaleX(${Math.min(1, Math.max(0, k)).toFixed(3)})`; $('death-screen').classList.toggle('last', last); }
+  killcam(name, gun) { const e = $('death-screen'), on = !!name; e.classList.toggle('replay', on); $('replay-tag').classList.toggle('on', on); $('replay-tag').innerHTML = ''; if (on) { const b = document.createElement('b'); b.textContent = 'KILL CAM'; const s = document.createElement('span'); const n = document.createElement('strong'); n.textContent = name; const u = document.createElement('i'); s.textContent = `${gun ? gun + ' · ' : ''}${this.game.isTouchUI() ? 'tap here to skip' : 'Space to skip'}`; $('replay-tag').append(b, n, s, u); } }
   watching(bot) {
     const name = bot ? bot.name : ''; if (this.watchName === name && this.deathScreen.classList.contains('watch')) return; this.watchName = name;
     this.deathScreen.classList.add('watch'); this.deathScreen.dataset.watch = name ? `Watching ${name} · you are back next round` : 'You are back next round';

@@ -106,24 +106,30 @@ export class WeaponManager {
   }
 
   makeSlot(b, extra = {}) {
-      const base = applyPerks(computeStats(b), (id) => this.game.perkOn(id)), def = this.tune ? this.tune({ ...base }, extra) : base;
+      const base = applyPerks(computeStats(b), (id) => this.game.perkOn(id)), def = this.tune ? this.tune({ ...base }, { id: b.id, ...extra }) : base;
       const model = buildGunModel(GUNS[b.id], b);
       model.group.visible = false;
       this.root.add(model.group);
       return {
-        id: b.id, base, ...extra, def, model, mag: def.mag, reserve: def.reserve, cooldown: 0, reloadTimer: 0, reloadTotal: 0, reloadEmpty: false, reloadStage: 0,
+        id: b.id, build: b, base, ...extra, def, model, mag: def.mag, reserve: def.reserve, cooldown: 0, reloadTimer: 0, reloadTotal: 0, reloadEmpty: false, reloadStage: 0,
         boltTimer: 0, boltStage: 0, phase: '', phaseT: 0, cancel: false, suppressed: def.suppressed,
         pose: newPose(), shotAge: 9, turns: 0, pull: 0, open: 0
       };
   }
 
   // Picks a gun up: into the free slot, or in place of the one in your hands.
-  giveGun(build, extra = {}) {
+  giveGun(build, extra = {}, max = 2) {
     this.cancelReload(); this.slot.model.flash.visible = false; this.slot.model.group.visible = false; const s = this.makeSlot(sanitizeBuild(build, 'm4'), extra);
-    if (this.slots.length < 2) this.slots.push(s); else { const old = this.slot; this.root.remove(old.model.group); disposeGunModel(old.model); this.slots[this.current] = s; }
+    this.swapTimer = 0; this.swapTarget = -1; if (this.slots.length < max) this.slots.push(s); else { const old = this.slot; this.root.remove(old.model.group); disposeGunModel(old.model); this.slots[this.current] = s; }
     this.current = this.slots.indexOf(s); s.model.group.visible = true; this.adsProgress = this.adsEase = 0; this.queued = 0; this.scoped = false; this.resetMagVisual(s); this.setupLights(); this.beginRaise(s); this.game.audio.weaponSwap();
   }
   // Works every gun's numbers out again after a perk or an upgrade.
+  // ---- guns that leave your hands for a while, come back changed, or go for good (Zombies)
+  scrap(s) { this.root.remove(s.model.group); disposeGunModel(s.model); }
+  show(i) { const s = this.slots[this.current = i]; s.model.group.visible = true; this.adsProgress = this.adsEase = 0; this.queued = 0; this.scoped = false; this.swapTimer = 0; this.swapTarget = -1; this.resetMagVisual(s); this.setupLights(); this.beginRaise(s); this.game.audio.weaponSwap(); }
+  takeOut(s, gone = false) { const i = this.slots.indexOf(s), held = this.slot; if (i < 0 || this.slots.length < 2) return; if (held === s) this.cancelReload(); s.model.flash.visible = s.model.group.visible = false; this.slots.splice(i, 1); if (gone) this.scrap(s); if (held === s) this.show(Math.min(i, this.slots.length - 1)); else this.current = this.slots.indexOf(held); }
+  putBack(s, max, instead) { this.cancelReload(); this.slot.model.flash.visible = this.slot.model.group.visible = false; const old = instead || (this.slots.length >= max ? this.slot : null); if (old) { this.slots[this.slots.indexOf(old)] = s; this.scrap(old); } else this.slots.push(s); this.retune(); this.show(this.slots.indexOf(s)); }
+  refit(s, b) { const seen = s.model.group.visible, n = this.makeSlot(sanitizeBuild(b, s.id), { mk: s.mk, mod: s.mod, wonder: s.wonder }); s.reloadTimer = 0; s.phase = ''; this.scrap(s); Object.assign(s, { build: n.build, base: n.base, def: n.def, model: n.model }); s.model.group.visible = seen; if (this.slot === s) { this.resetMagVisual(s); this.setupLights(); } }
   retune() { for (const s of this.slots) { const d = this.tune ? this.tune({ ...s.base }, s) : s.base; s.def = d; s.mag = Math.min(s.mag, d.mag); } }
 
   // Scavenger: tops up reserve ammo by a fraction of each magazine.
@@ -200,6 +206,7 @@ export class WeaponManager {
     const d = s.def;
     if (s.reloadTimer > 0 || s.mag >= d.mag || s.reserve <= 0 || this.swapping || this.game.player.climb || this.game.gear.busy) return;
     s.reloadEmpty = s.mag === 0;
+    this.game.modes.obj?.onReload?.(1 - s.mag / d.mag);
     s.boltTimer = 0;
     s.reloadStage = 0;
     if (d.reloadType === 'single') {
@@ -214,6 +221,7 @@ export class WeaponManager {
   }
 
   startSwap(target) {
+    if (this.slot.saw) return;
     if (target === this.current || target < 0 || target >= this.slots.length) return;
     if (this.swapTimer > 0 && this.swapTarget === target) return;
     const s = this.slot;
@@ -320,7 +328,7 @@ export class WeaponManager {
 
     if (player.alive) {
       if (input.weaponSelect >= 0) this.startSwap(input.weaponSelect);
-      if (input.swapPressed) this.startSwap(this.swapTarget >= 0 ? 1 - this.swapTarget : 1 - this.current);
+      if (input.swapPressed) this.startSwap(((this.swapTarget >= 0 ? this.swapTarget : this.current) + 1) % this.slots.length);
     }
     if (this.swapTimer > 0) {
       this.swapTimer -= dt;
@@ -512,6 +520,7 @@ export class WeaponManager {
       } else if (res.kind === 'world') {
         this.worldImpact(d, res.hit, d.damage);
       }
+      if (d.onShot) d.onShot(); const zm = game.modes.obj; if (zm && zm.onBullet) zm.onBullet(this._origin, this._dir, this._end);
       if (d.onHit) d.onHit(this._end, res.kind === 'bot' ? res.hit.bot : null);
       if (showTracer) game.effects.tracer(this._muzzleWorld, this._end, tracerColor, 480, d.bolt ? 9 : 5);
     }
@@ -577,7 +586,7 @@ export class WeaponManager {
     if (game.settings.hitSounds !== false) { if (headshot) game.audio.headshot(); else game.audio.hitmarker(); }
     if (killed) {
       game.audio.killConfirm();
-      game.onBotKilled(bot, { headshot, weapon: d.name, distance: dist });
+      game.onBotKilled(bot, { headshot, weapon: d.name, distance: dist, ...(bot.zombie ? { gunId: this.slot.wonder || this.slot.saw ? '-' : this.slot.id } : null) });
     }
   }
 

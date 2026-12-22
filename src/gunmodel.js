@@ -2,7 +2,7 @@
 // camo to make a viewmodel, a gunsmith preview or a soldier's weapon.
 // Convention: barrel points to -Z, origin on the bore line.
 import * as THREE from 'three';
-import { CAMOS, ATTACHMENTS } from './weapondata.js';
+import { CAMOS, RELICS, ATTACHMENTS } from './weapondata.js';
 import { RECIPES2 } from './gunrecipes2.js';
 import { std, MAT, finishMat, muzzleFlash } from './gunparts.js';
 import { Arms } from './hands.js';
@@ -131,16 +131,16 @@ function camoTexture(c, seed = 1) {
   return t;
 }
 
-function camoMat(id) {
+export function camoMat(id) {
   if (camoCache.has(id)) return camoCache.get(id);
-  const c = CAMOS[id];
+  const c = CAMOS[id] || RELICS[id];
   const seed = [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
   let mat;
   if (c.pattern === 'solid') mat = std(new THREE.Color(c.colors[0]).getHex(), c.metal ?? 0.3, c.rough ?? 0.5);
   else {
     const map = camoTexture(c, seed);
     mat = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: c.bump ?? 0.35, metalness: c.metal ?? 0.15, roughness: c.rough ?? 0.7, envMapIntensity: c.metal > 0.5 ? 1.3 : 1 });
-    if (c.glow) { mat.emissive = new THREE.Color(c.glow); mat.emissiveMap = map; mat.emissiveIntensity = 0.5; }
+    if (c.glow) { mat.emissive = new THREE.Color(c.glow); mat.emissiveMap = map; mat.emissiveIntensity = 0.5; if (c.shine) { mat.userData.glow = mat.emissiveIntensity = c.shine; map.wrapS = map.wrapT = THREE.RepeatWrapping; } }
   }
   camoCache.set(id, mat);
   return mat;

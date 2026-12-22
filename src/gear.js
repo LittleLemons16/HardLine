@@ -6,7 +6,7 @@ import { blendPose } from './gunanim.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const TACTICALS = { smoke: 'Smoke', flash: 'Flash' };
-export const GEAR_NAMES = { frag: 'Frag', smoke: 'Smoke', flash: 'Flash' };
+export const GEAR_NAMES = { frag: 'Frag', smoke: 'Smoke', flash: 'Flash', lure: 'Music box' };
 const PER_LIFE = 2, FRAG_FUSE = 3.4, KNIFE_TIME = 0.62, GRAVITY = 15;
 export const SMOKE_R = 4.4, SMOKE_LIFE = 15;
 
@@ -33,12 +33,14 @@ function models() {
     frag: mergeGeometries([paint(lathe([[0, -0.031], [0.014, -0.031], [0.026, -0.021], [0.0315, -0.004], [0.0305, 0.012], [0.022, 0.026], [0.012, 0.031], [0.0115, 0.04], [0, 0.04]], 20), 0x46502f), paint(new THREE.TorusGeometry(0.0318, 0.0012, 5, 22).rotateX(Math.PI / 2).translate(0, -0.002, 0), 0xb59b32), ...spoon(0.036)]),
     smoke: mergeGeometries([paint(can(0.0275, 0.118), 0x59625c), paint(new THREE.CylinderGeometry(0.0279, 0.0279, 0.014, 18, 1, true).translate(0, 0.028, 0), 0xd8dcd6), ...spoon(0.07)]),
     flash: mergeGeometries([paint(can(0.0235, 0.1), 0x2c3033), paint(new THREE.CylinderGeometry(0.027, 0.027, 0.012, 6).translate(0, 0.046, 0), 0x3a3f43), paint(new THREE.CylinderGeometry(0.027, 0.027, 0.012, 6).translate(0, -0.046, 0), 0x3a3f43), ...holes, ...spoon(0.06)]),
+    bottle: lathe([[0, -0.06], [0.021, -0.06], [0.0225, -0.055], [0.0225, 0.012], [0.017, 0.032], [0.0088, 0.045], [0.0088, 0.074], [0.0108, 0.075], [0.0108, 0.082], [0, 0.082]], 20),
+    lure: mergeGeometries([paint(box(0.074, 0.044, 0.058, 0, -0.01, 0), 0x6a2a1e), paint(box(0.079, 0.006, 0.063, 0, 0.014, 0), 0xc89a4a), paint(box(0.079, 0.006, 0.063, 0, -0.032, 0), 0xc89a4a), paint(lathe([[0, 0.05], [0.006, 0.048], [0.012, 0.03], [0.02, 0.018], [0, 0.018]], 14), 0xe8c06a), paint(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 8).rotateZ(Math.PI / 2).translate(0.05, -0.008, 0), 0xc89a4a), paint(new THREE.CylinderGeometry(0.003, 0.003, 0.022, 8).translate(0.064, 0.002, 0), 0xc89a4a), paint(new THREE.SphereGeometry(0.006, 10, 8).translate(0.064, 0.014, 0), 0xf0e0b0)]),
     knife: mergeGeometries([paint(blade.translate(0, 0.012, 0), 0xb9bec4), paint(box(0.05, 0.008, 0.014, 0, 0.008, 0), 0x2b2d30), paint(new THREE.CapsuleGeometry(0.0125, 0.088, 4, 10).scale(1, 1, 0.8).translate(0, -0.052, 0), 0x1d1e20), ...[-0.03, -0.05, -0.07].map((y) => paint(new THREE.TorusGeometry(0.0125, 0.0018, 5, 12).rotateX(Math.PI / 2).scale(1, 1, 0.82).translate(0, y, 0), 0x303236))])
   };
   mats = { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.38, envMapIntensity: 1 }), blade: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.72, envMapIntensity: 1.2 }) };
   return geos;
 }
-export function gearMesh(kind) { const g = models()[kind], m = new THREE.Mesh(g, kind === 'knife' ? mats.blade : mats.body); m.frustumCulled = false; return m; }
+export function gearMesh(kind) { const g = models()[kind], m = new THREE.Mesh(g, kind === 'bottle' ? new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.1, envMapIntensity: 1.4 }) : kind === 'knife' ? mats.blade : mats.body); m.frustumCulled = false; return m; }
 
 // ---------------------------------------------------------------- smoke clouds
 const PUFFS = 26, CLOUDS = 5;
@@ -99,14 +101,14 @@ export class Gear {
   constructor(game) {
     this.game = game;
     this.smoke = new SmokeField(game.scene);
-    this.live = []; this.pool = { frag: [], smoke: [], flash: [] };
+    this.live = []; this.pool = { frag: [], smoke: [], flash: [], lure: [] };
     this.held = {};
     this.hand = { on: 0, pos: V(), quat: new THREE.Quaternion(), pose: POSES.hook };
     this._a = V(); this._b = V(); this._o = V(); this._d = V(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._pose = POSES.hook.slice();
     this.refill(); this.reset();
   }
 
-  get tactical() { return TACTICALS[this.game.settings.tactical] ? this.game.settings.tactical : 'smoke'; }
+  get tactical() { const z = this.game.modes && this.game.modes.obj; if (z && z.tactical) return z.tactical; return TACTICALS[this.game.settings.tactical] ? this.game.settings.tactical : 'smoke'; }
   refill() { this.frags = this.fragMax = PER_LIFE; this.tacs = PER_LIFE; }
   reset() {
     this.phase = ''; this.t = 0; this.cook = 0; this.kind = 'frag'; this.knifeT = 0; this.struck = false; this.flashT = 0; this.flashMax = 1; this.botTimer = 9 + Math.random() * 6; this.hand.on = 0;
@@ -135,6 +137,7 @@ export class Gear {
       if (this.knifeT <= 0) this.knifeT = 0;
     }
     if (c.knifePressed && !this.busy && !p.climb) { w.cancelReload(); this.knifeT = KNIFE_TIME; this.struck = false; this.lunge(); g.audio.whoosh(); }
+    if (this.phase === 'sip') { this.t += dt; if (this.t > 1.05) this.phase = ''; return; }
     if (this.phase === '') {
       const kind = c.fragPressed ? 'frag' : c.tacPressed ? this.tactical : '';
       if (!kind || this.busy || p.climb) return;
@@ -154,12 +157,14 @@ export class Gear {
     }
   }
 
+  // a quick drink: the bottle comes up, tips, and goes
+  sip(color) { if (this.knifeT > 0) return; this.phase = 'sip'; this.t = 0; const b = this.held.bottle ||= gearMesh('bottle'); b.material.color.set(color); b.material.emissive.set(color).multiplyScalar(0.22); }
   release() {
     const g = this.game, p = g.player, cam = g.camera, o = this._o, d = this._d;
     if (this.kind === 'frag') this.frags--; else this.tacs--;
     cam.getWorldPosition(o); cam.getWorldDirection(d);
     const vel = d.clone().multiplyScalar(17); vel.y += 3.2; vel.x += p.vel.x * 0.6; vel.z += p.vel.z * 0.6;
-    const fuse = this.kind === 'frag' ? Math.max(0.35, FRAG_FUSE - this.cook) : this.kind === 'flash' ? 1.5 : 1.7;
+    const fuse = this.kind === 'frag' ? Math.max(0.35, FRAG_FUSE - this.cook) : this.kind === 'flash' ? 1.5 : this.kind === 'lure' ? 1.3 : 1.7;
     // never start inside a wall you are standing against
     const hit = g.physics.raycast(o, d, 0.5), at = o.clone().addScaledVector(d, hit ? Math.max(0, hit.t - 0.1) : 0.4);
     this.spawn(this.kind, at, vel, fuse, 'blue', null);
@@ -204,6 +209,7 @@ export class Gear {
   burst(n) {
     const g = this.game, at = n.pos.clone();
     if (n.kind === 'smoke') { g.audio.hiss(at); this.smoke.add(at, g.physics.groundHeight(at.x, at.z, 0.1, at.y + 0.3)); return; }
+    if (n.kind === 'lure') { g.modes.obj?.lureOn?.(at, n.ghost); return; }
     if (n.kind === 'frag') { at.y += 0.1; g.explode(at, 7, 175, 'Frag', n.by, n.ghost); g.ai.notifyNoise(at, 50, n.team); return; }
     // flash: how bright depends on distance and on whether you were looking
     g.effects.flashAt(at, 60, 0.18, 0xffffff, 30); g.audio.flashbang(at);
@@ -285,6 +291,9 @@ export class Gear {
       const P = [[-0.24, -0.17, -0.3], [-0.2, 0.0, -0.33], [0.07, -0.045, -0.52], [-0.05, -0.28, -0.36]], i = Math.min(2, Math.floor(s)), q = Math.min(1, s - i);
       pos = this._a.set(m(P[i][0], P[i + 1][0], q), m(P[i][1], P[i + 1][1], q), m(P[i][2], P[i + 1][2], q));
       fingers = [m(0.75, 0.95, Math.min(1, s / 2)), 0.15, -0.6]; palm = [-0.35, -0.55 + 0.3 * Math.min(1, s / 2), -0.6];
+    } else if (this.phase === 'sip') {
+      const e = (q) => { q = Math.max(0, Math.min(1, q)); return q * q * (3 - 2 * q); }, up = e(this.t / 0.28), tip = e((this.t - 0.24) / 0.2), off = e((this.t - 0.74) / 0.3); want = this.t > 0.9 ? 0 : 1; show = 'bottle'; pose = POSES.over;
+      pos = this._a.set(-0.21 + 0.13 * up - 0.12 * off, -0.3 + 0.2 * up + 0.035 * tip - 0.22 * off, -0.34 + 0.05 * tip); fingers = [0.55, 0.45 + 0.35 * tip, -0.4 + 0.5 * tip]; palm = [0.7, -0.15, 0.4 - 0.5 * tip];
     } else if (this.phase) {
       want = this.phase === 'throw' && this.t > 0.24 ? 0 : 1; show = this.phase === 'throw' && this.gone ? '' : this.kind;
       const up = this.phase === 'prime' ? Math.min(1, this.t / 0.22) : 1, sw = this.phase === 'throw' ? Math.min(1, this.t / 0.15) : 0, e = up * up * (3 - 2 * up), hold = Math.sin((this.cook || 0) * 9) * 0.0015;
@@ -311,6 +320,6 @@ export class Gear {
     if (h.parent !== L.root) L.root.add(h);
     h.visible = true; h.renderOrder = 0;
     if (this.show === 'knife') { h.position.set(0.004, -0.031, -0.074); h.rotation.set(0.1, Math.PI / 2, Math.PI / 2, 'ZYX'); h.scale.setScalar(1.15); }
-    else { h.position.set(-0.004, -0.041, -0.078); h.rotation.set(0.2, 0.4, 1.25); h.scale.setScalar(1); }
+    else { h.position.set(-0.004, -0.041, -0.078); h.rotation.set(0.2, 0.4, 1.25); h.scale.setScalar(1); if (this.show === 'lure') h.rotation.set(0.15, 0.5, -1.7); }
   }
 }

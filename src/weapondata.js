@@ -390,7 +390,7 @@ export function sanitizeBuild(build, fallbackId) {
       if (v && slotOptions(gun, slot).includes(v) && v !== slotDefault(gun, slot) && count < MAX_ATTACHMENTS) { out.att[slot] = v; count++; }
     }
   }
-  if (build && CAMOS[build.camo]) out.camo = build.camo;
+  if (build && (CAMOS[build.camo] || RELICS[build.camo])) out.camo = build.camo;
   return out;
 }
 
@@ -463,6 +463,11 @@ export function ttkMs(d) {
 }
 
 // ---------------------------------------------------------------- camos
+// looks that only the Zombies machines can give a gun
+export const RELICS = {
+  zforge: { name: 'Forged', pattern: 'marble', colors: ['#120806', '#3a1206', '#ff5a12', '#ffb040'], metal: 0.75, rough: 0.3, glow: '#ff7a2a', shine: 1.5 }, zforge3: { name: 'Twice forged', pattern: 'marble', colors: ['#0c0616', '#241046', '#8a3cff', '#ffd27a'], metal: 0.85, rough: 0.22, glow: '#b06aff', shine: 1.8 },
+  zstorm: { name: 'Storm', pattern: 'marble', colors: ['#0a1016', '#1c2a36', '#2f86b8', '#bff2ff'], metal: 0.9, rough: 0.24, glow: '#4fc8ff', shine: 1.0 }, zsun: { name: 'Sun', pattern: 'marble', colors: ['#3a1210', '#7a1f1a', '#b8402a', '#e8c07a'], metal: 0.7, rough: 0.28, glow: '#ff6a3a', shine: 0.35 }, zgale: { name: 'Gale', pattern: 'marble', colors: ['#2a2418', '#6a5228', '#a8843c', '#e8dcb0'], metal: 0.95, rough: 0.26, glow: '#bfe8ff', shine: 0.3 }
+};
 export const CAMOS = {
   none: { name: 'Factory', colors: null },
   desert: { name: 'Desert Digital', pattern: 'digital', colors: ['#c7ad7f', '#a48660', '#7d6646', '#d9c49c'] },

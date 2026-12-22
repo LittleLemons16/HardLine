@@ -23,7 +23,7 @@ export class KillCam {
   start() {
     const g = this.game, id = g.weapons.def.id || 'm4'; this.on = true; this.t = Math.max(this.frames[0].t, this.at - BACK); this.fall = 0; this.i = 0; this.live = this.shots.slice();
     if (!this.me || this.meGun !== id) { this.drop(); this.me = new SoldierRig('blue', id, { shadows: g.quality.shadows && !g.quality.mobile, low: g.quality.mobile || g.quality.low }); this.meGun = id; this.box = new THREE.Group(); this.box.add(this.me.group); g.scene.add(this.box); }
-    this.me.revive(); this.box.visible = true; for (const b of g.ai.bots) if (b.rig.dead && b.rig.revive) b.rig.revive(); g.hud.killcam(this.killer.name); this.snap = true;
+    this.me.revive(); this.box.visible = true; for (const b of g.ai.bots) if (b.rig.dead && b.rig.revive) b.rig.revive(); g.hud.killcam(this.killer.name, this.killer.gunName || (this.killer.weapon && this.killer.weapon.name) || ''); this.lens = 0; this.snap = true;
   }
   stop() { if (this.box) this.box.visible = false; if (!this.on) return; this.on = false; this.game.hud.killcam(''); for (const b of this.game.ai.bots) if (!b.zombie) b.mesh.visible = b.alive || (b.dying && this.now - b.deathTime < 3.6); }
   drop() { if (this.box) { this.game.scene.remove(this.box); this.me.dispose(); this.box = this.me = null; } }
@@ -44,5 +44,7 @@ export class KillCam {
     // over their shoulder, pulled in when a wall is behind them
     const cam = g.camera, yaw = turn(cp.yaw, cq.yaw), s = Math.sin(yaw), c = Math.cos(yaw), A = this._a.set(L(cp.x, cq.x), L(cp.y, cq.y) + (cp.act.prone ? 0.75 : cp.act.crouch ? 1.35 : 1.72), L(cp.z, cq.z)), D = this._d.set(s * 1.9 + c * 0.62, 0.22, c * 1.9 - s * 0.62), len = D.length(); D.divideScalar(len);
     const hit = g.physics.raycast(A, D, len + 0.2); A.addScaledVector(D, hit ? Math.max(0.25, hit.t - 0.2) : len); const e = this.snap ? 1 : 1 - Math.exp(-14 * dt); const P = this.cp_ ||= new THREE.Vector3(), R = this.rot ||= { x: 0, y: 0 }; P.lerp(A, e); cam.position.copy(P); cam.rotation.order = 'YXZ'; R.y += Math.atan2(Math.sin(yaw - R.y), Math.cos(yaw - R.y)) * e; R.x += ((cp.act.pitch || 0) * 0.8 - 0.05 - R.x) * e; cam.rotation.set(R.x, R.y, 0); cam.updateMatrixWorld(); this.snap = false;
+    // the lens slowly closes in, and jumps closer on the last shot
+    const last = this.at - this.t < 0.45, fov = last ? 46 : 62; this.lens = this.lens ? this.lens + (fov - this.lens) * (1 - Math.exp(-(last ? 7 : 2) * dt)) : 68; cam.fov = this.lens; cam.updateProjectionMatrix(); g.hud.replayBar(1 - (this.at + AFTER - this.t) / (AFTER + BACK), last);
   }
 }

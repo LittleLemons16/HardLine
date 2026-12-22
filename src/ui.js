@@ -844,36 +844,39 @@ export class UI {
     $('on-room').textContent = net.code.toUpperCase();
     const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
     const people = net.roster();
-    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx });
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = hp.gm === 'zm', kind = zm ? 'zm' : bots ? 'co' : 'vs';
 
     // players
     const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
-      const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots ? 4 : 3) - list.length));
-      return `<div class="on-team t${side}"><h4>${bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
+      const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots || zm ? 4 : 3) - list.length));
+      return `<div class="on-team t${side}"><h4>${zm ? 'Survivors' : bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
     };
-    setHTML($('on-roster'), team(0) + (bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
+    setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">☠</i><b>Grows with your team</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
     $('on-count').textContent = people.length === 1 ? 'just you so far' : people.length + ' here';
-    $('on-team').classList.toggle('hidden', bots > 0);
+    $('on-team').classList.toggle('hidden', bots > 0 || zm);
 
     // match options: the host picks, everyone else sees them
     $('on-cfg').classList.toggle('hidden', !net.isHost);
     $('on-cfg-view').classList.toggle('hidden', net.isHost);
     $('on-cfg-who').textContent = net.isHost ? 'you choose' : 'the host chooses';
     if (net.isHost) {
-      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, ...c }));
+      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', ...c }));
+      setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
+      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: 'zm', bots: 0 } : { gm: '', bots: v === 'co' ? bots || 6 : 0 }); }; });
+      $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co');
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
       this.seg($('on-limit'), [10, 20, 30, 50].map((n) => [n, n + ' kills']), limit, (v) => set({ limit: +v }));
-      this.seg($('on-bots'), [[0, 'None'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
+      this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
       this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
       this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
-      setHTML($('on-cfg-view'), `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p>${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? '<div class="map-card" style="background-image:url(maps/ravenmoor.jpg)"><span><b>Ravenmoor</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>' : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p>${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar
@@ -884,7 +887,7 @@ export class UI {
     $('on-ready').classList.toggle('on', isReady && !live);
     $('on-ready').textContent = live ? 'Join match' : isReady ? 'Ready ✓' : 'Ready up';
     setHTML($('on-hint'), net.isHost
-      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Add enemy bots.')
+      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots || zm ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Add enemy bots.')
       : !hostPeer ? '<b>There is no host in this room.</b> Check the code, or leave and make your own.' : live ? 'The match has already started.' : 'The host starts the match when everyone is ready.');
 
     setHTML($('on-friends'), (a && this.friendRows(true)) || '<div class="fr-empty">Add friends in the Friends tab and you can invite them here.</div>');
@@ -973,7 +976,7 @@ export class UI {
       <div class="gl-bar"><i style="width:${from * 100}%"></i></div><small>${lv.need ? `${(lv.need - lv.into).toLocaleString()} XP to level ${lv.level + 1}` : 'Highest level reached'}</small></div>`;
     setTimeout(() => { const bar = $('go-level').querySelector('.gl-bar i'); if (bar) bar.style.width = to * 100 + '%'; }, 350);
 
-    const rows = [['Kills', st.kills], ['Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak]];
+    const rows = [['Kills', st.kills], [g.zmResult ? 'Downs' : 'Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak]];
     $('go-stats').innerHTML = rows.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
 
     const unlocked = r.gained.flatMap((x) => x.unlocks.map((u) => u.label)), bits = [];
@@ -984,7 +987,7 @@ export class UI {
     $('go-xp').innerHTML = bits.join('');
 
     const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
-    $('go-board').innerHTML = list('blue', 'Your team') + (zm ? '' : list('red', 'Enemy')); $('go-board').classList.toggle('one', !!zm);
+    $('go-board').innerHTML = zm ? `<table class="blue"><tr><th>${zm.team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>K</th><th>Downs</th></tr>${zm.team.slice().sort((a, b) => b.k - a.k).map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.pts === null ? '' : p.pts.toLocaleString()}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>` : list('blue', 'Your team') + list('red', 'Enemy'); $('go-board').classList.toggle('one', !!zm);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }
