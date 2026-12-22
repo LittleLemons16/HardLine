@@ -37,6 +37,7 @@ export class HUD {
     this.deathScreen = $('death-screen');
     this.deathKiller = $('death-killer');
     this.deathTimer = $('death-timer');
+    this.deathArc = $('death-arc');
     this.uavAt = 3; this.mortarAt = 5;
     this.ksUav = $('ks-uav');
     this.ksMortar = $('ks-mortar');
@@ -332,12 +333,27 @@ export class HUD {
     while (this.killfeed.children.length > 5) this.killfeed.lastChild.remove();
   }
 
-  showDeath(on, killer = '', time = 0) {
+  // The wait after a death: who got you and how, how you are doing, what you come back with.
+  showDeath(on, d = null) {
     this.deathScreen.classList.toggle('hidden', !on);
-    if (on) {
-      this.deathKiller.textContent = killer;
-      this.deathTimer.textContent = time > 0 ? `Back in ${Math.ceil(time)}` : 'Here we go';
-    }
+    document.body.classList.toggle('dead', on);
+    if (!on || !d) return;
+    const text = (id, t) => { const el = document.getElementById(id); el.textContent = t; el.classList.toggle('hidden', !t); };
+    text('death-how', d.how); this.deathKiller.textContent = d.killer; text('death-gun', d.gun);
+    document.getElementById('death-facts').innerHTML = d.facts.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><b>${v}</b><span>${k}</span></div>`).join('');
+    this.deathTotal = d.total;
+  }
+  deathTick(t) {
+    const n = String(Math.max(1, Math.ceil(t))); if (this.deathTimer.textContent !== n) this.deathTimer.textContent = n;
+    this.deathArc.style.strokeDashoffset = (131.9 * (1 - Math.max(0, t) / this.deathTotal)).toFixed(1);
+  }
+  // loadout buttons on the death screen; the numbers are the keys to press on a keyboard
+  deathLoadouts(names, now, keys, pick) {
+    const el = document.getElementById('death-loads'); el.innerHTML = '';
+    names.forEach((n, i) => {
+      const b = document.createElement('button'); b.className = i === now ? 'on' : ''; if (keys) { const k = document.createElement('kbd'); k.textContent = i + 1; b.append(k); }
+      b.append(n); b.addEventListener('click', () => pick(i)); el.append(b);
+    });
   }
 
   clearTransient() {

@@ -7,6 +7,7 @@ import { GUNS, computeStats, sanitizeBuild } from './weapondata.js';
 import { applyPerks } from './progression.js';
 import { buildGunModel, disposeGunModel, MAT } from './gunmodel.js';
 import { newPose, timeline, reloadPose, shellPose, boltCycle, boltHandPose, awayPose, blendPose, track } from './gunanim.js';
+import { POSES, handQuat } from './hands.js';
 import { Handling } from './handling.js';
 
 export const WEAPONS = GUNS;
@@ -178,10 +179,15 @@ export class WeaponManager {
   get reloading() { return this.slot.reloadTimer > 0; }
   get swapping() { return this.swapTimer > 0; }
 
+  cancelReload() {
+    const s = this.slot; if (s.reloadTimer <= 0) return;
+    s.reloadTimer = 0; s.phase = ''; this.resetMagVisual(s);
+  }
+
   startReload() {
     const s = this.slot;
     const d = s.def;
-    if (s.reloadTimer > 0 || s.mag >= d.mag || s.reserve <= 0 || this.swapping) return;
+    if (s.reloadTimer > 0 || s.mag >= d.mag || s.reserve <= 0 || this.swapping || this.game.player.climb) return;
     s.reloadEmpty = s.mag === 0;
     s.boltTimer = 0;
     s.reloadStage = 0;
@@ -220,7 +226,7 @@ export class WeaponManager {
     let s = d.hipSpread * (1 + Math.min(1, speed / 6) * 0.6);
     if (!player.grounded) s *= 1.8;
     if (player.sliding) s *= 1.35;
-    if (player.crouching) s *= 0.8;
+    if (player.prone) s *= 0.55; else if (player.crouching) s *= 0.8;
     s += this.bloom;
     // a settled, aimed first shot goes exactly where the sight points; movement and rapid fire open it up
     const loose = Math.min(1, this.bloom / Math.max(0.2, d.bloomMax * 0.6)) + Math.min(1, speed / 5) * 0.6 + (player.grounded ? 0 : 1);
@@ -238,7 +244,7 @@ export class WeaponManager {
 
   canFire(player) {
     const s = this.slot;
-    return !player.sprinting && this.readyTimer <= 0 && s.cooldown <= 0 && s.reloadTimer <= 0 &&
+    return !player.sprinting && !player.climb && this.readyTimer <= 0 && s.cooldown <= 0 && s.reloadTimer <= 0 &&
       s.boltTimer <= 0 && this.swapTimer <= 0 && player.alive;
   }
 
@@ -348,7 +354,7 @@ export class WeaponManager {
     }
 
     // ADS
-    const wantAds = input.ads && player.alive && !player.sprinting && (cur.reloadTimer <= 0 || cd.reloadType === 'single') && this.swapTimer <= 0;
+    const wantAds = input.ads && player.alive && !player.sprinting && !player.climb && (cur.reloadTimer <= 0 || cd.reloadType === 'single') && this.swapTimer <= 0;
     const rate = 1 / cd.adsTime;
     this.adsProgress = Math.max(0, Math.min(1, this.adsProgress + (wantAds ? rate : -rate * 1.3) * dt));
     this.adsEase = smooth(0, 1, this.adsProgress);
@@ -367,7 +373,7 @@ export class WeaponManager {
     if (this.scoped) {
       this.scopeT += dt;
       const base = sniper ? (this.holdingBreath ? 0.03 : 0.32) : 0.08;
-      const amp = THREE.MathUtils.degToRad(base) * (player.crouching ? 0.6 : 1);
+      const amp = THREE.MathUtils.degToRad(base) * (player.prone ? 0.3 : player.crouching ? 0.6 : 1);
       player.swayYaw = Math.sin(this.scopeT * 0.9) * amp + Math.sin(this.scopeT * 2.1) * amp * 0.3;
       player.swayPitch = Math.sin(this.scopeT * 1.4) * amp * 0.7;
     } else {
@@ -535,7 +541,7 @@ export class WeaponManager {
 
     // recoil
     const ads = this.adsEase;
-    let recoilMul = (1 - ads + ads * d.recoilAds) * (player.crouching ? 0.85 : 1);
+    let recoilMul = (1 - ads + ads * d.recoilAds) * (player.prone ? 0.7 : player.crouching ? 0.85 : 1);
     if (d.bipod && player.crouching) recoilMul *= 0.6;
     const first = this.shotIndex <= 3 ? 1.25 : 1;
     const v = d.recoilV * first * (0.85 + Math.random() * 0.3) * recoilMul;
@@ -628,8 +634,16 @@ export class WeaponManager {
     pos.y += -0.015 * slb;
     pos.x += -0.02 * slb;
 
+    // climbing: the gun is held away in one hand while the other takes your weight
+    const cl = player.climb, ck = this.climbK = cl ? smooth(0, 0.16, cl.t) * (1 - smooth(0.74, 1, cl.t)) : damp(this.climbK || 0, 0, 14, dt);
+    pos.x += 0.09 * ck; pos.y -= 0.10 * ck; pos.z += 0.05 * ck; rx += 0.55 * ck; ry -= 0.12 * ck; rz -= 0.62 * ck;
+    // crawling: the gun rocks from elbow to elbow
+    this.proneK = damp(this.proneK || 0, player.prone ? 1 : 0, 7, dt);
+    const crawl = this.proneK * player.bobAmount * (1 - ads * 0.9); rz += (0.30 + Math.sin(ph) * 0.13) * crawl; pos.x += Math.sin(ph) * 0.018 * crawl; pos.y -= (0.03 + Math.abs(Math.cos(ph)) * 0.012) * crawl; pos.z += Math.cos(ph) * 0.016 * crawl;
+    const dive = Math.sin(this.proneK * Math.PI) * (1 - ads * 0.7); pos.y -= 0.05 * dive; rx -= 0.22 * dive; rz += 0.18 * dive;
+
     // jumping and landing
-    const vy = Math.max(-1, Math.min(1, player.vel.y / 8));
+    const vy = cl ? 0 : Math.max(-1, Math.min(1, player.vel.y / 8));
     pos.y += -vy * 0.028 * (1 - ads * 0.95);
     rx += vy * 0.07 * (1 - ads * 0.9);
     pos.y -= player.landDip * 0.45;
@@ -817,6 +831,19 @@ export class WeaponManager {
   }
 
   // Puts both hands where the action needs them and lets the arms follow from the shoulders.
+  // The left hand goes flat on the ledge and stays there while the body moves past it.
+  plantHand(L, m, from) {
+    const p = this.game.player, c = p.climb || this.lastClimb, cam = this.game.camera; if (!c) return;
+    this.lastClimb = c; const k = smooth(0.1, 0.9, this.climbK), inv = this._inv.copy(m.group.matrix).invert(), v = this._sh;
+    v.set(c.mx - c.dx * 0.06 + c.dz * 0.17, c.top + 0.035, c.mz - c.dz * 0.06 - c.dx * 0.17).applyMatrix4(cam.matrixWorldInverse);
+    // stay within an arm's length and in front of the body
+    v.z = Math.max(-0.56, Math.min(-0.40, v.z)); v.x = Math.max(-0.30, Math.min(-0.13, v.x)); v.y = Math.max(0.47 * v.z, Math.min(0.02, v.y)); v.applyMatrix4(inv);
+    this._camQ ||= new THREE.Quaternion(); this._sillQ ||= new THREE.Quaternion();
+    this._camQ.setFromRotationMatrix(m.group.matrix).invert().multiply(this._camQ2 ? this._camQ2.copy(cam.quaternion).invert() : (this._camQ2 = cam.quaternion.clone().invert()));
+    this._sillQ.copy(this._camQ).multiply(handQuat([c.dx - c.dz * 0.25, 0.05, c.dz + c.dx * 0.25], [0, -1, 0]));
+    L.root.position.lerp(v, k); L.root.quaternion.slerp(this._sillQ, k); blendPose(this._handPose, from, POSES.flat, k, 0); L.setPose(this._handPose);
+  }
+
   placeArms(s, pumpPull, ads) {
     const m = s.model, A = m.arms, F = A.fit, pose = s.pose, feel = this.feel, P = this._handPose;
     const L = A.L, R = A.R;
@@ -826,6 +853,7 @@ export class WeaponManager {
       if (feel.regrip > 0) { const q = Math.sin((1 - feel.regrip) * Math.PI); blendPose(P, F.left.pose, F.left.pose, 0, q * 0.45); L.setPose(P); L.root.position.y -= q * 0.006; L.root.position.z += Math.sin((1 - feel.regrip) * Math.PI * 2) * 0.004; }
       else L.setPose(F.left.pose);
     }
+    if (this.climbK > 0.01) this.plantHand(L, m, F.left.pose);
     if (pumpPull) L.root.position.z += pumpPull * 0.085;
     if (m.reticle && !m.vertGrip && !pose.left.on) L.root.position.y -= 0.012 * ads; // thumb drops below the optic's window
     if (pose.right.on) { R.root.position.copy(pose.right.pos); R.root.quaternion.copy(pose.right.rot); P.set(pose.right.pose); }

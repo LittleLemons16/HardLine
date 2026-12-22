@@ -271,7 +271,7 @@ function cylinder(k, x, z, r, h, key, type = 'tank') {
 const SKIN = { stucco: 'stuccoWhite', olive: 'tinGreen', concrete: 'stuccoGrey', slate: 'brickDark', brick: 'brick', sandstone: 'brickTan' };
 function building(k, cx, cz, w, d, o = {}) {
   const long = w >= d, big = w * d > 150;
-  return house(k, cx, cz, w, d, { key: SKIN[o.key] || o.key || 'stuccoWhite', floors: o.tall ? Math.round(o.tall / 3.1) : 0, frame: 'frameDark', trim: 'limestone', lintel: o.key !== 'olive', floor: 'floorTile', roofKey: 'tin', awning: false, walls: o.rooms === false ? [] : big ? [[long ? 'x' : 'z', 0, [0]]] : [], use: o.use || ['office', 'store'], doors: o.doors || {}, pitch: o.pitch, roof: o.roof, sign: o.sign, cornice: o.cornice });
+  return house(k, cx, cz, w, d, { key: SKIN[o.key] || o.key || 'stuccoWhite', floors: o.tall ? Math.round(o.tall / 3.1) : 0, frame: 'frameDark', trim: 'limestone', lintel: o.key !== 'olive', floor: 'floorTile', roofKey: 'tin', awning: false, walls: o.rooms === false ? [] : big ? [[long ? 'x' : 'z', Object.entries(o.doors || {}).some(([f, l]) => (long ? 'ns' : 'ew').includes(f) && l.some((g) => Math.abs(g.at || 0) < 1.8)) ? 2.6 : 0, [0]]] : [], use: o.use || ['office', 'store'], doors: o.doors || {}, pitch: o.pitch, roof: o.roof, sign: o.sign, cornice: o.cornice });
 }
 
 function outdoorScatter(k, spots) {

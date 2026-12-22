@@ -91,6 +91,7 @@ export const DEFAULT_SETTINGS = {
 
 const MATCH_TIME = 600;
 const RESPAWN_TIME = 3.5;
+const DOWN = new THREE.Vector3(0, -1, 0);
 const UAV_TIME = 30;
 
 function detectMobile() {
@@ -266,7 +267,18 @@ class Game {
     if (to.primary) Object.assign(s, copy({ primary: to.primary, secondary: to.secondary, perks: to.perks, builds: to.builds }));
     s.loadout = i;
     this.saveSettings();
-    if (this.state === 'paused') this.newLoadout = true; // picked up at the next respawn
+    if (this.state === 'paused' || this.state === 'playing') this.newLoadout = true; // picked up at the next respawn
+  }
+
+  // Changing loadout while waiting to come back.
+  pickNextLoadout(i) {
+    if (this.modeId === 'gungame' || !this.loadoutList[i]) return;
+    if (i !== this.settings.loadout) { this.switchLoadout(i); this.audio.uiClick(); }
+    this.showDeathLoadouts();
+  }
+  showDeathLoadouts() {
+    const list = this.modeId === 'gungame' ? [] : this.loadoutList.map((l, i) => this.ui.loadoutName(i));
+    this.hud.deathLoadouts(list, this.settings.loadout, !this.isTouchUI(), (i) => this.pickNextLoadout(i));
   }
 
   loadoutBuilds() {
@@ -455,6 +467,7 @@ class Game {
     this.stats = this.freshStats();
     this.pendingLevels = [];
     this.levelAtStart = this.profile.level;
+    this.xpAtStart = this.profile.info;
     this.streak = 0;
     this.enemyScore = 0;
     this.teamScore = 0;
@@ -596,6 +609,7 @@ class Game {
   endMatch(win, reason) {
     if (this.state !== 'playing') return;
     this.state = 'gameover';
+    const board = this.scoreboard();
     this.modes.clear();
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.controls.resetAll();
@@ -615,8 +629,15 @@ class Game {
     // once ranked, the next match starts on bots that count
     if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
     this.account.saveNow();
-    this.lastResult = { practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() };
+    this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() };
     this.ui.showGameOver(win, reason);
+  }
+
+  // Everyone in the match, best first.
+  scoreboard() {
+    const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths }];
+    for (const b of this.ai.bots) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0 });
+    return rows.sort((a, b) => b.k - a.k || a.d - b.d);
   }
 
   // Team-aware spawn selection: far from (and hidden from) opponents,
@@ -704,6 +725,7 @@ class Game {
     if (this.perkOn('rush')) this.player.rushT = 4;
     if (this.perkOn('adrenaline')) this.player.health = Math.min(100, this.player.health + 35);
     this.modes.onPlayerKill();
+    bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
     this.teamScore++;
     if (this.online && this.net.coop && !bot.remote) this.net.myK++;
@@ -730,6 +752,7 @@ class Game {
   // Bot-on-bot kill (ally killed an enemy or the reverse).
   onBotKilledByBot(killer, victim) {
     if (this.state !== 'playing') return;
+    killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
     this.modes.onBotDeath(victim, killer);
     if (killer.team === 'blue') {
       this.teamScore++;
@@ -747,14 +770,24 @@ class Game {
     st.deaths++;
     const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
     if (!env) this.enemyScore++;
+    const lost = this.streak;
     this.streak = 0;
     this.uavEarned = false;
     this.mortarEarned = false;
     this.modes.onPlayerDeath();
     this.respawnTimer = RESPAWN_TIME;
-    this.killerName = env ? `your own ${attacker.toLowerCase()}` : attacker;
-    if (this.online) this.net.onLocalDeath(attacker);
     const killerBot = this.ai.bots.find((b) => b.name === attacker);
+    const netGun = this.online && this.net.lastAttacker && GUNS[this.net.lastAttacker.w];
+    if (this.online) this.net.onLocalDeath(attacker);
+    if (killerBot) killerBot.kills = (killerBot.kills || 0) + 1;
+    this.killer = killerBot || null;
+    const gun = netGun ? netGun.name : killerBot ? killerBot.weapon.name : '', far = killerBot ? Math.round(killerBot.pos.distanceTo(this.player.pos)) : 0;
+    const facts = [];
+    if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
+    facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
+    if (lost > 1) facts.push(['streak lost', lost]);
+    this.hud.showDeath(true, { how: env ? 'Killed by your own' : 'Killed by', killer: env ? attacker.toLowerCase() : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total: RESPAWN_TIME });
+    this.showDeathLoadouts();
     this.hud.feed(attacker, this.myName(), env ? 'Explosive' : killerBot ? killerBot.weapon.name : 'Rifle', false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
@@ -875,8 +908,12 @@ class Game {
     if (this.player.body) this.player.body.group.visible = false;
     const a = this.menuTime * 0.06;
     const b = this.map.bounds;
-    this.camera.position.set(Math.sin(a) * b.maxX * 1.4, 16 + b.maxZ * 0.1 + Math.sin(this.menuTime * 0.2) * 2, Math.cos(a) * b.maxZ * 1.3);
-    this.camera.lookAt(0, 0, 0);
+    const x = Math.sin(a) * b.maxX * 0.82, z = Math.cos(a) * b.maxZ * 0.82;
+    // glide over tall buildings instead of through them
+    this._up ||= new THREE.Vector3(); const roof = this.physics.raycast(this._up.set(x, 60, z), DOWN, 60), want = Math.max(15 + b.maxZ * 0.09, (roof ? roof.point.y : 0) + 5);
+    this.menuY = dt > 0.2 || !this.menuY || this.menuMap !== this.map ? want : this.menuY + (want - this.menuY) * (1 - Math.exp(-0.9 * dt)); this.menuMap = this.map;
+    this.camera.position.set(x, this.menuY + Math.sin(this.menuTime * 0.2) * 1.5, z);
+    this.camera.lookAt(0, 1, 0);
     if (this.camera.fov !== 60) { this.camera.fov = 60; this.camera.updateProjectionMatrix(); }
     this.effects.update(dt);
   }
@@ -912,7 +949,7 @@ class Game {
     // death & respawn
     if (!this.player.alive) {
       this.respawnTimer -= dt;
-      this.hud.showDeath(true, this.killerName, this.respawnTimer);
+      this.hud.deathTick(this.respawnTimer);
       if (this.respawnTimer <= 0 && this.endTimer <= 0) this.respawnPlayer();
     }
 
@@ -940,16 +977,20 @@ class Game {
     hud.setStreak(this.streak, this.uavTime > 0, this.mortarReady, this.uavTime > 0);
     hud.setTac(p.tacMeter, p.tacSprint || p.tacMeter < 1);
     let prompt = '';
+    const c0 = this.controls;
     if (this.modeId === 'hardpoint' && this.modes.hint) prompt = this.modes.hint;
     if (!this.isTouchUI() && !this.controls.locked) prompt = 'CLICK TO CAPTURE MOUSE';
     else if (p.alive) {
       if (w.reloading) prompt = 'RELOADING';
       else if (a.mag === 0 && a.reserve === 0) prompt = 'NO AMMO — SWAP WEAPON';
+      else if (p.ledge && p.ledge.h > 0.85 && c0.moveY > -0.2) prompt = this.isTouchUI() ? 'TAP JUMP TO CLIMB' : 'SPACE TO CLIMB';
       else if (a.mag <= Math.ceil(a.magSize * 0.25)) prompt = this.isTouchUI() ? 'LOW AMMO — TAP RELOAD' : 'LOW AMMO — PRESS R';
     }
     hud.setPrompt(prompt);
     const adsBtn = document.getElementById('t-ads');
     if (adsBtn) adsBtn.classList.toggle('on', this.controls.touchAds);
+    const jb = this.jumpBtn ||= document.getElementById('t-jump'), pb = this.proneBtn ||= document.getElementById('t-prone');
+    jb.classList.toggle('on', !!p.ledge && p.ledge.h > 0.85); pb.classList.toggle('on', p.prone);
     const ksBtn = document.getElementById('t-streak');
     if (ksBtn) ksBtn.classList.toggle('ready', this.mortarReady);
     hud.drawMinimap(p, this.ai.bots, this.uavTime > 0, dt);

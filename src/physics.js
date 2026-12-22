@@ -141,6 +141,16 @@ export class Physics {
     return false;
   }
 
+  // The tallest blocking box over a spot whose body lies between two heights.
+  boxAt(x, z, r, y0, y1) {
+    let best = null;
+    for (const b of this.near(x, z)) {
+      if (!b.active || x + r <= b.min.x || x - r >= b.max.x || z + r <= b.min.z || z - r >= b.max.z || b.max.y <= y0 || b.min.y >= y1) continue;
+      if (!best || b.max.y > best.max.y) best = b;
+    }
+    return best;
+  }
+
   _resolveAxis(pos, axis, prev, radius, height, stepHeight) {
     let blocked = false;
     const list = this.near(pos.x, pos.z);

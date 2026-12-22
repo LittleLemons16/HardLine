@@ -95,7 +95,7 @@ export function buildResort(k) {
   // low sea wall with openings
   for (const [a, b] of [[-62, -44], [-38, -20], [-14, 14], [20, 38], [44, 62]]) { k.solid(-31.7, 0, a, -31.1, 0.95, b, 'stuccoWhite', 'barrier'); box(k, 0.8, 0.09, b - a + 0.1, -31.4, 0.99, (a + b) / 2, 'trim'); }
   // pools
-  P.pool(k, -14, -9, -3, 4); P.pool(k, -1, 5, 7, 12); terrace(k, -1, -12, 7, -5, 0.8, { key: 'limestone', floor: 'plank', rail: 0, open: 'nsew' });
+  P.pool(k, -14, -9, -3, 4); P.pool(k, -1, 5, 7, 12); terrace(k, -1, -12, 7, -5, 0.4, { key: 'limestone', floor: 'plank', rail: 0, open: 'nsew' });
   const V = { pitch: true, roof: 'tileRed', frame: 'frameWhite', shutter: 'frameBlue', trim: 'chalk', floor: 'floorTile', lintel: false };
   // hotel along the east side: open lobby, tower above
   house(k, 47, 0, 16, 34, { key: 'stuccoWhite', floors: 5, fh: 3.1, h: 3.9, ww: 1.9, wh: 1.95, sill: 0.35, bay: 3.4, balcony: 1, trim: 'chalk', frame: 'frameDark', floor: 'floorTile', faces: 'nsw', cornice: false, doors: { w: [D(-10, { w: 2.6 }), W(-5, 2.6), D(0, { w: 3.4, awning: 'cloth1' }), W(5, 2.6), D(10, { w: 2.6 })], n: [D(-2)], s: [D(-2)] }, walls: [['z', -6, [-4]], ['z', 7, [-4]]], use: ['cafe', 'lobby', 'office'], sign: ['w', 'CORAL BAY HOTEL', '#fff4d8', 0, 4.35, 9] });
@@ -106,7 +106,7 @@ export function buildResort(k) {
     // villas with gardens at each end
     house(k, -12, 50 * s, 14, 11, { ...V, key: 'stuccoBlue', floors: 1, doors: { [s > 0 ? 'n' : 's']: [D(2), W(-3.5, 1.8)], e: [D(0)], w: [D(-1 * s), W(3 * s)] }, use: ['home', 'bedroom'], walls: [['x', -1, [2 * s]]] });
     house(k, 12, 51 * s, 13, 11, { ...V, key: 'stuccoYellow', doors: { [s > 0 ? 'n' : 's']: [D(-2), W(3)], w: [D(0)], e: [D(1 * s)] }, use: ['home', 'bedroom'], walls: [['z', 0, [-3]]] });
-    house(k, 36, 51 * s, 14, 12, { ...V, key: 'stuccoWhite', floors: 1, doors: { [s > 0 ? 'n' : 's']: [D(0), W(4.4), W(-4.4)], w: [D(0)] }, use: ['home', 'bedroom'], walls: [['x', 0, [2 * s]]] });
+    house(k, 36, 51 * s, 14, 12, { ...V, key: 'stuccoWhite', floors: 1, doors: { [s > 0 ? 'n' : 's']: [D(0), W(4.4), W(-4.4)], w: [D(0)] }, use: ['home', 'bedroom'], walls: [['x', 2.3, [2 * s]]] });
     house(k, 48, 28 * s, 13, 13, { ...V, key: 'stuccoPink', roof: 'tileBrown', doors: { w: [D(-2.5), W(3)], [s > 0 ? 'n' : 's']: [D(0)], [s > 0 ? 's' : 'n']: [D(-2)] }, use: ['office', 'store'], walls: [['z', 0, [-2]]] });
     for (const [x0, z0, x1, z1] of [[-21, 42, -20.2, 60], [3, 43.4, 3.8, 58], [22, 43, 22.8, 60], [-3, 43, 2, 43.8], [23, 43, 27, 43.8]]) P.hedge(k, x0, s > 0 ? z0 : -z1, x1, s > 0 ? z1 : -z0, 1.15);
     // beach

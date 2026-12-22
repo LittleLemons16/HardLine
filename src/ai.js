@@ -279,7 +279,7 @@ class Bot {
     this.alive = false;
     this.hp = 100;
     this.lastShotTime = -10;
-    this.crouching = false; this.sliding = false; this.tacSprint = false; this.grounded = true;
+    this.crouching = false; this.prone = false; this.climbing = false; this.sliding = false; this.tacSprint = false; this.grounded = true;
     this.target = null;
     this.buildMesh();
     this._v = new THREE.Vector3();
@@ -513,7 +513,7 @@ class Bot {
     const cos = (dx * fx + dz * fz) / Math.max(0.001, dist);
     const inCone = cos > cosHalf;
     // crouched players are harder to spot at range
-    const stealthDist = t.crouching && this.alert <= 0 ? vd * 0.55 : vd;
+    const stealthDist = t.prone && this.alert <= 0 ? vd * 0.38 : t.crouching && this.alert <= 0 ? vd * 0.55 : vd;
     const canNotice = (inCone && dist < stealthDist) || dist < 6 || (this.alert > 0 && (inCone || dist < 25));
     if (!canNotice) return -1;
     const phys = this.game.physics;
@@ -655,7 +655,7 @@ class Bot {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     this.yaw += dy * k;
     this.vel.set((this.pos.x - ox) / Math.max(dt, 1e-3), 0, (this.pos.z - oz) / Math.max(dt, 1e-3));
-    this.crouching = !!p.c;
+    this.crouching = p.c === 1 || p.c === 2; this.prone = p.c === 2; this.climbing = p.c === 3;
     const hs = Math.min(8, Math.hypot(this.vel.x, this.vel.z));
     this.aimPitch += ((p.p || 0) - this.aimPitch) * k;
     this.animate(dt, hs);
@@ -958,7 +958,7 @@ class Bot {
     if (t.sliding) p *= 0.6;
     if (!t.grounded) p *= 0.8;
     if (t.tacSprint) p *= 0.7;
-    if (t.crouching) p *= 0.85;
+    if (t.prone) p *= 0.72; else if (t.crouching) p *= 0.85;
     const bs = Math.hypot(this.vel.x, this.vel.z);
     if (this.state !== 'engage' && bs > 3) p *= 0.55; else if (bs > 1) p *= 0.9;
     p *= Math.min(1, 0.45 + this.engageTime * 0.4);
@@ -1014,7 +1014,7 @@ class Bot {
     const shooting = this.game.time - this.lastShotTime < 1.6;
     rig.update(dt, {
       fwd: (-vx * s - vz * c) * k, side: (vx * c - vz * s) * k,
-      crouch: this.crouching || this.sliding, grounded: this.grounded,
+      crouch: (this.crouching && !this.prone) || this.sliding, prone: this.prone, climb: this.climbing ? 0.45 : 0, grounded: this.grounded,
       aiming: shooting || this.state === 'engage' || this.seeing || (this.alert > 0 && hs < 3.2) || (this.remote && hs < 5.6),
       pitch: this.aimPitch,
       reload: this.reloadT > 0 && this.reloadTotalT > 0 ? 1 - this.reloadT / this.reloadTotalT : -1, empty: this.ammo <= 0
@@ -1296,6 +1296,16 @@ export class AIManager {
   }
 
   // Player bullets: only enemy bots are hit (allies are no-collide, no friendly fire).
+  // Lying down: head, chest and legs are three boxes along the body.
+  rayProne(b, o, d, best, res) {
+    const s = Math.sin(b.yaw), c = Math.cos(b.yaw); let out = null;
+    for (const [z, r, h, region] of [[-0.42, 0.17, 0.52, 'head'], [0, 0.30, 0.42, 'chest'], [0.48, 0.28, 0.34, 'stomach'], [0.98, 0.28, 0.28, 'legs']]) {
+      const x = b.pos.x + s * z, q = b.pos.z + c * z; this._hmin.set(x - r, b.pos.y, q - r); this._hmax.set(x + r, b.pos.y + h, q + r);
+      const t = Physics.rayAABB(o, d, this._hmin, this._hmax, best, res); if (t >= 0 && t < best) { best = t; out = { t, region }; }
+    }
+    return out;
+  }
+
   raycastBots(o, d, maxT, team = 'red') {
     let best = maxT, hitBot = null, region = '';
     const res = this._hitRes;
@@ -1306,6 +1316,7 @@ export class AIManager {
       if (along < 0 || along > best + 1) continue;
       const perp2 = px * px + py * py + pz * pz - along * along;
       if (perp2 > 2.0) continue;
+      if (b.prone) { const q = this.rayProne(b, o, d, best, res); if (q) { best = q.t; hitBot = b; region = q.region; } continue; }
       const bs = b.bodyScale || 1, dr = b.crouching ? b.rig.drop * bs : 0;
       this._hmin.set(b.pos.x - 0.15, b.pos.y + 1.62 * bs - dr, b.pos.z - 0.15);
       this._hmax.set(b.pos.x + 0.15, b.pos.y + 1.94 * bs - dr, b.pos.z + 0.15);

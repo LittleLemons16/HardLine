@@ -75,9 +75,10 @@
 
       <div id="death-screen" class="hidden">
         <div class="death-card">
-          <div class="death-title">You were killed</div>
-          <div class="death-by">by <b id="death-killer"></b></div>
-          <div id="death-timer"></div>
+          <div class="dc-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="death-arc" cx="24" cy="24" r="21"/></svg><b id="death-timer">3</b></div>
+          <div class="dc-who"><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
+          <div class="dc-facts" id="death-facts"></div>
+          <div class="dc-loads" id="death-loads"></div>
         </div>
       </div>
     </div>
@@ -92,6 +93,7 @@
       <button class="tbtn" id="t-ads" data-action="ads" aria-label="Aim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v3.500M12 13.500V17M7 12h3.500M13.5 12H17"/></svg></button>
       <button class="tbtn" id="t-jump" data-action="jump" aria-label="Jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V6M6 11.5 12 5l6 6.5"/><path d="M6 21h12" opacity=".5"/></svg></button>
       <button class="tbtn" id="t-crouch" data-action="crouch" aria-label="Crouch or slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13M6 11.5 12 18l6-6.5"/><path d="M6 21.500h12" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-prone" data-action="prone" aria-label="Lie down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="11.5" r="2.2" fill="currentColor" stroke="none"/><path d="M9 14.500h11M10 14.500l-2.500 3"/><path d="M3 20.500h18" opacity=".5"/></svg></button>
       <button class="tbtn" id="t-reload" data-action="reload" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.700M20 3v4.500h-4.5"/></svg></button>
       <button class="tbtn" id="t-swap" data-action="swap" aria-label="Swap weapon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14.5 4 18.5 8l-4 4M20 16H6M9.5 12l-4 4 4 4"/></svg></button>
       <button class="tbtn" id="t-leanl" data-action="leanl" aria-label="Lean left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21V11l-6-6M9 10V5h5"/></svg></button>
@@ -295,8 +297,9 @@
               <div class="kv"><kbd>LMB</kbd><span>Fire</span></div>
               <div class="kv"><kbd>RMB</kbd><span>Aim down sights</span></div>
               <div class="kv"><kbd>Shift</kbd><span>Sprint (double-tap: Tactical Sprint) · hold while scoped: steady aim</span></div>
-              <div class="kv"><kbd>C / Ctrl</kbd><span>Crouch · while sprinting: Slide</span></div>
-              <div class="kv"><kbd>Space</kbd><span>Jump (slide-cancel)</span></div>
+              <div class="kv"><kbd>C / Ctrl</kbd><span>Crouch · while sprinting: Slide · hold: Lie down</span></div>
+              <div class="kv"><kbd>Z</kbd><span>Lie down / get up</span></div>
+              <div class="kv"><kbd>Space</kbd><span>Jump (slide-cancel) · at a window, low wall or crate: Climb</span></div>
               <div class="kv"><kbd>R</kbd><span>Reload</span></div>
               <div class="kv"><kbd>1 / 2 / X / Wheel</kbd><span>Switch weapon</span></div>
               <div class="kv"><kbd>Q / E</kbd><span>Lean left / right (peek round corners)</span></div>
@@ -307,7 +310,8 @@
               <div class="kv"><kbd>Left thumb</kbd><span>Move. Push past the ring to sprint, twice quickly to sprint fastest</span></div>
               <div class="kv"><kbd>Right thumb</kbd><span>Drag anywhere to look, also while holding fire or aim</span></div>
               <div class="kv"><kbd>Aim</kbd><span>Tap the aim button. Turn on Tap to aim in Settings, Touch to aim by tapping the screen</span></div>
-              <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides</span></div>
+              <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides. Hold it to lie down</span></div>
+              <div class="kv"><kbd>Jump</kbd><span>At a window, low wall or crate it lights up: tap to climb</span></div>
               <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
               <div class="kv"><kbd>Layouts</kbd><span>Pick a claw, simple or big layout in Settings, Touch, or make your own</span></div>
             </div>
@@ -390,13 +394,16 @@
 
     <!-- ================= GAME OVER ================= -->
     <div id="gameover" class="screen hidden">
-      <div class="modal wide">
-        <h1 id="go-title">Victory</h1>
-        <div id="go-score"></div>
-        <div id="go-reason"></div>
-        <div id="go-stats"></div>
-        <div id="go-xp"></div>
-        <div class="row-btns"><button id="btn-again" class="primary-btn">Play again</button><button id="btn-menu" class="ghost-btn">Menu</button></div>
+      <div class="go-box">
+        <header class="go-top">
+          <div><h1 id="go-title">Victory</h1><p id="go-reason"></p></div>
+          <div id="go-score"></div>
+        </header>
+        <div class="go-cols">
+          <section class="go-you"><div id="go-level"></div><div id="go-stats"></div><div id="go-xp"></div></section>
+          <section id="go-board"></section>
+        </div>
+        <footer class="go-foot"><button id="btn-menu" class="ghost-btn">Main menu</button><button id="btn-again" class="primary-btn">Play again</button></footer>
       </div>
     </div>
 

@@ -936,26 +936,32 @@ export class UI {
   }
 
   showGameOver(win, reason) {
-    const g = this.game, st = g.stats;
-    $('go-title').textContent = win ? 'Victory' : 'Defeat';
-    $('go-title').className = win ? 'win' : 'lose';
-    $('go-reason').textContent = reason;
-    $('go-score').innerHTML = `<span class="gs-blue">${g.teamScore}</span><i>${(MODES[g.modeId] || MODES.tdm).name}</i><span class="gs-red">${g.enemyScore}</span>`;
-    const rows = [
-      ['Kills', st.kills], ['Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Score', st.score],
-      ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak], ['Level', g.profile.level]
-    ];
-    $('go-stats').innerHTML = rows.map(([k, v]) => `<div class="go-stat"><span>${k}</span><b>${v}</b></div>`).join('');
-    const r = g.lastResult;
-    const unlocked = r ? r.gained.flatMap((x) => x.unlocks.map((u) => u.label)) : [];
-    const sk = g.skill, move = r && r.rankMove;
-    const skillLine = !g.botLevel || !r ? '' : move ? `<div class="newu">${move === 'placed' ? 'You are ranked' : move === 'up' ? 'Rank up! You are now' : 'Your rank is now'} ${this.skillTag(sk.rank)}</div>`
-      : sk.rank < 0 ? `<div class="xl"><span>Finding your skill rank</span><b>${sk.games} of ${PLACEMENT} matches</b></div>` : '';
-    $('go-xp').innerHTML = !r ? '' : r.practice ? `<div>No XP or gun kills this time: these bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to level up.</div>${skillLine}` : `<div class="xl"><span>Kills and medals</span><b>+${Math.max(0, r.killXp).toLocaleString()} XP</b></div>
-        <div class="xl"><span>${win ? 'Win' : 'Match'} bonus</span><b>+${r.bonus.toLocaleString()} XP</b></div>
-        ${r.levelAfter > r.levelBefore ? `<div class="xl"><span>Level up!</span><b>${r.levelBefore} → ${r.levelAfter}</b></div>` : ''}
-        ${unlocked.length ? `<div class="newu">Unlocked: ${unlocked.slice(0, 12).join(', ')}${unlocked.length > 12 ? '…' : ''}</div>` : ''}${skillLine}`;
+    const g = this.game, st = g.stats, r = g.lastResult, sk = g.skill, move = r && r.rankMove, lv = g.profile.info;
+    const draw = g.teamScore === g.enemyScore, mode = (MODES[g.modeId] || MODES.tdm).name;
+    $('go-title').textContent = draw ? 'Draw' : win ? 'Victory' : 'Defeat';
+    $('go-title').className = draw ? '' : win ? 'win' : 'lose';
+    $('go-reason').textContent = `${mode} on ${g.map.name}. ${reason}.`;
+    $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
+
+    // level bar: runs from where you started the match to where you are now
+    const up = r.levelAfter > r.levelBefore, from = !up && r.xpBefore.need ? r.xpBefore.into / r.xpBefore.need : 0, to = lv.need ? lv.into / lv.need : 1, gained = r.bonus + Math.max(0, r.killXp);
+    $('go-level').innerHTML = `<div class="gl-num">${lv.level}</div><div class="gl-mid"><div class="gl-line"><b>${up ? `Level up! ${r.levelBefore} to ${r.levelAfter}` : `Level ${lv.level}`}</b><span>${r.practice ? 'No XP: practice match' : `+${gained.toLocaleString()} XP`}</span></div>
+      <div class="gl-bar"><i style="width:${from * 100}%"></i></div><small>${lv.need ? `${(lv.need - lv.into).toLocaleString()} XP to level ${lv.level + 1}` : 'Highest level reached'}</small></div>`;
+    setTimeout(() => { const bar = $('go-level').querySelector('.gl-bar i'); if (bar) bar.style.width = to * 100 + '%'; }, 350);
+
+    const rows = [['Kills', st.kills], ['Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak]];
+    $('go-stats').innerHTML = rows.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
+
+    const unlocked = r.gained.flatMap((x) => x.unlocks.map((u) => u.label)), bits = [];
+    if (unlocked.length) bits.push(`<div class="go-new"><span>New</span>${unlocked.slice(0, 6).map((u) => `<i>${esc(u)}</i>`).join('')}${unlocked.length > 6 ? `<i>+${unlocked.length - 6} more</i>` : ''}</div>`);
+    if (g.botLevel && move) bits.push(`<p>${move === 'placed' ? 'You are ranked' : move === 'up' ? 'Rank up! You are now' : 'Your rank is now'} ${this.skillTag(sk.rank)}</p>`);
+    else if (g.botLevel && sk.rank < 0) bits.push(`<p>Finding your skill rank: ${sk.games} of ${PLACEMENT} matches played</p>`);
+    if (r.practice) bits.push(`<p>These bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to earn XP and gun kills.</p>`);
+    $('go-xp').innerHTML = bits.join('');
+
+    const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
+    $('go-board').innerHTML = list('blue', 'Your team') + list('red', 'Enemy');
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
-    this.over.classList.remove('hidden');
+    this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }
 }

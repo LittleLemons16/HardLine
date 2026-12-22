@@ -10,7 +10,7 @@ export class Controls {
     this.fire = false; this.firePressed = false;
     this.ads = false;
     this.sprintHeld = false; this.sprintPressed = false; this.tacRequest = false;
-    this.jumpPressed = false; this.crouchPressed = false;
+    this.jumpPressed = false; this.crouchPressed = false; this.pronePressed = false; this.crouchAt = 0;
     this.reloadPressed = false; this.swapPressed = false;
     this.weaponSelect = -1;
     this.killstreakPressed = false;
@@ -42,6 +42,7 @@ export class Controls {
       }
       if (e.repeat) return;
       this.keys.add(e.code);
+      if (!this.game.player.alive && /^Digit[1-5]$/.test(e.code)) { this.game.pickNextLoadout(+e.code[5] - 1); return; }
       switch (e.code) {
         case 'ShiftLeft': case 'ShiftRight': {
           const now = performance.now();
@@ -51,7 +52,8 @@ export class Controls {
           break;
         }
         case 'Space': this.jumpPressed = true; e.preventDefault(); break;
-        case 'KeyC': case 'ControlLeft': this.crouchPressed = true; e.preventDefault(); break;
+        case 'KeyZ': this.pronePressed = true; break;
+        case 'KeyC': case 'ControlLeft': this.crouchPressed = true; this.crouchAt = performance.now(); e.preventDefault(); break;
         case 'KeyR': this.reloadPressed = true; break;
         case 'Digit1': this.weaponSelect = 0; break;
         case 'Digit2': this.weaponSelect = 1; break;
@@ -61,8 +63,8 @@ export class Controls {
         default: break;
       }
     });
-    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAds = false; });
+    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouchAt = 0; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAds = false; this.crouchAt = 0; });
   }
 
   _bindMouse() {
@@ -86,7 +88,8 @@ export class Controls {
       if (e.button === 0) this.mouseFire = false;
       if (e.button === 2 && !this.game.settings.adsToggle) this.mouseAds = false;
     });
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // no right-click menu anywhere in the game, also when the match ends with the button still held; text boxes keep theirs
+    window.addEventListener('contextmenu', (e) => { if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault(); }, true);
     canvas.addEventListener('wheel', (e) => {
       if (!this.active || this.touchMode) return;
       if (Math.abs(e.deltaY) > 4) this.swapPressed = true;
@@ -262,7 +265,8 @@ export class Controls {
       case 'fire': case 'fire2': this.touchFire++; this.firePressed = true; break;
       case 'ads': this.touchAds = this.game.settings.touchAdsHold ? true : !this.touchAds; break;
       case 'jump': this.jumpPressed = true; break;
-      case 'crouch': this.crouchPressed = true; break;
+      case 'crouch': this.crouchPressed = true; this.crouchAt = performance.now(); break;
+      case 'prone': this.pronePressed = true; break;
       case 'reload': this.reloadPressed = true; break;
       case 'swap': this.swapPressed = true; break;
       case 'leanl': this.touchLeanL = true; break;
@@ -276,6 +280,7 @@ export class Controls {
 
   _buttonUp(action) {
     if (action === 'ads' && this.game.settings.touchAdsHold) this.touchAds = false;
+    if (action === 'crouch') this.crouchAt = 0;
     if (action === 'leanl') this.touchLeanL = false;
     if (action === 'leanr') this.touchLeanR = false;
     if (action === 'fire' || action === 'fire2') this.touchFire = Math.max(0, this.touchFire - 1);
@@ -289,6 +294,8 @@ export class Controls {
 
   // Poll keyboard state into axes. Call once per frame before gameplay update.
   poll() {
+    // holding crouch lies down
+    if (this.crouchAt && performance.now() - this.crouchAt > 420) { this.crouchAt = 0; const p = this.game.player; if (!p.prone && !p.sliding) this.pronePressed = true; }
     this.lean = ((this.keys.has('KeyE') || this.touchLeanR) ? 1 : 0) - ((this.keys.has('KeyQ') || this.touchLeanL) ? 1 : 0);
     if (!this.touchMode) {
       let x = 0, y = 0;
@@ -319,6 +326,7 @@ export class Controls {
     this.tacRequest = false;
     this.jumpPressed = false;
     this.crouchPressed = false;
+    this.pronePressed = false;
     this.reloadPressed = false;
     this.swapPressed = false;
     this.weaponSelect = -1;

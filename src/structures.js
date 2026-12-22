@@ -88,7 +88,7 @@ export function wallWith(k, f, c, a0, a1, h, gaps, o) {
     if (alongX(f)) k.solid(s0, y0, lo, s1, y1, hi, o.key, type, { minimap: y0 < 2 }); else k.solid(lo, y0, s0, hi, y1, s1, o.key, type, { minimap: y0 < 2 });
     if (o.inner) onFace(k, f, c, (s0 + s1) / 2, (y0 + y1) / 2, -t - 0.012, s1 - s0, y1 - y0, 0.024, o.inner);
   };
-  const list = gaps.map((g) => { const w = g.w ?? (g.type === 'window' ? 1.7 : 2.0); return { ...g, w, s0: mid + (g.at || 0) - w / 2, s1: mid + (g.at || 0) + w / 2 }; }).sort((p, q) => p.s0 - q.s0);
+  const list = gaps.map((g) => { const w = g.w ?? (g.type === 'window' ? 1.7 : 2.3); return { ...g, w, s0: mid + (g.at || 0) - w / 2, s1: mid + (g.at || 0) + w / 2 }; }).sort((p, q) => p.s0 - q.s0);
   let cur = a0;
   for (const g of list) {
     const a = (g.s0 + g.s1) / 2, head = Math.min(h, g.head ?? (g.type === 'window' ? 2.2 : 2.5)); seg(cur, g.s0, 0, h); cur = g.s1;
@@ -155,7 +155,7 @@ export function house(k, x, z, w, d, o = {}) {
     for (const f of 'nsew') { const [a0, a1] = A(f), q = alongX(f) ? 0 : t; wallWith(k, f, C[f], a0 + q, a1 - q, h, doors[f] || [], { ...st, t, inner }); }
     // closed windows on every long stretch of wall that has no opening of its own
     if (o.fill !== false) for (const f of faces) {
-      const [a0, a1] = A(f), m = (a0 + a1) / 2, gaps = (doors[f] || []).map((g) => { const q = (g.w ?? 2) / 2 + (o.shutter ? 0.9 : 0.5); return [m + (g.at || 0) - q, m + (g.at || 0) + q]; }).sort((p, q) => p[0] - q[0]); let c0 = a0 + 0.4;
+      const [a0, a1] = A(f), m = (a0 + a1) / 2, gaps = (doors[f] || []).map((g) => { const q = (g.w ?? 2.3) / 2 + (o.shutter ? 0.9 : 0.5); return [m + (g.at || 0) - q, m + (g.at || 0) + q]; }).sort((p, q) => p[0] - q[0]); let c0 = a0 + 0.4;
       for (const [s0, e0] of [...gaps, [a1 - 0.4, a1]]) { const L = s0 - c0, n = Math.floor(L / 3.1 + 0.25); for (let i = 0; i < n; i++) { const a = c0 + ((i + 0.5) * L) / n, ww = 1.15; pane(k, f, C[f], a, 1.65, 0.02, ww, 1.25, (r() * 12) | 0, r() < 0.16); joinery(k, f, C[f], a, 1.65, 0.05, ww, 1.25, frame, trim, true); if (o.lintel) onFace(k, f, C[f], a, 2.4, 0.03, ww + 0.34, 0.24, 0.1, trim); if (o.shutter) for (const e of [-1, 1]) onFace(k, f, C[f], a + e * 0.9, 1.65, 0.04, 0.55, 1.3, 0.05, o.shutter); onFace(k, f, C[f], a, 1.65, -t - 0.03, ww, 1.25, 0.03, 'glass'); joinery(k, f, C[f], a, 1.65, -t - 0.05, ww, 1.25, frame, null, true); } c0 = e0; }
     }
     const fl = paint(k, o.floor || 'floorWood'); box(k, w - t * 2, 0.05, d - t * 2, x, 0.035, z, fl); (k.slabs || (k.slabs = [])).push({ minX: X0 + t, maxX: X1 - t, minZ: Z0 + t, maxZ: Z1 - t, maxY: 0.06 });
@@ -174,7 +174,7 @@ export function house(k, x, z, w, d, o = {}) {
     });
   }
   // plinth and the band between shop level and the floors above
-  if (o.plinth !== false) for (const f of faces) { const [a0, a1] = A(f), gaps = o.closed ? [] : (doors[f] || []).filter((g) => g.type !== 'window').map((g) => { const m = (a0 + a1) / 2 + (g.at || 0), W = (g.w ?? 2) / 2; return [m - W, m + W]; }).sort((p, q) => p[0] - q[0]); let c0 = a0; for (const [s, e] of [...gaps, [a1, a1]]) { if (s - c0 > 0.05) onFace(k, f, C[f], (c0 + s) / 2, 0.2, 0.035, s - c0, 0.4, 0.07, o.closed && (o.front || []).includes('door') ? key : trim); c0 = e; } }
+  if (o.plinth !== false) for (const f of faces) { const [a0, a1] = A(f), gaps = o.closed ? [] : (doors[f] || []).filter((g) => g.type !== 'window').map((g) => { const m = (a0 + a1) / 2 + (g.at || 0), W = (g.w ?? 2.3) / 2; return [m - W, m + W]; }).sort((p, q) => p[0] - q[0]); let c0 = a0; for (const [s, e] of [...gaps, [a1, a1]]) { if (s - c0 > 0.05) onFace(k, f, C[f], (c0 + s) / 2, 0.2, 0.035, s - c0, 0.4, 0.07, o.closed && (o.front || []).includes('door') ? key : trim); c0 = e; } }
   const top = h + up * fh;
   if (up) {
     if (!o.far) k.physics.addBox(X0, h, Z0, X1, top, Z1, { type: 'wall' }); const dep = o.dep ?? 0.24;

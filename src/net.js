@@ -274,7 +274,7 @@ export class Net {
       this.room.presence({
         x: r1(p.pos.x), y: r1(p.pos.y), z: r1(p.pos.z), yw: Math.round(p.yaw * 100) / 100, p: Math.round(p.pitch * 100) / 100,
         g: g.weapons.def.id, a: p.alive ? 1 : 0, sc: this.shots, k: this.myK, d: this.myD,
-        c: p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z))
+        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z))
       });
     }
     this.hitT -= dt;

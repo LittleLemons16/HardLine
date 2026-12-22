@@ -8,7 +8,7 @@ import { GUNS, defaultBuild } from './weapondata.js';
 import { buildGunModel } from './gunmodel.js';
 import { ball, ring, tube, capsule, xcyl, vcyl, normalFrom } from './gunparts.js';
 import { limb, ellipsoid, rbox, smin, smax, sstep, clamp, mix, polygonize, toGeometry, occlusion, solveElbow, aimQuat } from './sdf.js';
-import { Arms, frozenHand, gloveMaterial } from './hands.js';
+import { Arms, frozenHand, gloveMaterial, handQuat } from './hands.js';
 import { camoTex, FIELD_CAMO } from './cloth.js';
 import { newPose, reloadPose, shellPose } from './gunanim.js';
 
@@ -388,21 +388,21 @@ export class SoldierRig {
     if (this.first) for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) { if (!this.shadows) o.visible = false; else o.traverse((q) => { if (q.isMesh) shadowOnly(q); }); }
   }
   reset() {
-    Object.assign(this, { phase: 0, crouch: 0, move: 0, run: 0, aim: 0, kick: 0, kickV: 0, fwd: 0, side: 0, air: 0, slide: 0, rel: 0, t: Math.random() * 20, dead: null, drop: 0 });
+    Object.assign(this, { phase: 0, crouch: 0, prone: 0, climb: 0, move: 0, run: 0, aim: 0, kick: 0, kickV: 0, fwd: 0, side: 0, air: 0, slide: 0, rel: 0, t: Math.random() * 20, dead: null, drop: 0 });
     this.group.position.y = 0; this.gun.visible = true;
   }
   shot() { this.kickV += 5; }
 
   // Bends one leg so the ankle reaches (x, y, z) in body space; toe pitches the foot.
-  leg(side, x, y, z, toe, out, toeOut, rise = 0) {
+  leg(side, x, y, z, toe, out, toeOut, rise = 0, flat = 0) {
     const L = side < 0 ? B.legL : B.legR, b = this.bones, P = b[B.pelvis];
     _m.compose(P.position, P.quaternion, ONE); const hip = _a.copy(b[L].position).applyMatrix4(_m), ankle = _b.set(x, y, z);
-    solveElbow(hip, ankle, THIGH, SHIN, _pole.set(out * side, 0.12 + rise, -1), _c, false);
+    solveElbow(hip, ankle, THIGH, SHIN, _pole.set(out * side + flat * side, 0.12 + rise - flat * 0.2, -1 + flat * 0.8), _c, false);
     // thigh, shin and foot all keep their knees and toes facing the same way
-    const face = _d.set(out * side, 0, -1); _q2.copy(P.quaternion).invert();
+    const face = _d.set(out * side, -flat, flat - 1); _q2.copy(P.quaternion).invert();
     const up = _e.subVectors(_c, hip); boneDown(up, face, _q); b[L].quaternion.copy(_q2).multiply(_q);
     const thighQ = _q.clone(); boneDown(_e.subVectors(ankle, _c), face, _q); b[L + 1].quaternion.copy(thighQ.invert()).multiply(_q);
-    _q2.copy(_q).invert(); _q.setFromEuler(_eu.set(toe, -toeOut * side, 0, 'YXZ')); b[L + 2].quaternion.copy(_q2).multiply(_q);
+    _q2.copy(_q).invert(); if (flat < 0.5) _q.setFromEuler(_eu.set(toe, -toeOut * side, 0, 'YXZ')); else _q.setFromEuler(_eu.set(toe - Math.PI / 2, 0, -0.45 * side, 'YXZ')); b[L + 2].quaternion.copy(_q2).multiply(_q);
   }
   // Places an arm between the shoulder and a wrist given in body space.
   arm(side, wrist, chestM, chestQ, pole) {
@@ -418,12 +418,13 @@ export class SoldierRig {
   update(dt, s) {
     const b = this.bones, G = this.G; this.t += dt; const t = this.t;
     this.crouch = damp(this.crouch, s.crouch ? 1 : 0, 9, dt); this.aim = damp(this.aim, s.aiming ? 1 : 0, s.aiming ? 13 : 5, dt); this.slide = damp(this.slide, s.slide ? 1 : 0, 11, dt); const sl = this.slide; this.air = damp(this.air, s.grounded === false ? 1 : 0, 10, dt);
+    this.prone = damp(this.prone, s.prone ? 1 : 0, 7, dt); this.climb = damp(this.climb, s.climb ? 1 : 0, 12, dt); const pn = this.prone, cb = this.climb;
     this.fwd = damp(this.fwd, s.fwd || 0, 9, dt); this.side = damp(this.side, s.side || 0, 9, dt); this.rel = damp(this.rel, s.reload >= 0 ? 1 : 0, 9, dt);
-    const speed = Math.hypot(this.fwd, this.side), mv = this.move = sstep(0.15, 1.1, speed) * (1 - sl), run = this.run = sstep(2.6, 5.6, speed), cr = this.crouch;
+    const speed = Math.hypot(this.fwd, this.side), mv = this.move = sstep(0.15, 1.1, speed) * (1 - sl) * (1 - cb), run = this.run = sstep(2.6, 5.6, speed), cr = this.crouch;
     this.kickV += (-this.kick * 260 - this.kickV * 24) * Math.min(dt, 0.03); this.kick += this.kickV * Math.min(dt, 0.03); const kick = Math.max(0, this.kick);
 
     // ---- gait: each foot is planted while the body passes over it, then swings through
-    const duty = mix(0.62, 0.36, run), stride = (0.85 + speed * 0.36) * (1 - cr * 0.3); this.phase = (this.phase + (dt * speed) / stride) % 1;
+    const duty = mix(0.62, 0.36, run), stride = mix((0.85 + speed * 0.36) * (1 - cr * 0.3), 0.9, pn); this.phase = (this.phase + (dt * speed) / stride) % 1;
     const dx = speed > 0.01 ? this.side / speed : 0, dz = speed > 0.01 ? -this.fwd / speed : -1, reach = Math.min(0.52, (stride * duty) / 2) * (1 - cr * 0.25), ph = this.phase * Math.PI * 2;
     const bounce = Math.cos(ph * 2 + 0.5) * mix(0.014, 0.034, run) * mv, sit = 0.385 * cr + mv * mix(0.022, 0.05, run) + 0.016;
     const lean = mv * mix(0.05, 0.20, run) * (this.fwd / Math.max(0.5, speed)) + cr * 0.16, P = b[B.pelvis];
@@ -431,6 +432,11 @@ export class SoldierRig {
     P.position.y = mix(P.position.y, 0.27, sl); P.position.z = mix(P.position.z, 0.20, sl);
     const twist = Math.sin(ph) * mix(0.07, 0.16, run) * mv, stand = (1 - mv) * -0.16;
     P.quaternion.setFromEuler(_eu.set(-lean * 0.45 + 0.42 * sl, stand * (1 - sl) + twist * (this.fwd >= 0 ? 1 : -1), Math.sin(ph) * -0.035 * mv, 'YXZ'));
+    if (pn > 0.001) {
+      // lying on the front: hips down, legs out behind, one knee drawn up in turn when crawling
+      P.position.set(mix(P.position.x, Math.sin(ph) * 0.03 * mv, pn), mix(P.position.y, 0.135, pn), mix(P.position.z, 0.50, pn));
+      P.quaternion.slerp(_q.setFromEuler(_eu.set(-1.50, 0, Math.sin(ph) * 0.13 * mv, 'YXZ')), pn);
+    }
     for (const sd of [-1, 1]) {
       const u = (this.phase + (sd < 0 ? 0 : 0.5)) % 1; let k, lift = 0, toe = 0;
       if (u < duty) { k = 1 - (2 * u) / duty; toe = sstep(-0.35, -1, k) * -mix(0.35, 0.6, run) + sstep(0.72, 1, k) * 0.24; lift = sstep(-0.45, -1, k) * mix(0.045, 0.075, run); }
@@ -438,6 +444,13 @@ export class SoldierRig {
       // standing: left foot leads, right foot back and turned out
       const sx = sd * mix(0.135, 0.17, cr), sz = sd < 0 ? mix(-0.13, -0.25, cr) : mix(0.13, 0.20, cr), sToe = sd > 0 ? -0.75 * cr : 0, sLift = sd > 0 ? 0.055 * cr : 0;
       const x = mix(sx, sd * mix(0.10, 0.075, run) + dx * k * reach, mv), z = mix(sz, dz * k * reach + 0.01, mv), y = ANKLE_Y + mix(sLift, lift, mv) + this.air * (sd < 0 ? 0.20 : 0.08);
+      if (pn > 0.01) {
+        const pull = Math.max(0, Math.sin(ph + (sd < 0 ? 0 : Math.PI))) * mv, e = pn * pn * (3 - 2 * pn);
+        this.leg(sd, mix(x, sd * (0.21 + pull * 0.13), e), mix(y, 0.075, e), mix(z, 1.30 - pull * 0.34 + (sd > 0 ? -0.05 : 0), e), mix(sToe, -0.25, e), 0.12, 0.2, 0, e); continue;
+      }
+      if (cb > 0.01) { // climbing: right knee up on the ledge, left leg trailing
+        this.leg(sd, sd * 0.15, mix(y, sd > 0 ? 0.52 : 0.16, cb), mix(z, sd > 0 ? -0.20 : 0.34, cb), mix(sToe, sd > 0 ? -0.1 : -0.7, cb), 0.25, 0.2, cb * 0.4); continue;
+      }
       if (sl > 0.01) { // sliding: left leg out in front, right leg folded underneath
         this.leg(sd, mix(x, sd < 0 ? -0.13 : 0.10, sl), mix(y, sd < 0 ? 0.13 : 0.10, sl), mix(z, sd < 0 ? -0.68 : -0.22, sl), mix(sToe, sd < 0 ? 0.75 : -0.5, sl), 0.12 + 0.5 * sl, 0.12, sl); continue;
       }
@@ -448,7 +461,9 @@ export class SoldierRig {
     const relW = this.rel, aim = Math.max(this.aim, relW * 0.35), carry = run * (1 - this.aim) * (1 - relW), rest = (1 - aim) * (1 - carry), pitch = (s.pitch || 0) * aim;
     const breathe = Math.sin(t * 1.7), blade = -0.30 * aim * (G.pistol ? 0.35 : 1) + 0.05 * rest;
     b[B.torso].quaternion.setFromEuler(_eu.set(-lean * 0.35 + pitch * 0.18 - relW * 0.05 - kick * 0.03, blade * 0.35 - twist * 0.8 - stand * 0.6, Math.sin(ph) * 0.03 * mv - this.side * 0.012, 'YXZ'));
+    if (pn > 0.001) b[B.torso].quaternion.slerp(_q.setFromEuler(_eu.set(0.17, 0, -Math.sin(ph) * 0.10 * mv, 'YXZ')), pn); else if (cb > 0.01) b[B.torso].quaternion.multiply(_q.setFromEuler(_eu.set(-0.42 * cb, 0, 0)));
     b[B.chest].quaternion.setFromEuler(_eu.set(-lean * 0.25 + pitch * 0.22 + breathe * 0.008 - aim * 0.05 - relW * 0.05 + kick * 0.05, blade * 0.65 - twist * 0.9 - stand * 0.4, 0, 'YXZ'));
+    if (pn > 0.001) b[B.chest].quaternion.slerp(_q.setFromEuler(_eu.set(0.27 + pitch * 0.2 + breathe * 0.006, 0, -Math.sin(ph) * 0.08 * mv, 'YXZ')), pn);
     b[B.chest].position.y = CHEST_Y - TORSO_Y + breathe * 0.0018;
     // chest in body space
     const M = _m2.compose(P.position, P.quaternion, ONE); for (const i of [B.torso, B.chest]) M.multiply(_m.compose(b[i].position, b[i].quaternion, ONE));
@@ -468,6 +483,11 @@ export class SoldierRig {
     const piv = _b.set(0, 0.0, G.pistol ? 0.40 : G.back), off = _c.copy(piv).applyQuaternion(_q); g.position.add(piv).sub(off); g.quaternion.copy(_q);
     g.position.x += carry * 0.075; g.position.y += carry * -0.045 + Math.abs(sw) * 0.016 * carry; g.position.z += carry * -0.075 - 0.02 * rest + kick * 0.035;
 
+    if (pn > 0.001) { // propped on the elbows, butt in the shoulder
+      _q.setFromEuler(_eu.set((s.pitch || 0) + kick * 0.05, Math.sin(ph) * 0.10 * mv, Math.sin(ph) * 0.16 * mv + 0.12 * mv, 'YXZ'));
+      _d.set(sh.x - 0.05, sh.y + (G.pistol ? 0.07 : 0.055), sh.z - (G.pistol ? 0.42 : G.back * 0.97) + 0.03).lerp(g.position, 1 - pn); g.position.copy(_d); g.quaternion.slerp(_q, pn);
+    }
+
     // ---- reloading uses the same choreography as the first-person view
     const md = this.model, o = this.pose; let left = G.fit.left, inHand = false;
     if (s.reload >= 0) {
@@ -479,6 +499,10 @@ export class SoldierRig {
       if (o.left.on) { left = o.left; inHand = o.left.pose && md.mag.visible && o.left.pos.distanceTo(_d.copy(G.fit.mag.pos).applyEuler(md.mag.rotation).add(md.mag.position)) < 0.05; }
     } else if (this.posed) { this.posed = false; this.mag.position.copy(md.magHome); this.mag.rotation.copy(md.magHomeRot); this.mag.visible = G.magIdle; }
     this.handL.visible = !inHand; this.handM.visible = inHand;
+    if (cb > 0.02) { // left hand flat on the ledge
+      this._sill ||= { pos: V(), rot: new THREE.Quaternion() }; this._sillQ ||= handQuat([0, 0, -1], [0, -1, 0]); _q2.copy(g.quaternion).invert();
+      this._sill.pos.set(-0.24, 0.62, -0.42).sub(g.position).applyQuaternion(_q2).lerp(left.pos, 1 - cb); this._sill.rot.copy(_q2).multiply(this._sillQ).slerp(left.rot, 1 - cb); left = this._sill;
+    }
     for (const h of [this.handL, this.handM]) { h.position.copy(left.pos); h.quaternion.copy(left.rot); }
     const right = o.right.on && s.reload >= 0 ? o.right : G.fit.right; this.handR.position.copy(right.pos); this.handR.quaternion.copy(right.rot);
 

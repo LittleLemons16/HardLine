@@ -264,6 +264,14 @@ export class AudioSys {
     f.frequency.linearRampToValueAtTime(2400, t + 0.09);
   }
 
+  // Fabric and gear moving: going prone, crawling, climbing.
+  cloth(loud = 1) {
+    if (!this.ctx) return;
+    const out = this._out(0.4 * loud, 0, 0.05), t = this.ctx.currentTime;
+    this._noise(out, t, 0.16, 'bandpass', 800 + Math.random() * 500, 0.8, 0.7, 0.05);
+    this._noise(out, t + 0.09, 0.13, 'bandpass', 1500, 1.2, 0.35, 0.04);
+  }
+
   slap() {
     if (!this.ctx) return;
     const out = this._out(0.5, -0.05, 0.04), t = this.ctx.currentTime;
