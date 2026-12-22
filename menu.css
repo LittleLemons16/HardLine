@@ -254,3 +254,8 @@
 .seg-btn small { display: block; font-size: 12px; font-weight: 600; line-height: 1; color: #ff9d5c; } .foot-sum em { font-style: normal; color: #ff9d5c; font-weight: 700; } .seg.many { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
 .acc-card { grid-template-columns: repeat(4, 1fr); } .set-body > .set-row:last-child { border-bottom: 0; } #go-xp .sk { margin: 0 2px; }
 body.fit-small.fit-tall .me { min-width: 0; flex: 0 1 190px; } body.fit-small.fit-tall .bar .me small { display: none; } body.fit-small.fit-tall .mtabs { justify-content: space-between; }
+.lo-bar { display: flex; gap: 8px; margin-bottom: 12px; } .lo-bar .seg { flex: 1; flex-wrap: nowrap; min-width: 0; overflow-x: auto; } .lo-bar .seg-btn { background: var(--surface); white-space: nowrap; } .lo-bar .seg-btn.selected { background: #3b3417; } .lo-bar .ghost-btn { background: var(--surface); min-height: 40px; }
+.lo-name { min-height: 28px; margin: 0; padding: 2px 6px; font-size: 15px; text-align: center; }
+.lo-pause h3 { margin: 14px 0 6px; font-size: 15px; color: var(--dim); } .lo-pause .seg-btn { min-width: 30px; padding: 5px 4px; font-size: 14px; } .lo-pause .hint { margin: 5px 0 0; min-height: 18px; font-size: 13px; }
+@media (max-height: 520px) { .lo-pause h3 { margin: 6px 0 3px; } .lo-pause .hint { min-height: 0; margin: 2px 0 0; } .pause-box aside { overflow-y: auto; } .pause-box aside .primary-btn, .pause-box aside .ghost-btn { min-height: 36px; margin-top: 6px; padding: 5px 10px; font-size: 15px; } }
+.lo-pause .seg { flex-wrap: nowrap; gap: 4px; } .lo-pause .seg-btn { min-width: 0; }

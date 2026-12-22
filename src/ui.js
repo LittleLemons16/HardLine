@@ -131,6 +131,7 @@ export class UI {
     on('btn-deploy', () => this.game.startMatch());
     on('loadout-primary', () => this.gunsmith.open(0));
     on('loadout-secondary', () => this.gunsmith.open(1));
+    on('lo-rename', () => this.renameLoadout());
     on('btn-progress', () => this.showRoadmap());
     on('progress-close', () => $('progress').classList.add('hidden'));
     on('btn-resume', () => this.game.resume());
@@ -272,7 +273,37 @@ export class UI {
     if (now) now.scrollIntoView({ block: 'center' });
   }
 
+  loadoutName(i) { return this.game.loadoutList[i].name || 'Loadout ' + (i + 1); }
+
+  renderLoadoutTabs() {
+    const g = this.game, list = g.loadoutList;
+    this.seg($('lo-tabs'), list.map((l, i) => [i, esc(this.loadoutName(i))]), g.settings.loadout, (v) => { g.switchLoadout(+v); this.renderProgress(); });
+    this.seg($('lo-pause'), list.map((l, i) => [i, i + 1]), g.settings.loadout, (v) => {
+      g.switchLoadout(+v);
+      $('lo-note').textContent = this.loadoutName(+v) + ' is ready when you respawn.';
+    });
+  }
+
+  renameLoadout() {
+    const i = this.game.settings.loadout, tab = $('lo-tabs').children[i];
+    if (tab.querySelector('input')) return;
+    tab.innerHTML = `<input class="txt lo-name" maxlength="14" value="${esc(this.loadoutName(i))}" aria-label="Loadout name" />`;
+    const box = tab.firstChild;
+    const done = () => {
+      const v = box.value.trim();
+      this.game.loadoutList[i].name = v === 'Loadout ' + (i + 1) ? '' : v.slice(0, 14);
+      this.game.saveSettings();
+      $('lo-tabs')._opts = null;
+      this.renderLoadoutTabs();
+    };
+    box.addEventListener('blur', done);
+    box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') box.blur(); });
+    box.addEventListener('click', (e) => e.stopPropagation());
+    box.focus(); box.select();
+  }
+
   renderLoadout() {
+    this.renderLoadoutTabs();
     const [pb, sb] = this.game.loadoutBuilds();
     this.renderLoadoutCard($('loadout-primary'), pb);
     this.renderLoadoutCard($('loadout-secondary'), sb);
@@ -897,6 +928,8 @@ export class UI {
 
   // ---------------- pause and results ----------------
   showPause() {
+    $('lo-note').textContent = this.loadoutName(this.game.settings.loadout);
+    this.renderLoadoutTabs();
     this.renderSettings($('pause-settings'));
     this.updateHudToggleLabel();
     this.pauseEl.classList.remove('hidden');

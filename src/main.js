@@ -27,10 +27,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const SETTINGS_KEY = 'hardline.settings.v1';
 
+export const LOADOUTS = 5;
 export const DEFAULT_SETTINGS = {
   primary: 'm4',
   secondary: 'm1911',
   builds: {},
+  loadout: 0,
+  loadouts: [],
   difficulty: 'regular',
   teamSize: 6,
   map: 'dock',
@@ -245,6 +248,26 @@ class Game {
     this.saveSettings();
   }
 
+  // The loadout in use lives in primary / secondary / perks / builds; the others wait in `loadouts`.
+  get loadoutList() {
+    const s = this.settings, list = s.loadouts;
+    while (list.length < LOADOUTS) list.push({ name: '' });
+    return list;
+  }
+
+  switchLoadout(i) {
+    const s = this.settings, list = this.loadoutList;
+    if (i === s.loadout || !list[i]) return;
+    const copy = (o) => JSON.parse(JSON.stringify(o));
+    Object.assign(list[s.loadout], copy({ primary: s.primary, secondary: s.secondary, perks: s.perks, builds: s.builds }));
+    const to = list[i];
+    // a loadout that was never opened starts as a copy of the one you were using
+    if (to.primary) Object.assign(s, copy({ primary: to.primary, secondary: to.secondary, perks: to.perks, builds: to.builds }));
+    s.loadout = i;
+    this.saveSettings();
+    if (this.state === 'paused') this.newLoadout = true; // picked up at the next respawn
+  }
+
   loadoutBuilds() {
     const s = this.settings;
     if (!GUNS[s.primary] || GUNS[s.primary].cat === 'pistol' || !this.profile.isUnlocked('gun', s.primary)) s.primary = 'm4';
@@ -271,7 +294,7 @@ class Game {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
         const saved = JSON.parse(raw);
-        const merged = { ...DEFAULT_SETTINGS, ...saved, builds: { ...(saved.builds || {}) } };
+        const merged = { ...DEFAULT_SETTINGS, ...saved, builds: { ...(saved.builds || {}) }, loadouts: saved.loadouts || [], huds: saved.huds || {} };
         // earlier versions stored a single suppressor toggle
         if (saved.suppressor && !saved.builds && GUNS[merged.primary]) {
           const b = defaultBuild(merged.primary);
@@ -288,7 +311,7 @@ class Game {
         return merged;
       }
     } catch (e) { /* storage unavailable */ }
-    return { ...DEFAULT_SETTINGS, builds: {} };
+    return { ...DEFAULT_SETTINGS, builds: {}, loadouts: [], huds: {} };
   }
 
   saveSettings(quiet = false) {
@@ -637,6 +660,8 @@ class Game {
   respawnPlayer() {
     const sp = this.chooseSpawn('blue', this.player);
     this.player.reset(sp);
+    if (this.newLoadout && this.modeId !== 'gungame') this.weapons.setLoadout(...this.loadoutBuilds());
+    this.newLoadout = false;
     this.weapons.refill();
     this.hud.showDeath(false);
     this.hud.setScope(false);
