@@ -33,11 +33,11 @@ export function skillFor(id) {
 
 // Bot weapon classes. Each bot picks a variant (shown in the kill feed).
 const BOT_WEAPONS = {
-  ar: { interval: 0.1, damage: 21, falloff: 70, weight: 0.33, variants: [['M4A1', 'ar', 'm4'], ['AK-47', 'ak', 'ak47'], ['G36C', 'ar', 'g36'], ['SCAR-H', 'battle', 'scarh'], ['AUG', 'ar', 'aug'], ['AK-74', 'ak', 'ak74']] },
-  smg: { interval: 0.08, damage: 16, falloff: 28, weight: 0.3, variants: [['MP5', 'smg', 'mp5'], ['MP7', 'smg', 'mp7'], ['UZI', 'smg', 'uzi'], ['UMP45', 'smgHeavy', 'ump45'], ['Vector', 'smgHeavy', 'vector'], ['MPX', 'smg', 'mpx']] },
-  lmg: { interval: 0.09, damage: 22, falloff: 75, weight: 0.12, variants: [['M249', 'lmg', 'm249'], ['PKM', 'lmg', 'pkm'], ['RPK', 'lmg', 'rpk'], ['M60', 'lmg', 'm60']] },
-  shotgun: { interval: 0.85, damage: 55, falloff: 12, close: true, weight: 0.1, variants: [['M870', 'shotgun', 'm870'], ['AA-12', 'shotgun', 'aa12'], ['SPAS-12', 'shotgun', 'spas12'], ['Saiga-12', 'shotgun', 'saiga12']] },
-  marksman: { interval: 0.55, damage: 45, falloff: 110, weight: 0.15, variants: [['SKS', 'marksman', 'sks'], ['FAL', 'battle', 'fal'], ['M14', 'marksman', 'm14']] }
+  ar: { interval: 0.1, damage: 21, falloff: 70, weight: 0.33, variants: [['M4A1', 'ar', 'm4'], ['AK-47', 'ak', 'ak47'], ['G36C', 'ar', 'g36'], ['SCAR-H', 'battle', 'scarh'], ['AUG', 'ar', 'aug'], ['AK-74', 'ak', 'ak74'], ['M16A4', 'ar', 'm16'], ['HK416', 'ar', 'hk416'], ['AK-12', 'ak', 'ak12'], ['TAR-21', 'ar', 'tar21'], ['L85A2', 'ar', 'l85'], ['Galil', 'ak', 'galil']] },
+  smg: { interval: 0.08, damage: 16, falloff: 28, weight: 0.3, variants: [['MP5', 'smg', 'mp5'], ['MP7', 'smg', 'mp7'], ['UZI', 'smg', 'uzi'], ['UMP45', 'smgHeavy', 'ump45'], ['Vector', 'smgHeavy', 'vector'], ['MPX', 'smg', 'mpx'], ['P90', 'smg', 'p90'], ['EVO 3', 'smg', 'evo3'], ['Bizon', 'smg', 'bizon']] },
+  lmg: { interval: 0.09, damage: 22, falloff: 75, weight: 0.12, variants: [['M249', 'lmg', 'm249'], ['PKM', 'lmg', 'pkm'], ['RPK', 'lmg', 'rpk'], ['M60', 'lmg', 'm60'], ['MG4', 'lmg', 'mg4'], ['RPD', 'lmg', 'rpd']] },
+  shotgun: { interval: 0.85, damage: 55, falloff: 12, close: true, weight: 0.1, variants: [['M870', 'shotgun', 'm870'], ['AA-12', 'shotgun', 'aa12'], ['SPAS-12', 'shotgun', 'spas12'], ['Saiga-12', 'shotgun', 'saiga12'], ['KSG', 'shotgun', 'ksg'], ['M1014', 'shotgun', 'm1014']] },
+  marksman: { interval: 0.55, damage: 45, falloff: 110, weight: 0.15, variants: [['SKS', 'marksman', 'sks'], ['FAL', 'battle', 'fal'], ['M14', 'marksman', 'm14'], ['SR-25', 'marksman', 'sr25'], ['M1 Garand', 'marksman', 'garand']] }
 };
 
 const MAGS = { ar: 30, smg: 32, lmg: 80, shotgun: 8, marksman: 10 };

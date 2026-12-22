@@ -13,7 +13,7 @@ export const MODES = {
 };
 export const MODE_ORDER = ['tdm', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
-export const GUN_LADDER = ['mp5', 'uzi', 'mp7', 'm4', 'ak47', 'g36', 'fal', 'spas12', 'm249', 'svd', 'kar98', 'ax50'];
+export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
 const ZONE_R = 7.5;
 const TAG_LIFE = 9;

@@ -180,7 +180,7 @@ export class Account {
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
           g.ui.afterCloudLoad();
-        } else if (here > there) this.markDirty();
+        } else if (here > there || this.dirty) this.markDirty();
       }
     } catch (e) { setTimeout(() => this.pullSave(), 30000); }
   }

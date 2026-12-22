@@ -268,3 +268,5 @@ body.fit-small.fit-tall .me { min-width: 0; flex: 0 1 190px; } body.fit-small.fi
 .lo-pause h3 { margin: 14px 0 6px; font-size: 15px; color: var(--dim); } .lo-pause .seg-btn { min-width: 30px; padding: 5px 4px; font-size: 14px; } .lo-pause .hint { margin: 5px 0 0; min-height: 18px; font-size: 13px; }
 @media (max-height: 520px) { .lo-pause h3 { margin: 6px 0 3px; } .lo-pause .hint { min-height: 0; margin: 2px 0 0; } .pause-box aside { overflow-y: auto; } .pause-box aside .primary-btn, .pause-box aside .ghost-btn { min-height: 36px; margin-top: 6px; padding: 5px 10px; font-size: 15px; } }
 .lo-pause .seg { flex-wrap: nowrap; gap: 4px; } .lo-pause .seg-btn { min-width: 0; }
+/* phones held upright: names keep their full width and the row scrolls */
+body.fit-tall .lo-bar .seg-btn { flex: 0 0 auto; min-width: max-content; padding: 4px 12px; } body.fit-small.fit-tall .bar-logo { font-size: 24px; } body.fit-small.fit-tall .bar .me { flex: 0 1 140px; }
