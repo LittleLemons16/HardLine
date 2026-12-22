@@ -14,7 +14,7 @@ export const DIFFICULTY = {
   skilled: { label: 'Skilled', iq: 0.65, reaction: 0.35, accuracy: 0.43, viewDist: 73, fov: 132, burst: [3, 7], pause: [0.32, 0.65], damageMul: 0.95, strafe: 3.05, coverChance: 0.6 },
   veteran: { label: 'Veteran', iq: 0.9, reaction: 0.26, accuracy: 0.5, viewDist: 85, fov: 145, burst: [4, 8], pause: [0.25, 0.55], damageMul: 1.0, strafe: 3.3, coverChance: 0.7 },
   // every bot rolls its own skill: some Regular, some Skilled, some Veteran-level
-  mixed: { label: 'Mixed Ranks', iq: 0.45, mixed: true, reaction: 0.45, accuracy: 0.36, viewDist: 62, fov: 120, burst: [3, 6], pause: [0.4, 0.8], damageMul: 0.9, strafe: 2.8, coverChance: 0.5 }
+  mixed: { label: 'Mixed', iq: 0.45, mixed: true, reaction: 0.45, accuracy: 0.36, viewDist: 62, fov: 120, burst: [3, 6], pause: [0.4, 0.8], damageMul: 0.9, strafe: 2.8, coverChance: 0.5 }
 };
 
 // Skill block for one bot. For 'mixed' each bot is its own tier with a little personal jitter.

@@ -1,57 +1,89 @@
-// Menus: loadout / match setup, settings panels, pause and game-over screens.
+// Menus: title, first-play login, top bar tabs, lobby, settings, pause and results.
 import { Net } from './net.js';
 import { MODES, MODE_ORDER } from './modes.js';
-import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, attachmentCount, computeStats } from './weapondata.js';
+import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
 import { DEFAULT_SETTINGS } from './main.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { Gunsmith } from './gunsmith.js';
+import { usePreset, isGfx } from './graphics.js';
 import { PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
+};
+const START_KEY = 'hardline-start'; // how this device first chose to play: 'guest' or 'login'
+// Only touches the page when something changed, so a button is never swapped out mid-click.
+function setHTML(el, html) {
+  if (el._html === html) return false;
+  el._html = html;
+  el.innerHTML = html;
+  return true;
+}
+const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><small>${note}</small></span></button>`;
 
-const SETTINGS_GROUPS = ['Controls', 'Display', 'Crosshair', 'HUD', 'View', 'Audio', 'Touch', 'Game'];
+const pct = (v) => Math.round(v * 100) + '%';
+const num1 = (v) => v.toFixed(1);
+const shift = (v) => (v > 0 ? '+' : '') + Math.round(v * 100);
+const OFF_ON = [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 const COLOR_OPTS = [['#ffffff', 'White'], ['#7dff7a', 'Green'], ['#6fe6ff', 'Cyan'], ['#ffd34d', 'Yellow'], ['#ff5a4a', 'Red'], ['#ff7ad9', 'Pink']];
+const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'How to play', 'Reset'];
+// range | toggle | select (dropdown) | seg (row of buttons) | button
 const SETTINGS_SCHEMA = [
-  { group: 'Controls', key: 'hudMode', label: 'Control HUD', type: 'select', options: [['auto', 'Auto-detect'], ['pc', 'PC — Mouse & Keyboard'], ['mobile', 'Mobile — Touch Controls']] },
-  { group: 'Controls', key: 'sens', label: 'Mouse Sensitivity', type: 'range', min: 1, max: 10, step: 0.1 },
-  { group: 'Controls', key: 'adsSens', label: 'ADS Sensitivity Multiplier', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
-  { group: 'Controls', key: 'touchSens', label: 'Touch Look Sensitivity', type: 'range', min: 0.3, max: 3, step: 0.05 },
-  { group: 'Controls', key: 'adsToggle', label: 'Toggle Aim (right-click) instead of Hold', type: 'toggle' },
-  { group: 'Controls', key: 'autoTac', label: 'Auto Tactical Sprint', type: 'toggle' },
-  { group: 'Controls', key: 'toggleSprint', label: 'Toggle Sprint (PC)', type: 'toggle' },
-  { group: 'Controls', key: 'invertY', label: 'Invert Look Y', type: 'toggle' },
-  { group: 'Display', key: 'autoFullscreen', label: 'Fullscreen on Click / Tap', type: 'toggle' },
-  { group: 'Display', key: 'fov', label: 'Field of View', type: 'range', min: 65, max: 105, step: 1 },
-  { group: 'Display', key: 'brightness', label: 'Brightness', type: 'range', min: 0.7, max: 1.4, step: 0.05 },
-  { group: 'Display', key: 'colorblind', label: 'Colorblind Team Colors', type: 'select', options: [['off', 'Off'], ['deut', 'Red-Green (blue / orange)'], ['trit', 'Blue-Yellow (teal / pink)']] },
-  { group: 'Display', key: 'showFps', label: 'Show FPS Counter', type: 'toggle' },
-  { group: 'Crosshair', key: 'crosshairStyle', label: 'Style', type: 'select', options: [['cross', 'Cross'], ['tee', 'T-Shape'], ['circle', 'Circle'], ['dot', 'Dot only']] },
+  { group: 'Graphics', key: 'gfxPreset', label: 'Quality', type: 'seg', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], note: 'Pick Low if the game feels slow. Changing anything below makes it your own mix.' },
+  { group: 'Graphics', key: 'gfxFps', label: 'FPS limit', type: 'select', options: [['0', 'No limit'], ['30', '30 FPS'], ['45', '45 FPS'], ['60', '60 FPS'], ['90', '90 FPS'], ['120', '120 FPS'], ['144', '144 FPS'], ['165', '165 FPS'], ['240', '240 FPS']], note: 'Lower saves battery and keeps your device cool.' },
+  { group: 'Graphics', key: 'showFps', label: 'Show FPS', type: 'toggle' },
+  { group: 'Graphics', key: 'gfxScale', label: 'Resolution', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, onRelease: true, note: 'Lower is faster but blurrier.' },
+  { group: 'Graphics', key: 'gfxShadows', label: 'Shadows', type: 'seg', options: OFF_ON },
+  { group: 'Graphics', key: 'gfxAA', label: 'Smooth edges', type: 'seg', options: [['0', 'Off'], ['4', '4x'], ['8', '8x']], note: 'Anti-aliasing.' },
+  { group: 'Graphics', key: 'gfxAO', label: 'Corner shading', type: 'toggle', note: 'Soft shadows where things touch. Costs the most speed.' },
+  { group: 'Graphics', key: 'gfxWorld', label: 'World detail', type: 'seg', options: [['low', 'Low'], ['high', 'High']], note: 'Ground, litter and weather. In a match it changes next game.' },
+  { group: 'Graphics', key: 'muzzleFlash', label: 'Muzzle flash', type: 'range', min: 0, max: 1.5, step: 0.1, fmt: pct },
+  { group: 'Graphics', key: 'gfxBloom', label: 'Glow', type: 'range', min: 0, max: 1.5, step: 0.1, fmt: pct },
+  { group: 'Graphics', key: 'gfxSharpen', label: 'Sharpness', type: 'range', min: 0, max: 0.6, step: 0.05, fmt: pct },
+  { group: 'Graphics', key: 'gfxColor', label: 'Color strength', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct },
+  { group: 'Graphics', key: 'gfxGrain', label: 'Film grain', type: 'toggle' },
+  { group: 'Display', key: 'fov', label: 'Field of view', type: 'range', min: 65, max: 105, step: 1, fmt: (v) => Math.round(v) + '°' },
+  { group: 'Display', key: 'brightness', label: 'Brightness', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct },
+  { group: 'Display', key: 'autoFullscreen', label: 'Go fullscreen on click or tap', type: 'toggle' },
+  { group: 'Display', key: 'colorblind', label: 'Colorblind team colors', type: 'select', options: [['off', 'Off'], ['deut', 'Red-green (blue / orange)'], ['trit', 'Blue-yellow (teal / pink)']] },
+  { group: 'Display', key: 'screenShake', label: 'Screen shake', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
+  { group: 'Display', key: 'headBob', label: 'Camera bob when moving', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
+  { group: 'Display', key: 'fovKick', label: 'Wider view when sprinting', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
+  { group: 'Controls', key: 'hudMode', label: 'Play with', type: 'select', options: [['auto', 'Auto-detect'], ['pc', 'Mouse and keyboard'], ['mobile', 'Touch buttons']] },
+  { group: 'Controls', key: 'sens', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, step: 0.1, fmt: num1 },
+  { group: 'Controls', key: 'touchSens', label: 'Touch sensitivity', type: 'range', min: 0.3, max: 3, step: 0.05, fmt: pct },
+  { group: 'Controls', key: 'adsSens', label: 'Sensitivity while aiming', type: 'range', min: 0.3, max: 1.5, step: 0.05, fmt: pct },
+  { group: 'Controls', key: 'invertY', label: 'Invert up and down', type: 'toggle' },
+  { group: 'Controls', key: 'adsToggle', label: 'Click once to aim', type: 'toggle', note: 'Off: hold right-click to aim.' },
+  { group: 'Controls', key: 'toggleSprint', label: 'Press once to sprint', type: 'toggle', note: 'Off: hold Shift.' },
+  { group: 'Controls', key: 'autoTac', label: 'Always use the fastest sprint', type: 'toggle' },
+  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Move and resize buttons', note: 'Drag the touch buttons where you want them.' },
+  { group: 'Touch', key: 'btnScale', label: 'Button size', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct },
+  { group: 'Touch', key: 'btnOpacity', label: 'Button opacity', type: 'range', min: 0.15, max: 1, step: 0.05, fmt: pct },
+  { group: 'Crosshair', key: 'crosshairStyle', label: 'Style', type: 'seg', options: [['cross', 'Cross'], ['tee', 'T-shape'], ['circle', 'Circle'], ['dot', 'Dot']] },
   { group: 'Crosshair', key: 'crosshairColor', label: 'Color', type: 'select', options: COLOR_OPTS },
-  { group: 'Crosshair', key: 'crosshairSize', label: 'Size', type: 'range', min: 0.6, max: 2, step: 0.05 },
-  { group: 'Crosshair', key: 'crosshairOpacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.05 },
-  { group: 'Crosshair', key: 'crosshairDot', label: 'Center Dot', type: 'toggle' },
-  { group: 'HUD', key: 'showMinimap', label: 'Show Minimap', type: 'toggle' },
-  { group: 'HUD', key: 'showKillfeed', label: 'Show Kill Feed', type: 'toggle' },
-  { group: 'HUD', key: 'showNames', label: 'Show Teammate Names', type: 'toggle' },
-  { group: 'HUD', key: 'damageNumbers', label: 'Floating Damage Numbers', type: 'toggle' },
-  { group: 'HUD', key: 'tracerColor', label: 'Your Tracer Color', type: 'select', options: [['default', 'Default (amber)'], ['red', 'Red'], ['green', 'Green'], ['cyan', 'Cyan'], ['purple', 'Purple'], ['white', 'White']] },
-  { group: 'View', key: 'viewScale', label: 'Weapon Size', type: 'range', min: 0.6, max: 1.1, step: 0.05 },
-  { group: 'View', key: 'viewX', label: 'Weapon Offset — Left / Right', type: 'range', min: -0.08, max: 0.08, step: 0.005 },
-  { group: 'View', key: 'viewY', label: 'Weapon Offset — Down / Up', type: 'range', min: -0.06, max: 0.06, step: 0.005 },
-  { group: 'View', key: 'viewZ', label: 'Weapon Offset — Back / Forward', type: 'range', min: -0.1, max: 0.1, step: 0.005 },
-  { group: 'View', key: 'weaponSway', label: 'Weapon Sway & Bob', type: 'range', min: 0, max: 1.5, step: 0.05 },
-  { group: 'View', key: 'headBob', label: 'Camera Head Bob', type: 'range', min: 0, max: 1.5, step: 0.05 },
-  { group: 'View', key: 'screenShake', label: 'Screen Shake', type: 'range', min: 0, max: 1.5, step: 0.05 },
-  { group: 'View', key: 'fovKick', label: 'Sprint FOV Kick', type: 'range', min: 0, max: 2, step: 0.1 },
-  { group: 'Audio', key: 'volume', label: 'Master Volume', type: 'range', min: 0, max: 1, step: 0.05 },
-  { group: 'Audio', key: 'footstepVol', label: 'Footstep Volume', type: 'range', min: 0, max: 2, step: 0.1 },
-  { group: 'Audio', key: 'hitSounds', label: 'Hit Marker Sounds', type: 'toggle' },
-  { group: 'Touch', key: 'btnOpacity', label: 'Touch Button Opacity', type: 'range', min: 0.15, max: 1, step: 0.05 },
-  { group: 'Touch', key: 'btnScale', label: 'Touch Button Scale', type: 'range', min: 0.7, max: 1.4, step: 0.05 },
-  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Customize Touch Layout' },
-  { group: 'Game', key: 'unlockAll', label: 'Unlock Everything (skip leveling)', type: 'toggle' },
-  { group: 'Game', type: 'button', action: 'resetSettings', label: 'Reset All Settings to Default' }
+  { group: 'Crosshair', key: 'crosshairSize', label: 'Size', type: 'range', min: 0.6, max: 2, step: 0.05, fmt: pct },
+  { group: 'Crosshair', key: 'crosshairOpacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.05, fmt: pct },
+  { group: 'Crosshair', key: 'crosshairDot', label: 'Center dot', type: 'toggle' },
+  { group: 'HUD', key: 'showMinimap', label: 'Minimap', type: 'toggle' },
+  { group: 'HUD', key: 'showKillfeed', label: 'Kill feed', type: 'toggle' },
+  { group: 'HUD', key: 'showNames', label: 'Teammate names', type: 'toggle' },
+  { group: 'HUD', key: 'damageNumbers', label: 'Damage numbers', type: 'toggle' },
+  { group: 'HUD', key: 'tracerColor', label: 'Your tracer color', type: 'select', options: [['default', 'Amber'], ['red', 'Red'], ['green', 'Green'], ['cyan', 'Cyan'], ['purple', 'Purple'], ['white', 'White']] },
+  { group: 'Weapon view', key: 'viewScale', label: 'Weapon size', type: 'range', min: 0.6, max: 1.1, step: 0.05, fmt: pct },
+  { group: 'Weapon view', key: 'viewX', label: 'Move left or right', type: 'range', min: -0.08, max: 0.08, step: 0.01, fmt: shift },
+  { group: 'Weapon view', key: 'viewY', label: 'Move down or up', type: 'range', min: -0.06, max: 0.06, step: 0.01, fmt: shift },
+  { group: 'Weapon view', key: 'viewZ', label: 'Move back or forward', type: 'range', min: -0.1, max: 0.1, step: 0.01, fmt: shift },
+  { group: 'Weapon view', key: 'weaponSway', label: 'Weapon sway and bob', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
+  { group: 'Audio', key: 'volume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { group: 'Audio', key: 'footstepVol', label: 'Footsteps', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
+  { group: 'Audio', key: 'hitSounds', label: 'Hit marker sounds', type: 'toggle' },
+  { group: 'Reset', key: 'unlockAll', label: 'Unlock everything', type: 'toggle', note: 'Use any gun, map or perk without leveling up.' },
+  { group: 'Reset', type: 'button', action: 'resetSettings', label: 'Reset all settings', note: 'Your level, guns and progress stay.' }
 ];
 
 export class UI {
@@ -59,127 +91,157 @@ export class UI {
     this.game = game;
     this.menu = $('menu');
     this.titleEl = $('title-screen');
-    this.section = 'single';
     this.pauseEl = $('pause');
     this.over = $('gameover');
+    this.tab = 'play';
+    this.group = 'Graphics';
+    this.invited = new Map(); // friend uid -> when I last invited them
     this.gunsmith = new Gunsmith(this);
     this.setupUpdateCheck();
-    this.buildLoadout();
-    this.buildMatchOptions();
-    this.renderSettings($('menu-settings'));
-    this.renderSettings($('pause-settings'));
-    this.renderProgress();
-    $('btn-progress').addEventListener('click', () => { this.click(); this.showRoadmap(); });
-    $('progress-close').addEventListener('click', () => { this.click(); $('progress').classList.add('hidden'); });
+    const on = (id, fn) => $(id).addEventListener('click', (e) => { this.click(); fn(e); });
+    this.on = on;
 
-    $('btn-deploy').addEventListener('click', () => { this.click(); this.game.startMatch(); });
-    $('btn-resume').addEventListener('click', () => { this.click(); this.game.resume(); });
-    $('btn-quit').addEventListener('click', () => { this.click(); this.game.quitToMenu(); });
-    $('btn-again').addEventListener('click', () => { this.click(); this.game.startMatch(); });
-    $('btn-menu').addEventListener('click', () => { this.click(); this.game.quitToMenu(); });
-    $('btn-hud-toggle').addEventListener('click', () => {
-      this.click();
-      const s = this.game.settings;
-      s.hudMode = this.game.isTouchUI() ? 'pc' : 'mobile';
-      this.game.applySettings();
-      this.renderSettings($('pause-settings'));
-      this.renderSettings($('menu-settings'));
-      this.updateHudToggleLabel();
-    });
-    document.querySelectorAll('.mtab[data-tab]').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
-    $('btn-back-title').addEventListener('click', () => { this.click(); this.showTitle(); });
-    $('ts-single').addEventListener('click', () => { this.click(); this.showMenu('single'); });
-    $('ts-multi').addEventListener('click', () => { this.click(); this.showOnline(); });
-    $('ts-friends').addEventListener('click', () => { this.click(); this.showMenu('friends'); this.setTab('social'); });
-    $('ts-settings').addEventListener('click', () => { this.click(); this.showMenu('settings'); });
-    $('ts-exit').addEventListener('click', () => {
-      this.click();
+    // title
+    on('ts-single', () => this.showMenu('play'));
+    on('ts-multi', () => this.showMenu('lobby'));
+    on('ts-loadout', () => this.showMenu('loadout'));
+    on('ts-friends', () => this.showMenu('social'));
+    on('ts-settings', () => this.showMenu('settings'));
+    on('ts-card', () => this.showMenu('account'));
+    on('ts-exit', () => {
       try { window.close(); } catch (e) { /* tabs the page did not open cannot be closed */ }
       this.hideAll();
       $('exit-screen').classList.remove('hidden');
     });
-    $('exit-back').addEventListener('click', () => { this.click(); this.showTitle(); });
+    on('exit-back', () => this.showTitle());
+
+    // top bar
+    document.querySelectorAll('.mtab').forEach((b) => b.addEventListener('click', () => { this.click(); this.setTab(b.dataset.tab); }));
+    on('btn-back-title', () => this.showTitle());
+    on('rank-card', () => this.setTab('account'));
+
+    // play, loadout, pause, results
+    on('btn-deploy', () => this.game.startMatch());
+    on('loadout-primary', () => this.gunsmith.open(0));
+    on('loadout-secondary', () => this.gunsmith.open(1));
+    on('btn-progress', () => this.showRoadmap());
+    on('progress-close', () => $('progress').classList.add('hidden'));
+    on('btn-resume', () => this.game.resume());
+    on('btn-quit', () => this.game.quitToMenu());
+    on('btn-again', () => { if (this.game.net.room) this.game.quitToMenu(); else this.game.startMatch(); });
+    on('btn-menu', () => { this.game.quitToMenu(); if (this.game.net.room) this.setTab('play'); });
+    on('btn-hud-toggle', () => {
+      this.game.settings.hudMode = this.game.isTouchUI() ? 'pc' : 'mobile';
+      this.game.applySettings();
+      this.renderSettings($('pause-settings'));
+    });
+    window.addEventListener('keydown', (e) => {
+      if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+      if (e.code === 'Enter' && this.game.state === 'paused') this.game.resume();
+      if (e.code === 'Escape' && !$('progress').classList.contains('hidden')) $('progress').classList.add('hidden');
+    });
+    // typing a name, code or message must never reach the game's own keys
+    document.querySelectorAll('input.txt').forEach((i) => i.addEventListener('keydown', (e) => e.stopPropagation()));
+    // buttons inside lists that are redrawn: friends, requests, search results
+    this.menu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) { this.click(); this.friendAction(b.dataset.act, b.dataset.id); }
+    });
+
+    this.renderProgress();
     this.setupOnline();
     this.setupSocial();
-    this.setupCallsign();
+    this.setupWelcome();
     this.checkRoomLink();
-    // keyboard shortcut to resume from pause
-    window.addEventListener('keydown', (e) => {
-      if (this.game.state === 'paused' && (e.code === 'Enter')) this.game.resume();
-    });
   }
 
   click() { this.game.audio.init(); this.game.audio.uiClick(); }
+  onEnter(id, fn) { $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') fn(); }); }
+  showing(tab) { return this.tab === tab && !this.menu.classList.contains('hidden'); }
 
-  buildLoadout() {
-    $('loadout-primary').addEventListener('click', () => { this.click(); this.gunsmith.open(0); });
-    $('loadout-secondary').addEventListener('click', () => { this.click(); this.gunsmith.open(1); });
-    $('btn-gunsmith').addEventListener('click', () => { this.click(); this.gunsmith.open(0); });
-    this.renderLoadout();
+  // A row of buttons where one is chosen. Buttons are made once, then only the choice moves.
+  seg(el, options, value, pick) {
+    const key = JSON.stringify(options);
+    if (el._opts !== key) {
+      el._opts = key;
+      el.innerHTML = options.map(([v, l]) => `<button type="button" class="seg-btn" data-val="${v}">${l}</button>`).join('');
+    }
+    this.choices(el, value, pick);
   }
 
-  // Rank card, perk picker and the lock state of the map cards.
+  choices(el, value, pick) {
+    for (const b of el.children) b.classList.toggle('selected', b.dataset.val === String(value));
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-val]');
+      if (!b) return;
+      this.click();
+      if (b.classList.contains('locked')) return;
+      for (const x of el.children) x.classList.toggle('selected', x === b);
+      pick(b.dataset.val);
+    };
+  }
+
+  // ---------------- player chip ----------------
+  updateChip() {
+    const a = this.game.account, pr = this.game.profile, info = pr.info;
+    const loading = a && !a.loaded && !a.name && store.get(START_KEY) === 'login';
+    const html = `<span class="me-lv">${info.level}</span><span class="me-in"><b>${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
+      `<span class="xp"><i style="width:${info.need ? Math.round((info.into / info.need) * 100) : 100}%"></i></span>` +
+      `<small>${rankName(info.level)}${info.need ? ` · ${(info.need - info.into).toLocaleString()} XP to level ${info.level + 1}` : ' · max level'}</small></span>`;
+    setHTML($('rank-card'), html);
+    setHTML($('ts-card'), html);
+    const req = a ? a.incoming.length : 0;
+    for (const id of ['ts-badge', 'nav-badge']) { $(id).textContent = req; $(id).classList.toggle('hidden', !req); }
+    const net = this.game.net;
+    $('nav-room').textContent = net.room ? net.code.toUpperCase() : '';
+    $('nav-room').classList.toggle('hidden', !net.room);
+  }
+
   renderProgress() {
-    const pr = this.game.profile, info = pr.info;
-    const up = pr.upcoming(2).map((u) => `${u.label} (LV ${u.level})`).join(' · ');
-    const pct = info.need ? Math.round((info.into / info.need) * 100) : 100;
-    $('rank-card').innerHTML = `<div class="rank-badge"><div><b>${info.level}</b><span>LEVEL</span></div></div>
-      <div class="rank-info"><div class="rank-name" data-cs="${this.game.account ? this.game.account.name : ''}">${this.game.account && this.game.account.name ? this.game.account.name.toUpperCase() + ' · ' : ''}${rankName(info.level)}${pr.all ? ' · ALL UNLOCKED' : ''}</div>
-      <div class="rank-xp"><i style="width:${pct}%"></i></div>
-      <div class="rank-sub">${info.need ? `${info.into.toLocaleString()} / ${info.need.toLocaleString()} XP` : 'MAX LEVEL'}${up && !pr.all ? ' · NEXT: ' + up : ''}</div></div>`;
+    this.updateChip();
     this.renderPerks();
-    if ($('opt-map').children.length) this.buildMatchOptions();
+    this.renderLoadout();
+    this.buildMatchOptions();
   }
 
+  // ---------------- loadout ----------------
   renderPerks() {
     const g = this.game, s = g.settings, pr = g.profile;
     g.loadoutBuilds();
     const wrap = $('perk-panel');
-    wrap.innerHTML = '';
-    const desc = document.createElement('div');
-    desc.className = 'perk-desc';
-    const showDesc = (id) => { desc.textContent = id ? PERKS[id].desc : 'Pick one perk in each tier. They apply from your next deployment.'; };
-    PERK_TIERS.forEach((tier, ti) => {
-      const box = document.createElement('div');
-      box.className = 'perk-tier';
-      box.innerHTML = `<div class="perk-tier-name">${tier.name} · ${tier.sub}</div>`;
-      const row = document.createElement('div');
-      row.className = 'perk-row';
-      for (const [id, p] of Object.entries(PERKS)) {
-        if (p.tier !== ti) continue;
+    wrap.innerHTML = PERK_TIERS.map((tier, ti) => `<div class="perk-tier"><div class="perk-tier-name">${tier.sub}</div><div class="perk-row">` +
+      Object.entries(PERKS).filter(([, p]) => p.tier === ti).map(([id, p]) => {
         const locked = !pr.isUnlocked('perk', id);
-        const b = document.createElement('button');
-        b.className = 'perk-btn' + (s.perks[ti] === id ? ' selected' : '') + (locked ? ' locked' : '');
-        b.innerHTML = `<span class="pi">${p.icon}</span><span class="pn">${p.name}</span>${locked ? `<span class="lv">LV ${p.level}</span>` : ''}`;
-        b.addEventListener('mouseenter', () => showDesc(id));
-        b.addEventListener('mouseleave', () => showDesc(null));
-        b.addEventListener('click', () => {
-          this.click();
-          showDesc(id);
-          if (locked) return;
-          s.perks[ti] = s.perks[ti] === id ? null : id;
-          g.saveSettings();
-          this.renderPerks();
-        });
-        row.appendChild(b);
-      }
-      box.appendChild(row);
-      wrap.appendChild(box);
+        return `<button class="perk-btn${s.perks[ti] === id ? ' selected' : ''}${locked ? ' locked' : ''}" data-perk="${id}"><span class="pi">${p.icon}</span><span class="pn">${p.name}</span>${locked ? `<span class="lv">🔒 Level ${p.level}</span>` : ''}</button>`;
+      }).join('') + '</div></div>').join('') + '<div class="perk-desc"></div>';
+    const desc = wrap.querySelector('.perk-desc');
+    const show = (id) => { desc.innerHTML = id ? `<b>${PERKS[id].name}:</b> ${PERKS[id].desc}` : '<span class="note">Tap a perk to see what it does. You can use one from each row.</span>'; };
+    show(this.lastPerk);
+    wrap.querySelectorAll('.perk-btn').forEach((b) => {
+      const id = b.dataset.perk, ti = PERKS[id].tier;
+      b.addEventListener('mouseenter', () => show(id));
+      b.addEventListener('mouseleave', () => show(this.lastPerk));
+      b.addEventListener('click', () => {
+        this.click();
+        this.lastPerk = id;
+        show(id);
+        if (b.classList.contains('locked')) return;
+        s.perks[ti] = s.perks[ti] === id ? null : id;
+        g.saveSettings();
+        this.renderPerks();
+      });
     });
-    showDesc(null);
-    wrap.appendChild(desc);
-    $('perk-note').textContent = `${s.perks.filter(Boolean).length}/3 equipped`;
+    $('perk-note').textContent = `${s.perks.filter(Boolean).length} of 3 on`;
   }
 
   showRoadmap() {
     const pr = this.game.profile;
-    $('progress-sub').textContent = `You are level ${pr.level} of ${MAX_LEVEL}${pr.all ? ' · everything is unlocked' : ''}`;
+    $('progress-sub').textContent = `You are level ${pr.level} of ${MAX_LEVEL}${pr.all ? ' · everything is unlocked' : ''}. Attachments and camos unlock with kills.`;
     let html = '';
     for (let l = 1; l <= MAX_LEVEL; l++) {
       const list = unlocksAt(l);
       if (!list.length) continue;
-      const cls = pr.level > l ? 'done' : pr.level === l ? 'now' : '';
-      html += `<div class="pr-row ${cls}"><span class="pl">LV ${l}</span><span class="pu">${list.map((u) => `${u.label} <small style="opacity:.55">${u.tag}</small>`).join(' · ')}</span></div>`;
+      html += `<div class="pr-row ${pr.level > l ? 'done' : pr.level === l ? 'now' : ''}"><span class="pl">Level ${l}</span><span>${list.map((u) => `${u.label} <small>${u.tag.toLowerCase()}</small>`).join(' · ')}</span></div>`;
     }
     $('progress-list').innerHTML = html;
     $('progress').classList.remove('hidden');
@@ -194,157 +256,122 @@ export class UI {
   }
 
   renderLoadoutCard(el, build) {
-    const g = GUNS[build.id];
-    const d = computeStats(build);
-    const parts = [];
+    const g = GUNS[build.id], d = computeStats(build), parts = [];
     for (const [slot] of SLOTS) {
       const v = build.att[slot];
       if (v && v !== slotDefault(g, slot)) parts.push(ATTACHMENTS[slot][v].name);
     }
     if (build.camo !== 'none') parts.push(CAMOS[build.camo].name + ' camo');
-    const keys = [['damage', 'Damage'], ['rate', 'Rate'], ['range', 'Range'], ['control', 'Control'], ['mobility', 'Mobility'], ['handling', 'Handling']];
+    const keys = [['damage', 'Damage'], ['rate', 'Fire rate'], ['range', 'Range'], ['control', 'Control'], ['mobility', 'Mobility'], ['handling', 'Handling']];
     const bars = keys.map(([k, label]) => `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${Math.round(d.stats[k] * 100)}%"></i></div></div>`).join('');
-    el.innerHTML = `<div class="lc-top"><span class="lc-name">${g.name}</span><span class="lc-type">${g.type} · ${d.mag} RND · ${d.mode}</span></div>
-      <div class="lc-att">${parts.length ? `<b>${attachmentCount(build)}/5</b> · ${parts.join(' · ')}` : 'Factory configuration — tap to customize'}</div><div class="stats">${bars}</div>`;
+    el.innerHTML = `<div class="lc-top"><span class="lc-name">${g.name}</span><span class="lc-type">${g.type}</span><span class="lc-go">Change ›</span></div>
+      <div class="lc-att">${parts.length ? parts.join(' · ') : 'No attachments yet'}</div><div class="stats">${bars}</div>`;
   }
 
+  // ---------------- single player setup ----------------
   buildMatchOptions() {
-    const seg = (containerId, key, options) => {
-      const el = $(containerId);
-      el.innerHTML = '';
-      for (const [val, label] of options) {
-        const b = document.createElement('button');
-        b.className = 'seg-btn';
-        b.textContent = label;
-        b.dataset.val = String(val);
-        b.addEventListener('click', () => {
-          this.click();
-          this.game.settings[key] = val;
-          this.game.saveSettings();
-          el.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('selected', x.dataset.val === String(val)));
-        });
-        if (String(this.game.settings[key]) === String(val)) b.classList.add('selected');
-        el.appendChild(b);
-      }
+    const g = this.game, s = g.settings;
+    const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
+    const summary = () => {
+      const m = MODES[s.mode] || MODES.tdm, n = s.teamSize;
+      $('mode-desc').textContent = m.desc;
+      $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
+      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots`;
     };
-    seg('opt-mode', 'mode', MODE_ORDER.map((id) => [id, MODES[id].short]));
-    const mdesc = () => { const m = MODES[this.game.settings.mode] || MODES.tdm; $('mode-desc').textContent = m.name + ' — ' + m.desc; };
-    $('opt-mode').addEventListener('click', mdesc);
-    mdesc();
-    seg('opt-difficulty', 'difficulty', Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label]));
-    seg('opt-team', 'teamSize', [[1, '1v1'], [2, '2v2'], [3, '3v3'], [4, '4v4'], [6, '6v6'], [8, '8v8']]);
-    const label = () => { const n = this.game.settings.teamSize; $('team-size-label').textContent = n > 1 ? `you + ${n - 1} bot${n > 2 ? 's' : ''} vs ${n} enemies` : 'you vs 1 enemy'; };
-    $('opt-team').onclick = label;
-    label();
-    const maps = $('opt-map');
-    maps.innerHTML = '';
-    for (const id of MAP_ORDER) {
-      const m = MAPS[id];
-      const th = m.theme;
-      const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-      const b = document.createElement('button');
-      const need = unlockLevel('map', id);
-      const locked = !this.game.profile.isUnlocked('map', id);
-      b.className = 'map-card' + (this.game.settings.map === id ? ' selected' : '') + (locked ? ' locked' : '');
-      b.style.background = `linear-gradient(160deg, ${hex(th.skyTop)} 0%, ${hex(th.skyMid)} 55%, ${hex(th.fog)} 100%)`;
-      b.innerHTML = `<b>${m.name.toUpperCase()}</b><span>${locked ? 'LOCKED · LEVEL ' + need : m.desc}</span>`;
-      b.addEventListener('click', () => {
-        if (locked) { this.click(); return; }
-        this.click();
-        this.game.settings.map = id;
-        this.game.saveSettings();
-        this.game.loadMap(id);
-        maps.querySelectorAll('.map-card').forEach((x) => x.classList.toggle('selected', x === b));
-      });
-      maps.appendChild(b);
-    }
-    seg('opt-score', 'scoreLimit', [[20, '20'], [30, '30'], [50, '50']]);
+    this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, MODES[id].name]), s.mode, pick('mode'));
+    this.seg($('opt-difficulty'), Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label]), s.difficulty, pick('difficulty'));
+    this.seg($('opt-team'), [1, 2, 3, 4, 6, 8].map((n) => [n, `${n}v${n}`]), s.teamSize, pick('teamSize', true));
+    this.seg($('opt-score'), [[20, '20'], [30, '30'], [50, '50']], s.scoreLimit, pick('scoreLimit', true));
+    setHTML($('opt-map'), MAP_ORDER.map((id) => {
+      const locked = !g.profile.isUnlocked('map', id);
+      return mapCard(id, locked ? 'locked' : '', locked ? '🔒 Level ' + unlockLevel('map', id) : MAPS[id].desc);
+    }).join(''));
+    this.choices($('opt-map'), s.map, (id) => { pick('map')(id); g.loadMap(id); });
+    summary();
   }
 
+  // ---------------- settings ----------------
   renderSettings(container) {
-    const s = this.game.settings;
-    const groups = SETTINGS_GROUPS.filter((g) => SETTINGS_SCHEMA.some((i) => i.group === g));
-    const id = container.id;
-    this.setGroup = this.setGroup || {};
-    if (!groups.includes(this.setGroup[id])) this.setGroup[id] = groups[0];
+    const s = this.game.settings, touch = this.game.isMobileDevice || this.game.isTouchUI();
+    const groups = SETTINGS_GROUPS.filter((g) => g !== 'Touch' || touch);
+    if (!groups.includes(this.group)) this.group = groups[0];
     container.innerHTML = '';
     const bar = document.createElement('div');
     bar.className = 'set-tabs';
     const body = document.createElement('div');
     body.className = 'set-body';
     container.append(bar, body);
-    const draw = () => {
-      bar.innerHTML = '';
-      for (const g of groups) {
-        const b = document.createElement('button');
-        b.className = 'set-tab' + (g === this.setGroup[id] ? ' on' : '');
-        b.textContent = g.toUpperCase();
-        b.addEventListener('click', () => { this.click(); this.setGroup[id] = g; draw(); });
-        bar.appendChild(b);
-      }
-      body.innerHTML = '';
-      for (const item of SETTINGS_SCHEMA) if (item.group === this.setGroup[id]) body.appendChild(this.settingRow(item, s));
-    };
-    draw();
+    for (const g of groups) {
+      const b = document.createElement('button');
+      b.className = 'set-tab' + (g === this.group ? ' on' : '');
+      b.textContent = g;
+      b.addEventListener('click', () => {
+        this.click();
+        const at = bar.scrollLeft;
+        this.group = g;
+        this.renderSettings(container);
+        container.firstChild.scrollLeft = at;
+        container.scrollTop = 0;
+      });
+      bar.appendChild(b);
+    }
+    if (this.group === 'How to play') {
+      body.innerHTML = $(this.game.isTouchUI() ? 'controls-mobile' : 'controls-pc').innerHTML + $('keys-help').querySelector('.hint').outerHTML;
+      return;
+    }
+    for (const item of SETTINGS_SCHEMA) if (item.group === this.group) body.appendChild(this.settingRow(item, s, container));
   }
 
-  settingRow(item, s) {
-    if (item.type === 'button') {
-      const b = document.createElement('button');
-      b.className = 'ghost-btn set-btn-row';
-      b.textContent = item.label.toUpperCase() + ' ▸';
-      b.addEventListener('click', () => { this.click(); if (item.action === 'resetSettings') this.resetSettings(); else this.openHudEditor(); });
-      return b;
-    }
-    const row = document.createElement('label');
+  settingRow(item, s, container) {
+    const row = document.createElement(item.type === 'seg' || item.type === 'button' ? 'div' : 'label');
     row.className = 'set-row';
-    const name = document.createElement('span');
-    name.className = 'set-label';
-    name.textContent = item.label;
-    row.appendChild(name);
-    let input;
-    if (item.type === 'range') {
-      input = document.createElement('input');
-      input.type = 'range';
-      input.min = item.min; input.max = item.max; input.step = item.step;
-      input.value = s[item.key];
-      const val = document.createElement('span');
-      val.className = 'set-val';
-      val.textContent = Number(s[item.key]).toFixed(item.step < 1 ? 2 : 0);
-      input.addEventListener('input', () => {
-        s[item.key] = parseFloat(input.value);
-        val.textContent = Number(s[item.key]).toFixed(item.step < 1 ? 2 : 0);
-        this.game.applySettings();
-      });
-      row.appendChild(input);
-      row.appendChild(val);
-    } else if (item.type === 'toggle') {
-      input = document.createElement('input');
-      input.type = 'checkbox';
-      input.checked = !!s[item.key];
-      input.addEventListener('change', () => { s[item.key] = input.checked; this.game.applySettings(); if (item.key === 'unlockAll') this.renderProgress(); });
-      row.appendChild(input);
-    } else {
-      input = document.createElement('select');
-      for (const [v, l] of item.options) {
-        const o = document.createElement('option');
-        o.value = v; o.textContent = l;
-        if (s[item.key] === v) o.selected = true;
-        input.appendChild(o);
+    row.innerHTML = `<span class="set-label">${item.label}${item.note ? `<small>${item.note}</small>` : ''}</span><span class="set-ctl"></span>`;
+    const ctl = row.lastChild;
+    const change = (v) => {
+      s[item.key] = v;
+      if (item.key === 'gfxPreset') usePreset(s, v, this.game.isMobileDevice);
+      else if (isGfx(item.key) && !['gfxFps', 'gfxColor'].includes(item.key) && s.gfxPreset !== 'custom') {
+        s.gfxPreset = 'custom';
+        container.querySelectorAll('[data-key="gfxPreset"] .selected').forEach((b) => b.classList.remove('selected'));
       }
-      input.addEventListener('change', () => { s[item.key] = input.value; this.game.applySettings(); this.updateHudToggleLabel(); });
-      row.appendChild(input);
+      this.game.applySettings();
+      if (item.key === 'gfxPreset' || item.key === 'hudMode') this.renderSettings(container);
+      if (item.key === 'unlockAll') this.renderProgress();
+      this.updateHudToggleLabel();
+    };
+    if (item.type === 'button') {
+      ctl.innerHTML = `<button class="ghost-btn small">${item.action === 'hudEditor' ? 'Open editor' : 'Reset'}</button>`;
+      ctl.firstChild.addEventListener('click', () => { this.click(); if (item.action === 'resetSettings') this.resetSettings(container); else this.openHudEditor(); });
+    } else if (item.type === 'seg') {
+      row.dataset.key = item.key;
+      ctl.innerHTML = '<div class="seg"></div>';
+      this.seg(ctl.firstChild, item.options, s[item.key], change);
+    } else if (item.type === 'range') {
+      ctl.innerHTML = `<input type="range" min="${item.min}" max="${item.max}" step="${item.step}"><span class="set-val"></span>`;
+      const input = ctl.firstChild, val = ctl.lastChild;
+      input.value = s[item.key];
+      val.textContent = item.fmt(s[item.key]);
+      input.addEventListener('input', () => { val.textContent = item.fmt(+input.value); if (!item.onRelease) change(+input.value); });
+      if (item.onRelease) input.addEventListener('change', () => change(+input.value));
+    } else if (item.type === 'toggle') {
+      ctl.innerHTML = '<input type="checkbox" class="switch">';
+      ctl.firstChild.checked = !!s[item.key];
+      ctl.firstChild.addEventListener('change', (e) => { this.click(); change(e.target.checked); });
+    } else {
+      ctl.innerHTML = `<select>${item.options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`;
+      ctl.firstChild.value = s[item.key];
+      ctl.firstChild.addEventListener('change', (e) => change(e.target.value));
     }
     return row;
   }
 
-  resetSettings() {
+  resetSettings(container) {
     const s = this.game.settings;
     for (const item of SETTINGS_SCHEMA) if (item.key && item.key !== 'unlockAll' && item.key in DEFAULT_SETTINGS) s[item.key] = DEFAULT_SETTINGS[item.key];
+    usePreset(s, 'auto', this.game.isMobileDevice);
     s.hudLayout = {};
     this.game.applySettings();
-    this.renderSettings($('menu-settings'));
-    this.renderSettings($('pause-settings'));
+    this.renderSettings(container);
     this.updateHudToggleLabel();
   }
 
@@ -472,93 +499,114 @@ export class UI {
   }
 
   updateHudToggleLabel() {
-    $('btn-hud-toggle').textContent = this.game.isTouchUI() ? 'Switch to PC HUD' : 'Switch to Mobile HUD';
+    $('btn-hud-toggle').textContent = this.game.isTouchUI() ? 'Use mouse and keyboard' : 'Use touch buttons';
   }
 
+  // ---------------- moving between screens ----------------
   hideAll() {
-    this.menu.classList.add('hidden');
-    this.titleEl.classList.add('hidden');
-    $('exit-screen').classList.add('hidden');
-    this.pauseEl.classList.add('hidden');
-    this.over.classList.add('hidden');
+    if (this.gunsmith.isOpen) this.gunsmith.close();
+    for (const el of [this.menu, this.titleEl, this.pauseEl, this.over, $('exit-screen'), $('progress'), $('welcome')]) el.classList.add('hidden');
   }
 
-  setTab(t) {
+  showTitle() {
+    this.hideAll();
+    this.updateChip();
+    this.titleEl.classList.remove('hidden');
+  }
+
+  // With no tab given (after a match) it returns to the lobby you are in, or the tab you left.
+  showMenu(tab, auto = true) {
+    this.hideAll();
+    this.menu.classList.remove('hidden');
+    this.renderProgress();
+    this.setTab(tab || (this.game.net.room ? 'lobby' : this.tab), auto);
+  }
+
+  setTab(t, auto = true) {
     this.tab = t;
+    this.menu.dataset.tab = t;
     document.querySelectorAll('.mtab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.tabpane').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + t));
+    $('rank-card').classList.toggle('on', t === 'account');
+    this.menu.querySelector('.mbody').scrollTop = 0;
+    if (t === 'settings') this.renderSettings($('menu-settings'));
+    if (t === 'lobby') this.openLobby(auto);
+    if (t === 'social' || t === 'account') this.renderSocial();
   }
 
   // ---------------- account & friends ----------------
   setupSocial() {
     const acc = () => this.game.account;
-    $('acc-save').addEventListener('click', async () => {
-      this.click();
-      $('acc-msg').textContent = 'Saving…';
+    const say = (id, t, cls = '') => { $(id).textContent = t; $(id).className = 'acc-msg ' + cls; };
+    this.say = say;
+    const saveName = async () => {
+      say('acc-msg', 'Saving…');
       const err = await acc().setName($('acc-name').value);
-      $('acc-msg').textContent = err || 'Callsign saved.';
-      $('acc-msg').className = 'acc-msg ' + (err ? 'bad' : 'ok');
-    });
-    const emMsg = (t, ok) => { $('em-msg').textContent = t; $('em-msg').className = 'acc-msg ' + (ok ? 'ok' : 'bad'); };
-    const emAct = (fn, okText, reload) => async () => {
-      this.click();
-      const api = acc().authApi;
-      if (!api) return;
-      emMsg('Working…', true);
-      const err = await fn(api, $('em-email').value, $('em-pass').value);
-      if (err) { emMsg(err, false); return; }
-      emMsg(okText, true);
-      if (reload) setTimeout(() => location.reload(), 900);
-      else this.renderSocial();
+      say('acc-msg', err || 'Name saved.', err ? 'bad' : 'ok');
     };
-    $('em-save').addEventListener('click', emAct((api, e, p) => api.saveToEmail(e, p), 'Saved — you can now sign in with this email on any device.', false));
-    $('em-in').addEventListener('click', emAct((api, e, p) => api.signIn(e, p), 'Signed in — loading your account…', true));
-    $('em-forgot').addEventListener('click', emAct((api, e) => (e.trim() ? api.reset(e) : 'Type your email first.'), 'Password reset email sent.', false));
-    $('em-out').addEventListener('click', async () => { this.click(); await acc().authApi.signOut(); location.reload(); });
+    this.on('acc-save', saveName);
+    this.onEnter('acc-name', saveName);
+    this.on('em-in', () => this.logIn('em'));
+    this.onEnter('em-pass', () => this.logIn('em'));
+    this.on('em-save', () => this.createAccount('em').then((ok) => { if (ok) this.renderSocial(); }));
+    this.on('em-forgot', () => this.forgotPassword('em'));
+    this.on('em-out', async () => {
+      say('em-msg', 'Saving your progress…');
+      const err = await acc().logOut();
+      if (err) { say('em-msg', err, 'bad'); return; }
+      store.set(START_KEY, '');
+      location.reload();
+    });
     $('acc-cloud').addEventListener('change', (e) => { this.click(); acc().setCloud(e.target.checked); });
     const search = async () => {
-      this.click();
-      const box = $('fr-results');
-      box.textContent = 'Searching…';
-      const res = await acc().search($('fr-search').value);
-      box.innerHTML = '';
-      if (!res.length) { box.textContent = acc().cloudAvailable ? 'No players found.' : 'Friends need a signed-in viewer of the shared page.'; return; }
-      for (const p of res) {
-        const row = document.createElement('div');
-        row.className = 'fr-row';
-        const sent = (acc().sent || []).some((r) => r.to === p.uid) || acc().friends.includes(p.uid);
-        row.innerHTML = '<b></b><i></i>';
-        row.querySelector('b').textContent = p.name;
-        row.querySelector('i').textContent = 'LV ' + p.level;
-        const btn = document.createElement('button');
-        btn.className = 'ghost-btn small';
-        btn.textContent = sent ? 'ADDED' : 'ADD';
-        btn.disabled = sent;
-        btn.addEventListener('click', async () => { this.click(); const err = await acc().addFriend(p); btn.textContent = err || 'SENT'; btn.disabled = true; });
-        row.appendChild(btn);
-        box.appendChild(row);
-      }
+      const q = $('fr-search').value.trim();
+      if (q.length < 2) { setHTML($('fr-results'), '<div class="fr-empty">Type at least 2 letters of their name.</div>'); return; }
+      setHTML($('fr-results'), '<div class="fr-empty">Searching…</div>');
+      this.found = await acc().search(q);
+      this.renderFound();
     };
-    $('fr-go').addEventListener('click', search);
-    $('fr-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
-    $('invite-dismiss').addEventListener('click', () => $('invite-toast').classList.add('hidden'));
-    $('invite-join').addEventListener('click', async () => {
-      const i = this.pendingInvite;
-      $('invite-toast').classList.add('hidden');
-      if (!i) return;
-      const net = this.game.net;
-      this.game.quitToMenu();
-      this.showOnline(false);
-      await net.join(i.code, acc().name || 'Player', false);
-      net.lobbyOpen = true;
-      this.renderOnline();
-    });
+    this.on('fr-go', search);
+    this.onEnter('fr-search', search);
+    this.on('invite-dismiss', () => $('invite-toast').classList.add('hidden'));
+    this.on('invite-join', () => { $('invite-toast').classList.add('hidden'); if (this.pendingInvite) this.joinRoom(this.pendingInvite.code); });
     this.renderSocial();
+  }
+
+  // Email login, shared by the first-play screen ('w') and the account page ('em').
+  async emailAct(pre, fn) {
+    const acc = this.game.account;
+    const mail = $(pre + '-email').value.trim(), pass = $(pre + '-pass').value;
+    this.say(pre + '-msg', 'Connecting…');
+    if (!acc.authApi) await acc.loading;
+    if (!acc.authApi) { this.say(pre + '-msg', 'Can\'t connect right now. You can play as a guest and log in later.', 'bad'); return false; }
+    const err = !mail ? 'Type your email first.' : await fn(acc.authApi, mail, pass);
+    this.say(pre + '-msg', err, 'bad');
+    return !err;
+  }
+
+  async logIn(pre) {
+    if (!await this.emailAct(pre, (api, e, p) => api.signIn(e, p))) return;
+    this.say(pre + '-msg', 'Logged in. Loading your account…', 'ok');
+    this.game.account.switchAccount();
+    store.set(START_KEY, 'login');
+    setTimeout(() => location.reload(), 500);
+  }
+
+  async createAccount(pre) {
+    if (!await this.emailAct(pre, (api, e, p) => api.saveToEmail(e, p))) return false;
+    this.say(pre + '-msg', 'Account created. Your progress is now saved online.', 'ok');
+    this.game.account.setCloud(true);
+    store.set(START_KEY, 'login');
+    return true;
+  }
+
+  async forgotPassword(pre) {
+    if (await this.emailAct(pre, (api, e) => api.reset(e))) this.say(pre + '-msg', 'We sent you an email to reset your password.', 'ok');
   }
 
   showInvite(i) {
     this.pendingInvite = i;
-    $('invite-text').textContent = `${i.from} invited you to their lobby (room ${i.code.toUpperCase()}).`;
+    $('invite-text').textContent = `${i.from} invited you to play (room ${i.code.toUpperCase()})`;
     $('invite-toast').classList.remove('hidden');
     this.game.audio.init(); this.game.audio.radio();
     clearTimeout(this.inviteT);
@@ -566,310 +614,260 @@ export class UI {
   }
 
   afterCloudLoad() {
-    this.game.applySettings();
-    this.renderLoadout(); this.buildMatchOptions(); this.renderProgress(); this.renderSettings($('menu-settings'));
+    usePreset(this.game.settings, this.game.settings.gfxPreset, this.game.isMobileDevice);
+    this.game.applySettings(true);
+    this.renderProgress();
+    if (this.showing('settings')) this.renderSettings($('menu-settings'));
+  }
+
+  async friendAction(act, id) {
+    const a = this.game.account, net = this.game.net;
+    if (act === 'join') { this.joinRoom(id); return; }
+    if (act === 'accept' || act === 'decline') {
+      const r = a.incoming.find((x) => x.id === id);
+      if (r) await (act === 'accept' ? a.acceptRequest(r) : a.declineRequest(r));
+    } else if (act === 'invite') {
+      if (!net.room) await this.enterRoom(Net.makeCode(), true);
+      a.invite(id, net.code);
+      this.invited.set(id, Date.now());
+      setTimeout(() => this.renderSocial(), 15500); // then the button can be used again
+      if (this.tab !== 'lobby') this.setTab('lobby', false);
+    } else if (act === 'remove') {
+      this.removing = id;
+      setTimeout(() => { if (this.removing === id) { this.removing = null; this.renderSocial(); } }, 4000);
+    } else if (act === 'remove-yes') { this.removing = null; a.removeFriend(id); }
+    else if (act === 'add') {
+      const p = this.found.find((x) => x.uid === id);
+      p.note = 'Sending…'; this.renderFound();
+      p.note = (await a.addFriend(p)) || 'Request sent';
+      this.renderFound();
+      return;
+    }
+    this.renderSocial();
+  }
+
+  renderFound() {
+    const a = this.game.account;
+    setHTML($('fr-results'), (this.found || []).map((p) => {
+      const note = p.note || (a.friends.includes(p.uid) ? 'Friend' : (a.sent || []).some((r) => r.to === p.uid && r.status === 'pending') ? 'Request sent' : '');
+      return `<div class="fr-row"><b>${esc(p.name)}</b><i>Level ${esc(p.level)}</i>${note ? `<i>${esc(note)}</i>` : `<button class="primary-btn" data-act="add" data-id="${esc(p.uid)}">Add</button>`}</div>`;
+    }).join('') || `<div class="fr-empty">${a.cloudAvailable ? 'No players found with that name.' : 'Can\'t connect right now. Try again in a moment.'}</div>`);
+  }
+
+  friendRows(inLobby) {
+    const a = this.game.account, code = this.game.net.room ? this.game.net.code : '';
+    return [...a.friends].sort((x, y) => a.isOnline(y) - a.isOnline(x)).map((uid) => {
+      const p = a.profiles.get(uid) || { name: 'Player', level: '?' }, on = a.isOnline(uid), rc = a.roomOf(uid), id = esc(uid);
+      const here = code && rc === code;
+      let tail = here ? '<i>In your room</i>' : on ? '' : '<i>Offline</i>';
+      if (rc && !here && !inLobby) tail += `<button class="primary-btn" data-act="join" data-id="${esc(rc)}">Join</button>`;
+      if (on && !here) tail += Date.now() - (this.invited.get(uid) || 0) < 15000 ? '<i>Invited</i>' : `<button class="ghost-btn" data-act="invite" data-id="${id}">Invite</button>`;
+      if (!inLobby) tail += this.removing === uid ? `<button class="ghost-btn danger" data-act="remove-yes" data-id="${id}">Remove?</button>` : `<button class="ghost-btn" data-act="remove" data-id="${id}" aria-label="Remove friend">✕</button>`;
+      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
+    }).join('');
   }
 
   renderSocial() {
     const a = this.game.account;
-    if (!a || !$('acc-status')) return;
-    const nm = $('acc-name');
-    if (document.activeElement !== nm && !nm.value) nm.value = a.name;
-    const cloud = $('acc-cloud');
-    cloud.checked = a.data.cloud && a.cloudAvailable;
-    cloud.disabled = !a.cloudAvailable;
-    $('acc-status').textContent = a.status;
-    const api = a.authApi;
-    $('acc-email-box').classList.toggle('hidden', !api);
-    if (api) {
-      const em = api.email();
-      $('acc-email-state').textContent = em ? 'Signed in as ' + em : 'Guest account — only on this device. Save it to an email to log in anywhere.';
-      $('em-email').parentElement.classList.toggle('hidden', !!em);
-      $('em-out').classList.toggle('hidden', !em);
-    }
-    this.updateTitleCard();
-    const rn = document.querySelector('#rank-card .rank-name');
-    if (rn && rn.dataset.cs !== a.name) this.renderProgress();
+    this.updateChip();
+    if (!a) return;
     // keep the lobby's friend list fresh as friends and their online state load
-    if (this.tab === 'lobby' && !this.menu.classList.contains('hidden') && this.game.net.room) this.renderOnline();
-    const info = this.game.profile.info;
-    $('acc-card').textContent = `${a.name || 'Unnamed'} · Level ${info.level} · ${this.game.profile.data.kills} kills · ${this.game.profile.data.wins} wins`;
-    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    // requests
-    const rq = $('fr-requests');
-    rq.innerHTML = '';
-    for (const r of a.incoming) {
-      const row = document.createElement('div');
-      row.className = 'fr-row req';
-      row.innerHTML = `<b>${esc(r.fromName || 'Player')}</b><i>wants to be friends</i>`;
-      const ok = document.createElement('button'); ok.className = 'primary-btn small'; ok.textContent = 'ACCEPT';
-      ok.addEventListener('click', () => { this.click(); a.acceptRequest(r); });
-      const no = document.createElement('button'); no.className = 'ghost-btn small'; no.textContent = 'DECLINE';
-      no.addEventListener('click', () => { this.click(); a.declineRequest(r); });
-      row.append(ok, no);
-      rq.appendChild(row);
-    }
-    const list = $('fr-list');
-    list.innerHTML = '';
-    if (!a.friends.length) list.innerHTML = `<div class="fr-empty">${a.cloudAvailable ? 'No friends yet — search for a callsign below.' : 'Friends need a signed-in viewer of the shared page.'}</div>`;
-    for (const uid of a.friends) {
-      const p = a.profiles.get(uid) || { name: 'Player', level: '?' };
-      const on = a.isOnline(uid);
-      const row = document.createElement('div');
-      row.className = 'fr-row';
-      row.innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b><i>LV ${esc(p.level)} · ${on ? 'online' : 'offline'}</i>`;
-      const rc = a.roomOf(uid);
-      if (rc && rc !== this.game.net.code) {
-        const jn = document.createElement('button'); jn.className = 'primary-btn small'; jn.textContent = 'JOIN';
-        jn.addEventListener('click', () => { this.click(); this.joinRoom(rc); });
-        row.appendChild(jn);
+    if (this.showing('lobby')) this.renderOnline();
+    if (this.showing('account')) {
+      const nm = $('acc-name');
+      if (document.activeElement !== nm) nm.value = nm.value || a.name;
+      $('acc-cloud').checked = a.cloudOn;
+      $('acc-cloud').disabled = !a.cloudAvailable;
+      $('acc-status').textContent = a.status;
+      $('acc-email-box').classList.toggle('hidden', !a.authApi);
+      if (a.authApi) {
+        const em = a.authApi.email();
+        $('acc-email-state').textContent = em ? 'Logged in as ' + em : 'You are playing as a guest, so your progress is only on this device. Create an account to keep it and play anywhere.';
+        $('acc-email-form').classList.toggle('hidden', !!em);
+        $('em-out').classList.toggle('hidden', !em);
       }
-      const inv = document.createElement('button'); inv.className = 'ghost-btn small'; inv.textContent = 'INVITE'; inv.disabled = !on;
-      inv.addEventListener('click', async () => {
-        this.click();
-        const net = this.game.net;
-        if (!net.room) { await net.join(Net.makeCode(), a.name || 'Player', true); }
-        a.invite(uid, net.code);
-        net.lobbyOpen = true;
-        this.showOnline(false);
-      });
-      const rm = document.createElement('button'); rm.className = 'ghost-btn small danger'; rm.textContent = '✕';
-      rm.addEventListener('click', () => { this.click(); a.removeFriend(uid); });
-      row.append(inv, rm);
-      list.appendChild(row);
+      const pr = this.game.profile;
+      setHTML($('acc-card'), [['Level', pr.level], ['Kills', pr.data.kills], ['Wins', pr.data.wins]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(''));
+    }
+    if (this.showing('social')) {
+      setHTML($('fr-requests'), a.incoming.map((r) => `<div class="fr-row req"><b>${esc(r.fromName || 'Player')}</b><button class="primary-btn" data-act="accept" data-id="${esc(r.id)}">Accept</button><button class="ghost-btn" data-act="decline" data-id="${esc(r.id)}">Decline</button></div>`).join(''));
+      setHTML($('fr-list'), this.friendRows(false) || `<div class="fr-empty">${a.cloudAvailable ? 'No friends yet. Search for their name to add them.' : a.loaded ? 'Can\'t connect right now. Check your internet and reload.' : 'Loading…'}</div>`);
     }
   }
 
-  // ---------------- online lobby ----------------
+  // ---------------- multiplayer lobby ----------------
   setupOnline() {
     const net = this.game.net;
-    const nm = $('on-name');
-    nm.value = this.game.account?.name || localStorage.getItem('hardline-callsign') || '';
-    const callsign = () => {
-      const v = ((this.game.account && this.game.account.name) || nm.value.trim() || 'Player' + ((Math.random() * 900 + 100) | 0)).slice(0, 14);
-      localStorage.setItem('hardline-callsign', v);
-      return v;
+    this.on('on-host', () => this.enterRoom(Net.makeCode(), true));
+    const join = (id) => () => {
+      const c = $(id).value.trim();
+      if (c.length < 3) { $(id).focus(); return; }
+      $(id).value = '';
+      this.enterRoom(c, false);
     };
-    const enter = async (code, host) => {
-      this.click();
-      this.onlineBusy(true);
-      await net.join(code, callsign(), host);
-      this.onlineBusy(false);
-      net.lobbyOpen = true;
-      this.renderOnline();
-    };
-    this.enterRoom = enter;
-    $('btn-online').addEventListener('click', () => { this.click(); this.showOnline(); });
-    $('on-host').addEventListener('click', () => enter(Net.makeCode(), true));
-    $('on-join').addEventListener('click', () => {
-      const c = $('on-code').value.trim();
-      if (c.length < 3) { $('online-status').textContent = 'Enter the room code your friend gave you.'; return; }
-      enter(c, false);
-    });
-    $('on-team').addEventListener('click', () => {
-      this.click();
-      const me = net.me();
-      net.setPresence({ t: me ? (net.sideOf(me) ? 0 : 1) : 0 });
-    });
-    $('on-start').addEventListener('click', () => { this.click(); net.hostStart(); });
-    $('on-ready').addEventListener('click', () => { this.click(); net.toggleReady(); });
-    for (const id of MAP_ORDER) {
-      const o = document.createElement('option'); o.value = id; o.textContent = MAPS[id].name; $('on-map').appendChild(o);
-    }
-    for (const n of [10, 20, 30, 50]) {
-      const o = document.createElement('option'); o.value = n; o.textContent = n + ' kills'; $('on-limit').appendChild(o);
-    }
-    for (const n of [0, 4, 8, 12]) {
-      const o = document.createElement('option'); o.value = n; o.textContent = n ? n + ' bots (co-op)' : 'None — players only'; $('on-bots').appendChild(o);
-    }
-    for (const [id, d] of Object.entries(DIFFICULTY)) {
-      const o = document.createElement('option'); o.value = id; o.textContent = d.label; $('on-bdiff').appendChild(o);
-    }
-    const cfgChange = () => { this.click(); net.setConfig($('on-map').value, +$('on-limit').value, +$('on-bots').value, $('on-bdiff').value); };
-    for (const id of ['on-map', 'on-limit', 'on-bots', 'on-bdiff']) $(id).addEventListener('change', cfgChange);
-    $('on-copy').addEventListener('click', async () => {
-      this.click();
-      const link = this.roomLink(net.code);
+    for (const [btn, box] of [['on-join', 'on-code'], ['on-join2', 'on-code2']]) { this.on(btn, join(box)); this.onEnter(box, join(box)); }
+    this.on('on-team', () => { const me = net.me(); net.setPresence({ t: me && !net.sideOf(me) ? 1 : 0 }); });
+    this.on('on-start', () => net.hostStart());
+    this.on('on-ready', () => { if (this.canJoinLive()) net.joinLive(); else net.toggleReady(); });
+    this.on('on-leave', () => { net.leave(); this.renderOnline(); });
+    this.on('on-copy', async () => {
       let ok = false;
-      try { await navigator.clipboard.writeText(link); ok = true; } catch (e) { /* clipboard unavailable */ }
-      $('on-copy').textContent = ok ? 'LINK COPIED' : net.code.toUpperCase() + ' — SHARE THIS CODE';
-      setTimeout(() => { $('on-copy').textContent = 'COPY INVITE LINK'; }, 2500);
+      try { await navigator.clipboard.writeText(this.roomLink(net.code)); ok = true; } catch (e) { /* clipboard unavailable */ }
+      $('on-copy').textContent = ok ? 'Link copied ✓' : 'Share the code ' + net.code.toUpperCase();
+      setTimeout(() => { $('on-copy').textContent = 'Copy invite link'; }, 2500);
     });
-    const sendChat = () => { const i = $('on-chat-in'); net.sendChat(i.value); i.value = ''; };
-    $('on-chat-in').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') sendChat(); });
-    $('on-leave').addEventListener('click', () => { this.click(); net.leave(); this.renderOnline(); });
-    net.onChange = () => { if (this.tab === 'lobby' && !this.menu.classList.contains('hidden')) this.renderOnline(); };
+    const send = () => { net.sendChat($('on-chat-in').value); $('on-chat-in').value = ''; };
+    this.on('on-chat-send', send);
+    this.onEnter('on-chat-in', send);
+    net.onChange = () => { this.updateChip(); if (this.showing('lobby')) this.renderOnline(); };
   }
 
-  onlineBusy(b) { $('online-status').textContent = b ? 'Connecting…' : ''; }
+  playerName() {
+    const v = ((this.game.account && this.game.account.name) || $('on-name').value.trim() || store.get('hardline-callsign') || 'Player' + ((Math.random() * 900 + 100) | 0)).slice(0, 14);
+    store.set('hardline-callsign', v);
+    return v;
+  }
 
-  showOnline(auto = true) {
+  async enterRoom(code, host) {
+    this.connecting = true;
+    this.renderOnline();
+    await this.game.net.join(code, this.playerName(), host);
+    this.connecting = false;
+    this.renderOnline();
+  }
+
+  openLobby(auto) {
     const net = this.game.net;
-    this.showMenu('multi');
-    this.setTab('lobby');
-    net.lobbyOpen = !!net.room;
-    $('online-status').textContent = '';
+    if (!$('on-name').value) $('on-name').value = store.get('hardline-callsign') || '';
+    this.connecting = !net.room;
     this.renderOnline();
     net.connect().then(() => {
+      // opening Multiplayer makes a room straight away, so there is a code to share
+      if (auto && !net.room && this.showing('lobby')) return this.enterRoom(Net.makeCode(), true);
+      if (auto) this.connecting = false;
       this.renderOnline();
-      // opening Multiplayer hosts a fresh room straight away, so there is a code to share
-      if (auto && !net.room && this.tab === 'lobby' && !this.menu.classList.contains('hidden')) this.enterRoom(Net.makeCode(), true);
+      return null;
     });
   }
+
+  canJoinLive() { const h = this.game.net.host(); return !!(h && !h.isMe && h.presence.live); }
 
   renderOnline() {
-    const net = this.game.net;
-    const inRoom = !!net.room;
-    $('online-connect').classList.toggle('hidden', inRoom);
+    const net = this.game.net, a = this.game.account, inRoom = !!net.room;
+    this.menu.classList.toggle('in-room', inRoom);
+    $('online-connect').classList.toggle('hidden', inRoom || this.connecting);
     $('online-lobby').classList.toggle('hidden', !inRoom);
-    const st = $('online-status');
-    if (net.mode === 'artifact') st.textContent = 'Connected — anyone with this page open (and invited as a contributor) can join your room.';
-    else if (net.mode === 'local') st.textContent = 'Same-device mode — rooms work between tabs/windows on this device. Open the shared artifact link to play with friends.';
-    else st.textContent = '';
+    $('on-name-box').classList.toggle('hidden', !!(a && a.name));
+    $('online-status').textContent = this.connecting ? 'Connecting…'
+      : net.mode === 'local' ? 'You are offline. Rooms only work between tabs on this device until you are connected.' : '';
     if (!inRoom) return;
     $('on-room').textContent = net.code.toUpperCase();
-    const me = net.me();
-    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const rows = [0, 1].map((side) => {
-      const list = net.roster().filter((p) => net.sideOf(p) === side);
-      return `<div class="on-team t${side}"><h4>TEAM ${side ? 'RED' : 'BLUE'}</h4>${list.map((p) => `<div class="on-p">${esc(p.presence.n)}${p.isMe ? ' <i>(you)</i>' : ''}${p.presence.host ? ' <i>★ host</i>' : ''}${p.presence.rdy ? ' <i class="rdy">✓ ready</i>' : ''}</div>`).join('') || '<div class="on-p dim">—</div>'}</div>`;
-    });
-    $('on-roster').innerHTML = rows.join('');
-    $('on-start').classList.toggle('hidden', !net.isHost);
-    // match settings: the host picks, everyone else sees them
-    const hp = net.host() ? net.host().presence : net.mine;
-    const mapId = (hp && hp.map && MAPS[hp.map]) ? hp.map : this.game.settings.map;
-    const lim = (hp && hp.limit) || this.game.settings.scoreLimit;
-    const nBots = (hp && hp.bots) | 0;
-    for (const id of ['on-map', 'on-limit', 'on-bots', 'on-bdiff']) $(id).parentElement.classList.toggle('hidden', !net.isHost);
-    if (document.activeElement !== $('on-bots')) $('on-bots').value = String([0, 4, 8, 12].includes(nBots) ? nBots : 0);
-    if (document.activeElement !== $('on-bdiff')) $('on-bdiff').value = (hp && DIFFICULTY[hp.bd]) ? hp.bd : this.game.settings.difficulty;
-    $('on-team').classList.toggle('hidden', nBots > 0);
-    if (document.activeElement !== $('on-map')) $('on-map').value = mapId;
-    if (document.activeElement !== $('on-limit')) $('on-limit').value = String([10, 20, 30, 50].includes(+lim) ? lim : 20);
-    const bd = (hp && DIFFICULTY[hp.bd]) ? DIFFICULTY[hp.bd].label.toUpperCase() : '';
-    $('on-cfg-txt').textContent = `${(MAPS[mapId] || MAPS.dock).name.toUpperCase()} · ` + (nBots ? `CO-OP VS ${nBots} ${bd} BOTS · TEAM NEEDS ${lim} KILLS` : `PLAYERS ONLY · FIRST TEAM TO ${lim}`);
-    const rdyN = net.roster().filter((p) => p.presence.rdy).length;
-    $('on-ready').textContent = me && me.presence.rdy ? 'READY ✓' : 'READY';
-    $('on-start').textContent = `START MATCH (${rdyN}/${net.roster().length} READY)`;
-    $('on-hint').textContent = net.isHost
-      ? 'Invite friends, pick the map and whether bots join in, then press START. Players can ready up so you know when everyone is set.'
-      : 'Waiting for the host to start the match…';
-    // friends who can be invited / joined
-    const a = this.game.account;
-    const fl = $('on-friends');
-    fl.innerHTML = '';
-    if (!a || !a.friends.length) fl.innerHTML = '<div class="fr-empty">Add friends in the FRIENDS tab to invite them here.</div>';
-    else for (const uid of a.friends) {
-      const p = a.profiles.get(uid) || { name: 'Player' };
-      const on = a.isOnline(uid), rc = a.roomOf(uid);
-      const row = document.createElement('div');
-      row.className = 'fr-row';
-      row.innerHTML = `<span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>`;
-      const btn = document.createElement('button');
-      btn.className = 'ghost-btn small';
-      if (rc === net.code) { btn.textContent = 'HERE'; btn.disabled = true; }
-      else if (!on) { btn.textContent = 'OFFLINE'; btn.disabled = true; }
-      else { btn.textContent = 'INVITE'; btn.addEventListener('click', () => { this.click(); a.invite(uid, net.code); btn.textContent = 'SENT'; btn.disabled = true; }); }
-      row.appendChild(btn);
-      fl.appendChild(row);
+    const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
+    const people = net.roster();
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty;
+
+    // players
+    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}` +
+      (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + '</div>';
+    const team = (side) => {
+      const list = people.filter((p) => net.sideOf(p) === side);
+      const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots ? 4 : 3) - list.length));
+      return `<div class="on-team t${side}"><h4>${bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
+    };
+    setHTML($('on-roster'), team(0) + (bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
+    $('on-count').textContent = people.length === 1 ? 'just you so far' : people.length + ' here';
+    $('on-team').classList.toggle('hidden', bots > 0);
+
+    // match options: the host picks, everyone else sees them
+    $('on-cfg').classList.toggle('hidden', !net.isHost);
+    $('on-cfg-view').classList.toggle('hidden', net.isHost);
+    $('on-cfg-who').textContent = net.isHost ? 'you choose' : 'the host chooses';
+    if (net.isHost) {
+      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, ...c }));
+      setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
+      this.choices($('on-map'), map, (v) => set({ map: v }));
+      this.seg($('on-limit'), [10, 20, 30, 50].map((n) => [n, n + ' kills']), limit, (v) => set({ limit: +v }));
+      this.seg($('on-bots'), [[0, 'None'], [4, '4'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
+      this.seg($('on-bdiff'), Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]), bd, (v) => set({ bd: v }));
+      $('on-bdiff-box').classList.toggle('hidden', !bots);
+    } else {
+      setHTML($('on-cfg-view'), `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p><p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
+
+    // bottom bar
+    const others = people.filter((p) => !p.presence.host), ready = others.filter((p) => p.presence.rdy).length;
+    const live = this.canJoinLive(), isReady = !!(me && me.presence.rdy);
+    $('on-start').classList.toggle('hidden', !net.isHost);
+    $('on-ready').classList.toggle('hidden', net.isHost || !hostPeer);
+    $('on-ready').classList.toggle('on', isReady && !live);
+    $('on-ready').textContent = live ? 'Join match' : isReady ? 'Ready ✓' : 'Ready up';
+    setHTML($('on-hint'), net.isHost
+      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Add enemy bots.')
+      : !hostPeer ? '<b>There is no host in this room.</b> Check the code, or leave and make your own.' : live ? 'The match has already started.' : 'The host starts the match when everyone is ready.');
+
+    setHTML($('on-friends'), (a && this.friendRows(true)) || '<div class="fr-empty">Add friends in the Friends tab and you can invite them here.</div>');
     const ch = $('on-chat');
-    const atEnd = ch.scrollTop + ch.clientHeight >= ch.scrollHeight - 8;
-    ch.innerHTML = net.chat.map((m) => `<div class="${m.mine ? 'me' : ''}"><b>${esc(m.n)}</b> ${esc(m.t)}</div>`).join('') || '<div class="fr-empty">No messages yet.</div>';
-    if (atEnd) ch.scrollTop = ch.scrollHeight;
+    if (setHTML(ch, net.chat.map((m) => `<div class="${m.mine ? 'me-msg' : ''}"><b>${esc(m.n)}</b> ${esc(m.t)}</div>`).join('') || '<span class="note">No messages yet</span>')) ch.scrollTop = ch.scrollHeight;
   }
 
-  roomLink(code) {
-    let base = '';
-    try { base = location.origin + location.pathname; } catch (e) { base = ''; }
-    return base + '?room=' + code;
-  }
+  roomLink(code) { return location.origin + location.pathname + '?room=' + code; }
 
-  async joinRoom(code) {
-    const net = this.game.net;
-    this.game.quitToMenu();
-    this.showOnline(false);
-    this.onlineBusy(true);
-    await net.join(code, (this.game.account && this.game.account.name) || localStorage.getItem('hardline-callsign') || 'Player', false);
-    this.onlineBusy(false);
-    net.lobbyOpen = true;
-    this.renderOnline();
+  joinRoom(code) {
+    if (this.game.state !== 'menu') this.game.quitToMenu();
+    this.showMenu('lobby', false);
+    return this.enterRoom(code, false);
   }
 
   // opening a shared ?room= link drops the player straight into that lobby
   checkRoomLink() {
-    let code = '';
-    try { code = new URLSearchParams(location.search).get('room') || ''; } catch (e) { code = ''; }
-    code = code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
-    if (code.length >= 3) setTimeout(() => this.joinRoom(code), 600);
+    const code = this.linkCode();
+    if (code) setTimeout(() => this.joinRoom(code), 600);
   }
 
-  // first-launch callsign prompt
-  setupCallsign() {
-    const acc = () => this.game.account;
-    const close = () => $('callsign').classList.add('hidden');
+  linkCode() {
+    const c = (new URLSearchParams(location.search).get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+    return c.length >= 3 ? c : '';
+  }
+
+  // ---------------- first play: log in or guest, then a name ----------------
+  setupWelcome() {
+    const box = $('welcome');
+    const step = (name) => {
+      box.querySelectorAll('[data-step]').forEach((el) => el.classList.toggle('hidden', el.dataset.step !== name));
+      box.classList.remove('hidden');
+    };
+    const close = () => box.classList.add('hidden');
+    this.on('w-login', () => step('login'));
+    this.on('w-guest', () => { store.set(START_KEY, 'guest'); step('name'); });
+    this.on('w-back', () => step('choose'));
+    this.on('w-in', () => this.logIn('w'));
+    this.onEnter('w-pass', () => this.logIn('w'));
+    this.on('w-new', () => this.createAccount('w').then((ok) => { if (ok) step('name'); }));
+    this.on('w-forgot', () => this.forgotPassword('w'));
     const save = async () => {
-      this.click();
-      $('cs-msg').textContent = 'Saving…'; $('cs-msg').className = 'acc-msg';
-      const err = await acc().setName($('cs-name').value);
-      if (err) { $('cs-msg').textContent = err; $('cs-msg').className = 'acc-msg bad'; return; }
-      localStorage.setItem('hardline-callsign', acc().name);
+      this.say('cs-msg', 'Saving…');
+      const err = await this.game.account.setName($('cs-name').value);
+      this.say('cs-msg', err, 'bad');
+      if (err) return;
+      store.set('hardline-callsign', this.game.account.name);
       close();
     };
-    $('cs-save').addEventListener('click', save);
-    $('cs-name').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') save(); });
-    $('cs-skip').addEventListener('click', () => { this.click(); try { localStorage.setItem('hardline-cs-skip', '1'); } catch (e) { /* ignore */ } close(); });
-    this.promptCallsign = () => {
-      let skipped = false;
-      try { skipped = !!localStorage.getItem('hardline-cs-skip'); } catch (e) { /* ignore */ }
-      if (!acc().hasName && !skipped && new URLSearchParams(location.search).get('room') === null) $('callsign').classList.remove('hidden');
-    };
-    setTimeout(() => this.promptCallsign(), 400);
+    this.on('cs-save', save);
+    this.onEnter('cs-name', save);
+    this.on('cs-skip', () => { store.set('hardline-cs-skip', '1'); close(); });
+
+    if (this.linkCode()) return; // came from a friend's link: straight to the lobby
+    setTimeout(async () => {
+      const acc = this.game.account;
+      if (acc.hasName) return;
+      const start = store.get(START_KEY), shared = !!(window.claude && window.claude.use);
+      if (!start && !shared && !store.get('hardline-cs-skip')) { step('choose'); return; }
+      if (start === 'login') await acc.loading; // the account's own name may still be on its way
+      if (!acc.hasName && !store.get('hardline-cs-skip') && this.game.state === 'menu') step('name');
+    }, 0);
   }
 
-  // the main menu has three sections, each with its own tabs
-  setSection(sec) {
-    this.section = sec;
-    this.menu.dataset.sec = sec;
-    let first = null, valid = false;
-    document.querySelectorAll('.mtab[data-sec]').forEach((b) => {
-      const ok = b.dataset.sec.split(' ').includes(sec);
-      b.classList.toggle('hide', !ok);
-      if (ok && !first) first = b.dataset.tab;
-      if (ok && b.dataset.tab === this.tab) valid = true;
-    });
-    this.setTab(valid ? this.tab : first);
-  }
-
-  updateTitleCard() {
-    const a = this.game.account, info = this.game.profile.info;
-    const req = a ? a.incoming.length : 0;
-    $('ts-badge').textContent = req;
-    $('ts-badge').classList.toggle('hidden', !req);
-    $('ts-card').textContent = `${a && a.name ? a.name.toUpperCase() : 'UNNAMED'} · LEVEL ${info.level} · ${rankName(info.level).toUpperCase()}`;
-  }
-
-  showTitle() {
-    this.hideAll();
-    this.game.net.lobbyOpen = false;
-    this.updateTitleCard();
-    this.titleEl.classList.remove('hidden');
-  }
-
-  showMenu(sec) {
-    if (sec) this.section = sec;
-    this.setSection(this.section || 'single');
-    this.hideAll();
-    this.renderLoadout();
-    this.buildMatchOptions();
-    this.renderProgress();
-    this.renderSettings($('menu-settings'));
-    $('controls-pc').classList.toggle('hidden', this.game.isTouchUI());
-    $('controls-mobile').classList.toggle('hidden', !this.game.isTouchUI());
-    this.menu.classList.remove('hidden');
-  }
-
+  // ---------------- pause and results ----------------
   showPause() {
     this.renderSettings($('pause-settings'));
     this.updateHudToggleLabel();
@@ -878,26 +876,22 @@ export class UI {
 
   showGameOver(win, reason) {
     const g = this.game, st = g.stats;
-    $('go-title').textContent = win ? 'VICTORY' : 'DEFEAT';
+    $('go-title').textContent = win ? 'Victory' : 'Defeat';
     $('go-title').className = win ? 'win' : 'lose';
-    $('go-reason').textContent = `${reason} · ${g.teamScore} – ${g.enemyScore}`;
-    $('go-score').innerHTML = `<span class="gs-blue">${g.teamScore}</span><i>${(MODES[g.modeId] || MODES.tdm).short}</i><span class="gs-red">${g.enemyScore}</span>`;
-    const acc = st.shots ? Math.round((st.hits / st.shots) * 100) : 0;
-    const kd = (st.kills / Math.max(1, st.deaths)).toFixed(2);
+    $('go-reason').textContent = reason;
+    $('go-score').innerHTML = `<span class="gs-blue">${g.teamScore}</span><i>${(MODES[g.modeId] || MODES.tdm).name}</i><span class="gs-red">${g.enemyScore}</span>`;
     const rows = [
-      ['Score', st.score], ['Kills', st.kills], ['Deaths', st.deaths], ['K/D', kd],
-      ['Accuracy', acc + '%'], ['Headshots', st.headshots], ['Best Streak', st.bestStreak]
+      ['Kills', st.kills], ['Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Score', st.score],
+      ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak], ['Level', g.profile.level]
     ];
     $('go-stats').innerHTML = rows.map(([k, v]) => `<div class="go-stat"><span>${k}</span><b>${v}</b></div>`).join('');
     const r = g.lastResult;
-    if (r) {
-      const info = g.profile.info;
-      const unlocked = r.gained.flatMap((x) => x.unlocks.map((u) => u.label));
-      $('go-xp').innerHTML = `<div class="xl"><span>Kill & medal XP</span><b>+${Math.max(0, r.killXp).toLocaleString()}</b></div>
-        <div class="xl"><span>${win ? 'Victory' : 'Match'} bonus</span><b>+${r.bonus.toLocaleString()}</b></div>
-        <div class="xl"><span>Level</span><b>${r.levelBefore}${r.levelAfter > r.levelBefore ? ' → ' + r.levelAfter : ''}${info.need ? '' : ' (MAX)'}</b></div>
-        ${unlocked.length ? `<div class="newu">NEW UNLOCKS: ${unlocked.slice(0, 12).join(', ')}${unlocked.length > 12 ? '…' : ''}</div>` : ''}`;
-    } else $('go-xp').innerHTML = '';
+    const unlocked = r ? r.gained.flatMap((x) => x.unlocks.map((u) => u.label)) : [];
+    $('go-xp').innerHTML = !r ? '' : `<div class="xl"><span>Kills and medals</span><b>+${Math.max(0, r.killXp).toLocaleString()} XP</b></div>
+        <div class="xl"><span>${win ? 'Win' : 'Match'} bonus</span><b>+${r.bonus.toLocaleString()} XP</b></div>
+        ${r.levelAfter > r.levelBefore ? `<div class="xl"><span>Level up!</span><b>${r.levelBefore} → ${r.levelAfter}</b></div>` : ''}
+        ${unlocked.length ? `<div class="newu">Unlocked: ${unlocked.slice(0, 12).join(', ')}${unlocked.length > 12 ? '…' : ''}</div>` : ''}`;
+    $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
     this.over.classList.remove('hidden');
   }
 }

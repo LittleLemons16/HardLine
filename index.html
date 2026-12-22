@@ -9,6 +9,7 @@
   <title>HARDLINE — Tactical Arena</title>
   <meta name="claude:search" content="A first-person shooter played in the browser: you and AI teammates against AI enemy bots in a three-lane shipping-container arena. Pick an assault rifle, SMG or sniper rifle, then sprint, slide, aim down sights and earn UAV and mortar killstreaks. Works with mouse and keyboard or on-screen touch controls. A military-style tactical arena FPS." />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./menu.css" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -116,165 +117,178 @@
     <div id="title-screen" class="screen hidden">
       <div class="ts-inner">
         <div class="ts-logo">HARDLINE</div>
-        <div class="ts-tag">TACTICAL ARENA</div>
-        <div id="ts-card" class="ts-card"></div>
-        <div class="ts-buttons">
-          <button id="ts-single" class="ts-btn"><b>SINGLE PLAYER</b><span>Squad up with bots and take the arena</span></button>
-          <button id="ts-multi" class="ts-btn"><b>MULTIPLAYER</b><span>Lobby, friends, online rooms — with or without bots</span></button>
-          <button id="ts-friends" class="ts-btn"><b>FRIENDS <i id="ts-badge" class="ts-badge hidden"></i></b><span>Friends list, requests, find players</span></button>
-          <button id="ts-settings" class="ts-btn"><b>SETTINGS</b><span>Controls, display, audio, account</span></button>
-          <button id="ts-exit" class="ts-btn dim"><b>EXIT</b><span>Leave the game</span></button>
-        </div>
+        <nav class="ts-buttons">
+          <button id="ts-single" class="ts-btn"><b>Single Player</b><span>Play against bots</span></button>
+          <button id="ts-multi" class="ts-btn"><b>Multiplayer</b><span>Play online with friends</span></button>
+          <button id="ts-loadout" class="ts-btn"><b>Loadout</b><span>Guns, attachments, perks</span></button>
+          <button id="ts-friends" class="ts-btn"><b>Friends <i id="ts-badge" class="badge hidden"></i></b><span>Add and join friends</span></button>
+          <button id="ts-settings" class="ts-btn"><b>Settings</b><span>Graphics, controls, audio</span></button>
+          <button id="ts-exit" class="ts-btn dim"><b>Exit</b></button>
+        </nav>
       </div>
+      <button id="ts-card" class="me ts-card" aria-label="Your account"></button>
     </div>
 
     <div id="exit-screen" class="screen hidden">
-      <div class="ts-inner">
-        <div class="ts-logo small">THANKS FOR PLAYING</div>
+      <div class="modal center">
+        <h1>Thanks for playing</h1>
         <p class="hint">You can close this tab now.</p>
-        <button id="exit-back" class="primary-btn small">BACK TO MENU</button>
+        <button id="exit-back" class="primary-btn">Back to menu</button>
       </div>
     </div>
 
     <!-- ================= MAIN MENU ================= -->
     <div id="menu" class="screen hidden">
-      <div class="menu-inner">
-        <header class="mtop">
-          <div class="brand">
-            <div class="logo">HARDLINE</div>
-            <div class="tag">TACTICAL ARENA · 7 MAPS · 6 MODES · 51 WEAPONS · 14 PERKS</div>
-          </div>
-          <div id="rank-card" class="rank-card"></div>
-        </header>
+      <header class="bar">
+        <button id="btn-back-title" class="bar-logo" title="Main menu"><i>‹</i> HARDLINE</button>
         <nav class="mtabs" id="mtabs">
-          <button class="mtab back-tab" id="btn-back-title">◂ MAIN MENU</button>
-          <button class="mtab" data-tab="play" data-sec="single">PLAY</button>
-          <button class="mtab" data-tab="loadout" data-sec="single multi">LOADOUT</button>
-          <button class="mtab" data-tab="lobby" data-sec="multi">LOBBY</button>
-          <button class="mtab" data-tab="social" data-sec="multi friends">FRIENDS</button>
-          <button class="mtab" data-tab="settings" data-sec="settings">SETTINGS</button>
-          <button class="mtab" data-tab="controls" data-sec="settings single">CONTROLS</button>
-          <button class="mtab" data-tab="social" data-sec="settings">ACCOUNT</button>
+          <button class="mtab" data-tab="play">Play</button>
+          <button class="mtab" data-tab="lobby">Multiplayer<i id="nav-room" class="room-pill hidden"></i></button>
+          <button class="mtab" data-tab="loadout">Loadout</button>
+          <button class="mtab" data-tab="social">Friends<i id="nav-badge" class="badge hidden"></i></button>
+          <button class="mtab" data-tab="settings">Settings</button>
         </nav>
-        <div class="mbody">
-          <section class="tabpane" id="tab-play">
-            <div class="pane-grid">
-              <div class="panel">
-                <h2>MAP</h2>
-                <div id="opt-map" class="map-cards"></div>
-              </div>
-              <div class="panel">
-                <h2>MATCH</h2>
-                <h3>Game Mode</h3>
-                <div class="seg" id="opt-mode"></div>
-                <div id="mode-desc" class="mode-desc"></div>
-                <h3>Bot Difficulty</h3>
-                <div class="seg" id="opt-difficulty"></div>
-                <h3>Team Size <span id="team-size-label" class="h3-note"></span></h3>
-                <div class="seg" id="opt-team"></div>
-                <h3>Score Limit</h3>
-                <div class="seg" id="opt-score"></div>
-              </div>
+        <button id="rank-card" class="me" aria-label="Your account"></button>
+      </header>
+      <main class="mbody">
+        <section class="tabpane" id="tab-play">
+          <div class="cols wide-left">
+            <div class="panel">
+              <h2>Map</h2>
+              <div id="opt-map" class="map-cards"></div>
             </div>
-          </section>
-          <section class="tabpane hidden" id="tab-loadout">
-            <div class="pane-grid">
+            <div class="panel">
+              <h2>Game mode</h2>
+              <div class="seg two" id="opt-mode"></div>
+              <p id="mode-desc" class="hint"></p>
+              <h3>Bot difficulty</h3>
+              <div class="seg" id="opt-difficulty"></div>
+              <h3>Team size <span id="team-size-label" class="note"></span></h3>
+              <div class="seg" id="opt-team"></div>
+              <h3>Score to win</h3>
+              <div class="seg" id="opt-score"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-lobby">
+          <div id="online-status" class="on-status"></div>
+          <div id="online-connect" class="cols">
+            <div class="panel">
+              <h2>Create a room</h2>
+              <p class="hint">You get a code and a link to send to your friends.</p>
+              <div id="on-name-box"><h3>Your name</h3><input id="on-name" class="txt" maxlength="14" placeholder="Name" autocomplete="off" /></div>
+              <button id="on-host" class="primary-btn">Create room</button>
+            </div>
+            <div class="panel">
+              <h2>Join a friend</h2>
+              <p class="hint">Type the room code your friend sent you.</p>
+              <div class="field"><input id="on-code" class="txt code" maxlength="8" placeholder="CODE" autocomplete="off" /><button id="on-join" class="primary-btn">Join</button></div>
+            </div>
+          </div>
+          <div id="online-lobby" class="hidden">
+            <div class="panel room-head">
+              <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
+              <button id="on-copy" class="primary-btn">Copy invite link</button>
+              <div class="field"><input id="on-code2" class="txt code" maxlength="8" placeholder="Other code" autocomplete="off" /><button id="on-join2" class="ghost-btn">Join</button></div>
+              <button id="on-leave" class="ghost-btn danger">Leave</button>
+            </div>
+            <div class="cols">
               <div class="panel">
-                <h2>WEAPONS</h2>
-                <h3>Primary</h3>
-                <div id="loadout-primary" class="lcard"></div>
-                <h3>Secondary</h3>
-                <div id="loadout-secondary" class="lcard"></div>
-                <button id="btn-gunsmith" class="ghost-btn">OPEN GUNSMITH ▸</button>
+                <h2>Players <span id="on-count" class="note"></span><button id="on-team" class="ghost-btn small right">Switch team</button></h2>
+                <div id="on-roster" class="on-roster"></div>
+                <h3>Invite friends</h3>
+                <div id="on-friends" class="on-friends"></div>
+                <h3>Chat</h3>
+                <div id="on-chat" class="on-chat"></div>
+                <div class="field"><input id="on-chat-in" class="txt" maxlength="120" placeholder="Say something…" autocomplete="off" /><button id="on-chat-send" class="ghost-btn">Send</button></div>
               </div>
               <div class="panel">
-                <h2>PERKS <span id="perk-note" class="h3-note"></span></h2>
-                <div id="perk-panel"></div>
-                <button id="btn-progress" class="ghost-btn">UNLOCK ROADMAP ▸</button>
-              </div>
-            </div>
-          </section>
-          <section class="tabpane hidden" id="tab-lobby">
-            <div class="panel lobby-panel">
-              <h2>MULTIPLAYER LOBBY</h2>
-<div id="online-status" class="on-status"></div>
-        <div id="online-connect">
-          <h3>Callsign</h3>
-          <input id="on-name" class="txt" maxlength="14" placeholder="Callsign" autocomplete="off" />
-          <h3>Room code</h3>
-          <input id="on-code" class="txt" maxlength="8" placeholder="e.g. WXYZ" autocomplete="off" />
-          <div class="row-btns">
-            <button id="on-host" class="primary-btn small">HOST NEW ROOM</button>
-            <button id="on-join" class="ghost-btn small">JOIN CODE</button>
-          </div>
-        </div>
-        <div id="online-lobby" class="hidden">
-          <div class="on-code">ROOM <b id="on-room"></b></div>
-          <div class="row-btns"><button id="on-copy" class="ghost-btn small">COPY INVITE LINK</button></div>
-          <div class="on-cfg">
-            <label>MAP <select id="on-map"></select></label>
-            <label>FIRST TO <select id="on-limit"></select></label>
-            <label>ENEMY BOTS <select id="on-bots"></select></label>
-            <label>BOT SKILL <select id="on-bdiff"></select></label>
-            <div id="on-cfg-txt" class="on-cfg-txt"></div>
-          </div>
-          <div id="on-roster" class="on-roster"></div>
-          <div class="on-cols">
-            <div><h3>Friends</h3><div id="on-friends" class="on-friends"></div></div>
-            <div><h3>Chat</h3><div id="on-chat" class="on-chat"></div><input id="on-chat-in" class="txt" maxlength="120" placeholder="Message the lobby" autocomplete="off" /></div>
-          </div>
-          <div class="row-btns">
-            <button id="on-team" class="ghost-btn small">SWITCH TEAM</button>
-            <button id="on-ready" class="ghost-btn small">READY</button>
-            <button id="on-start" class="primary-btn small">START MATCH</button>
-          </div>
-          <p class="hint" id="on-hint"></p>
-          <button id="on-leave" class="ghost-btn danger">LEAVE ROOM</button>
-        </div>
-            </div>
-          </section>
-          <section class="tabpane hidden" id="tab-social">
-            <div class="pane-grid">
-              <div class="panel">
-                <h2>ACCOUNT</h2>
-                <h3>Callsign</h3>
-                <div class="row-btns tight"><input id="acc-name" class="txt" maxlength="14" placeholder="Choose a callsign" autocomplete="off" /><button id="acc-save" class="ghost-btn small">SAVE</button></div>
-                <div id="acc-msg" class="acc-msg"></div>
-                <label class="toggle-row"><input type="checkbox" id="acc-cloud" /><span>Save my progress to my login</span></label>
-                <div id="acc-status" class="acc-status"></div>
-                <div id="acc-card" class="acc-card"></div>
-                <div id="acc-email-box" class="hidden">
-                  <h3>Email login</h3>
-                  <div id="acc-email-state" class="acc-status"></div>
-                  <div id="acc-email-form">
-                    <input id="em-email" class="txt plain" type="email" placeholder="Email" autocomplete="email" />
-                    <input id="em-pass" class="txt plain" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" />
-                    <div class="row-btns tight">
-                      <button id="em-save" class="primary-btn small">SAVE TO EMAIL</button>
-                      <button id="em-in" class="ghost-btn small">SIGN IN</button>
-                    </div>
-                    <button id="em-forgot" class="ghost-btn small">FORGOT PASSWORD</button>
-                  </div>
-                  <button id="em-out" class="ghost-btn small danger hidden">SIGN OUT</button>
-                  <div id="em-msg" class="acc-msg"></div>
+                <h2>Match <span id="on-cfg-who" class="note"></span></h2>
+                <div id="on-cfg" class="on-cfg">
+                  <div id="on-map" class="map-cards small"></div>
+                  <h3>First team to</h3><div id="on-limit" class="seg"></div>
+                  <h3>Enemy bots</h3><div id="on-bots" class="seg"></div>
+                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div></div>
                 </div>
-              </div>
-              <div class="panel">
-                <h2>FRIENDS</h2>
-                <div id="fr-requests"></div>
-                <div id="fr-list"></div>
-                <h3>Find players</h3>
-                <div class="row-btns tight"><input id="fr-search" class="txt" maxlength="14" placeholder="Search callsigns" autocomplete="off" /><button id="fr-go" class="ghost-btn small">SEARCH</button></div>
-                <div id="fr-results"></div>
+                <div id="on-cfg-view" class="cfg-view"></div>
               </div>
             </div>
-          </section>
-          <section class="tabpane hidden" id="tab-settings">
-            <div class="panel"><h2>SETTINGS</h2><div id="menu-settings" class="settings"></div></div>
-          </section>
-          <section class="tabpane hidden" id="tab-controls">
-            <div class="panel controls-help">
-              <h2>CONTROLS</h2>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-loadout">
+          <div class="cols">
+            <div class="panel">
+              <h2>Weapons <span class="note">tap a gun to change or customize it</span></h2>
+              <button id="loadout-primary" class="lcard"></button>
+              <button id="loadout-secondary" class="lcard"></button>
+              <button id="btn-progress" class="ghost-btn">See everything you can unlock</button>
+            </div>
+            <div class="panel">
+              <h2>Perks <span id="perk-note" class="note"></span></h2>
+              <div id="perk-panel"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-social">
+          <div class="cols">
+            <div class="panel">
+              <h2>Your friends</h2>
+              <div id="fr-requests"></div>
+              <div id="fr-list"></div>
+            </div>
+            <div class="panel">
+              <h2>Add a friend</h2>
+              <div class="field"><input id="fr-search" class="txt" maxlength="14" placeholder="Search by name" autocomplete="off" /><button id="fr-go" class="primary-btn">Search</button></div>
+              <div id="fr-results"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-account">
+          <div class="cols">
+            <div class="panel">
+              <h2>Your player</h2>
+              <div id="acc-card" class="acc-card"></div>
+              <h3>Name</h3>
+              <div class="field"><input id="acc-name" class="txt" maxlength="14" placeholder="Choose a name" autocomplete="off" /><button id="acc-save" class="primary-btn">Save</button></div>
+              <div id="acc-msg" class="acc-msg"></div>
+              <label class="toggle-row"><input type="checkbox" class="switch" id="acc-cloud" /><span>Save my progress online</span></label>
+              <div id="acc-status" class="hint"></div>
+            </div>
+            <div class="panel hidden" id="acc-email-box">
+              <h2>Login</h2>
+              <p id="acc-email-state" class="hint"></p>
+              <div id="acc-email-form">
+                <input id="em-email" class="txt" type="email" placeholder="Email" autocomplete="email" />
+                <input id="em-pass" class="txt" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" />
+                <div class="row-btns"><button id="em-in" class="primary-btn">Log in</button><button id="em-save" class="ghost-btn">Create account</button></div>
+                <button id="em-forgot" class="link-btn">Forgot password?</button>
+              </div>
+              <button id="em-out" class="ghost-btn danger hidden">Log out</button>
+              <div id="em-msg" class="acc-msg"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-settings">
+          <div class="panel"><div id="menu-settings" class="settings"></div></div>
+        </section>
+      </main>
+      <footer class="mfoot" data-for="play">
+        <div id="play-sum" class="foot-sum"></div>
+        <button id="btn-deploy" class="primary-btn go">Play</button>
+      </footer>
+      <footer class="mfoot" data-for="lobby" id="lobby-foot">
+        <div id="on-hint" class="foot-sum"></div>
+        <button id="on-ready" class="ghost-btn go">Ready</button>
+        <button id="on-start" class="primary-btn go">Start match</button>
+      </footer>
+    </div>
+
+    <div id="keys-help" class="hidden">
             <div id="controls-pc">
               <div class="kv"><kbd>W A S D</kbd><span>Move</span></div>
               <div class="kv"><kbd>Mouse</kbd><span>Look</span></div>
@@ -299,26 +313,33 @@
               <div class="kv"><kbd>Claw</kbd><span>Left-side FIRE button lets you move, aim and shoot at once</span></div>
             </div>
             <p class="hint">Teammates wear olive with blue goggles and blue name tags (no friendly fire); enemies wear black with red goggles. Killstreaks: 3 kills → UAV sweep · 5 kills → Mortar Strike. Shoot red barrels for explosions. Clicking or tapping the game goes fullscreen.</p>
-            </div>
-          </section>
-        </div>
-        <footer class="mfoot">
-          <button id="btn-online" class="ghost-btn big">ONLINE ▸</button>
-          <button id="btn-deploy" class="primary-btn">DEPLOY</button>
-        </footer>
-      </div>
     </div>
 
-    <!-- ================= CALLSIGN ================= -->
-    <div id="callsign" class="screen hidden">
-      <div class="modal">
-        <h1>CALLSIGN</h1>
-        <p class="hint">Pick the name other players see in matches and use to find and add you as a friend.</p>
-        <input id="cs-name" class="txt" maxlength="14" placeholder="3–14 letters, numbers, _" autocomplete="off" />
-        <div id="cs-msg" class="acc-msg"></div>
-        <div class="row-btns">
-          <button id="cs-save" class="primary-btn small">CONFIRM</button>
-          <button id="cs-skip" class="ghost-btn small">LATER</button>
+    <!-- ================= FIRST PLAY: LOG IN OR GUEST ================= -->
+    <div id="welcome" class="screen hidden">
+      <div class="modal center">
+        <div class="ts-logo small">HARDLINE</div>
+        <div data-step="choose">
+          <p class="lead">How do you want to play?</p>
+          <button id="w-login" class="primary-btn">Log in or create account</button>
+          <button id="w-guest" class="ghost-btn">Play as guest</button>
+          <p class="hint">Logging in saves your progress so you can play on any device. As a guest it stays on this device, and you can add a login later.</p>
+        </div>
+        <div data-step="login" class="hidden">
+          <p class="lead">Log in</p>
+          <input id="w-email" class="txt" type="email" placeholder="Email" autocomplete="email" />
+          <input id="w-pass" class="txt" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" />
+          <div class="row-btns"><button id="w-in" class="primary-btn">Log in</button><button id="w-new" class="ghost-btn">Create account</button></div>
+          <div id="w-msg" class="acc-msg"></div>
+          <div class="row-btns"><button id="w-back" class="link-btn">‹ Back</button><button id="w-forgot" class="link-btn">Forgot password?</button></div>
+        </div>
+        <div data-step="name" class="hidden">
+          <p class="lead">Pick your player name</p>
+          <p class="hint">Friends use it to find you.</p>
+          <input id="cs-name" class="txt" maxlength="14" placeholder="3–14 letters, numbers, _" autocomplete="off" />
+          <div id="cs-msg" class="acc-msg"></div>
+          <button id="cs-save" class="primary-btn">Let's go</button>
+          <button id="cs-skip" class="link-btn">Skip for now</button>
         </div>
       </div>
     </div>
@@ -328,13 +349,13 @@
       <div class="arm-inner">
         <header class="arm-head">
           <div id="arm-loadout-tabs" class="seg">
-            <button class="seg-btn" data-slot="0">PRIMARY</button>
-            <button class="seg-btn" data-slot="1">SECONDARY</button>
+            <button class="seg-btn" data-slot="0">Primary</button>
+            <button class="seg-btn" data-slot="1">Secondary</button>
           </div>
           <div class="arm-title"><span id="arm-type"></span><b id="arm-name"></b><span id="arm-count"></span></div>
           <div class="arm-actions">
-            <button id="arm-reset" class="ghost-btn small">RESET</button>
-            <button id="arm-done" class="primary-btn small">DONE</button>
+            <button id="arm-reset" class="ghost-btn small">Reset</button>
+            <button id="arm-done" class="primary-btn small">Done</button>
           </div>
         </header>
         <div class="arm-body">
@@ -356,39 +377,40 @@
 
     <!-- ================= PAUSE ================= -->
     <div id="pause" class="screen hidden">
-      <div class="modal">
-        <h1>PAUSED</h1>
-        <button id="btn-resume" class="primary-btn">RESUME</button>
-        <button id="btn-hud-toggle" class="ghost-btn">Switch to Mobile HUD</button>
+      <div class="pause-box">
+        <aside>
+          <h1>Paused</h1>
+          <button id="btn-resume" class="primary-btn">Resume</button>
+          <button id="btn-hud-toggle" class="ghost-btn">Switch to Mobile HUD</button>
+          <button id="btn-quit" class="ghost-btn danger">Quit match</button>
+        </aside>
         <div id="pause-settings" class="settings"></div>
-        <button id="btn-quit" class="ghost-btn danger">QUIT TO MENU</button>
       </div>
     </div>
 
     <!-- ================= GAME OVER ================= -->
     <div id="gameover" class="screen hidden">
-      <div class="modal">
-        <h1 id="go-title">VICTORY</h1>
+      <div class="modal wide">
+        <h1 id="go-title">Victory</h1>
         <div id="go-score"></div>
         <div id="go-reason"></div>
         <div id="go-stats"></div>
         <div id="go-xp"></div>
-        <button id="btn-again" class="primary-btn">PLAY AGAIN</button>
-        <button id="btn-menu" class="ghost-btn">MAIN MENU</button>
+        <div class="row-btns"><button id="btn-again" class="primary-btn">Play again</button><button id="btn-menu" class="ghost-btn">Menu</button></div>
       </div>
     </div>
 
     <div id="progress" class="screen hidden">
       <div class="modal wide">
-        <h1>UNLOCK ROADMAP</h1>
+        <h1>Unlocks</h1>
         <div id="progress-sub"></div>
         <div id="progress-list"></div>
-        <button id="progress-close" class="primary-btn">CLOSE</button>
+        <button id="progress-close" class="primary-btn">Close</button>
       </div>
     </div>
 
-    <button id="update-banner" class="hidden">✦ NEW UPDATE AVAILABLE — CLICK TO RESTART GAME</button>
-    <div id="invite-toast" class="hidden"><div id="invite-text"></div><div class="row-btns"><button id="invite-join" class="primary-btn small">JOIN</button><button id="invite-dismiss" class="ghost-btn small">DISMISS</button></div></div>
+    <button id="update-banner" class="hidden">New update available — click to restart</button>
+    <div id="invite-toast" class="hidden"><div id="invite-text"></div><div class="row-btns"><button id="invite-join" class="primary-btn small">Join</button><button id="invite-dismiss" class="ghost-btn small">Dismiss</button></div></div>
 
     <div id="fatal" class="hidden"></div>
     <div id="rotate-hint">Rotate your device to landscape for the best experience</div>

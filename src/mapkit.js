@@ -834,7 +834,7 @@ export function wedgeGeometry(minX, maxX, minZ, maxZ, axis, h0, h1) {
 
 // ---------------------------------------------------------------- weather & air
 function makeWeather(kind, quality) {
-  const count = quality.mobile ? 800 : 2400;
+  const count = quality.low ? 800 : 2400;
   const B = 40;
   const pos = new Float32Array(count * 3);
   const seed = new Float32Array(count);
@@ -892,7 +892,7 @@ function makeWeather(kind, quality) {
 
 // A few sunlit dust motes hang in the air of every map to add depth.
 function makeMotes(quality, color = 0xffe9c4) {
-  const count = quality.mobile ? 90 : 260;
+  const count = quality.low ? 90 : 260;
   const B = 22;
   const pos = new Float32Array(count * 3), seed = new Float32Array(count);
   for (let i = 0; i < count; i++) { pos[i * 3] = Math.random() * B; pos[i * 3 + 1] = Math.random() * 9; pos[i * 3 + 2] = Math.random() * B; seed[i] = Math.random(); }
@@ -960,7 +960,7 @@ export class MapBuilder {
     this.skyMat = null;
     this.W = def.halfW;
     this.D = def.halfD;
-    this.ground = new Ground(!!quality.mobile, this.theme, this.W, this.D);
+    this.ground = new Ground(!!quality.low, this.theme, this.W, this.D);
     this.registerDefaultMaterials();
   }
 

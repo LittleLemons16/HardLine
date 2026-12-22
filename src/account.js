@@ -1,6 +1,8 @@
 // In-game account: a callsign, optional cloud save and a friends list.
 // Cloud features use the artifact host's `db`, `user` and `room` capabilities and
 // quietly fall back to device-only play when they are not available.
+import { isGfx } from './graphics.js';
+
 const KEY = 'hardline-account-v1';
 const NAME_RE = /^[A-Za-z0-9_]{3,14}$/;
 const STAMP = 'hardline-updated';
@@ -12,6 +14,7 @@ export class Account {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* none */ }
     this.db = null; this.user = null; this.uid = null; this.lobby = null;
     this.ready = false;
+    this.loaded = false;        // true once the online save and name have been looked up
     this.friends = [];          // uids
     this.profiles = new Map();  // uid -> { name, level }
     this.incoming = [];         // { id, from, fromName }
@@ -35,6 +38,12 @@ export class Account {
   changed() { if (this.onChange) this.onChange(); }
 
   async init() {
+    await this.connectCloud();
+    this.loaded = true;
+    this.changed();
+  }
+
+  async connectCloud() {
     try {
       if (!window.claude || !window.claude.use) {
         // standalone site: use the Firebase backend when it is configured and reachable
@@ -42,7 +51,7 @@ export class Account {
         if (be) {
           this.db = be.db; this.user = be.user; this.lobby = be.room; this.authApi = be.auth;
           this.uid = await be.user.id();
-        } else { this.status = 'Cloud features are not available here — saving on this device.'; this.ready = true; this.changed(); return; }
+        } else { this.status = 'Can\'t connect right now, so progress is saved on this device.'; this.ready = true; return; }
       }
       if (!this.db) {
       const [db, user] = await Promise.all([
@@ -55,9 +64,9 @@ export class Account {
       }
     } catch (e) { this.db = null; }
     this.ready = true;
-    this.status = this.cloudAvailable ? 'Signed in — cloud save and friends are available.' : 'Cloud features need a signed-in viewer of the shared page — saving on this device.';
+    this.status = this.cloudAvailable ? 'Your progress can be saved online.' : 'Can\'t connect right now, so progress is saved on this device.';
     if (this.cloudAvailable) {
-      await this.pullSave();
+      await Promise.all([this.pullSave(), this.pullName()]);
       this.watchSocial();
       if (this.hasName) { this.claimName(); this.publishPlayer(); }
     }
@@ -75,10 +84,10 @@ export class Account {
     if (this.cloudAvailable) {
       try {
         const snap = await this.db.doc('names/' + lower).get();
-        if (snap.exists && snap.data().uid !== this.uid) return 'That callsign is taken.';
+        if (snap.exists && snap.data().uid !== this.uid) return 'That name is taken.';
         if (this.data.name && this.data.name.toLowerCase() !== lower) { try { await this.db.doc('names/' + this.data.name.toLowerCase()).delete(); } catch (e) { /* ignore */ } }
         await this.db.doc('names/' + lower).set({ uid: this.uid });
-      } catch (e) { return 'Could not reach the cloud — try again.'; }
+      } catch (e) { return 'Can\'t connect right now. Try again.'; }
     }
     this.data.name = n;
     this.persist();
@@ -105,7 +114,9 @@ export class Account {
 
   // ---------------------------------------------------------------- cloud save
   snapshot() {
-    return JSON.stringify({ settings: this.game.settings, profile: this.game.profile.data });
+    // graphics options belong to the device, not the player
+    const settings = Object.fromEntries(Object.entries(this.game.settings).filter(([k]) => !isGfx(k)));
+    return JSON.stringify({ settings, profile: this.game.profile.data });
   }
 
   markDirty() {
@@ -116,14 +127,15 @@ export class Account {
   }
 
   async pushSave() {
-    if (!this.cloudOn) return;
+    if (!this.cloudOn) return false;
     try {
       const updated = Number(localStorage.getItem(STAMP)) || Date.now();
       await this.db.doc(`data/users/${this.uid}/save`).set({ blob: this.snapshot(), friends: this.friends, updated });
       this.publishPlayer();
-      this.status = 'Cloud save updated ' + new Date().toLocaleTimeString();
+      this.status = 'Saved online at ' + new Date().toLocaleTimeString();
       this.changed();
-    } catch (e) { this.status = 'Cloud save failed — will retry on the next change.'; this.changed(); }
+      return true;
+    } catch (e) { this.status = 'Could not save online. It will try again after your next change.'; this.changed(); return false; }
   }
 
   async pullSave() {
@@ -133,21 +145,54 @@ export class Account {
       const d = snap.data();
       this.friends = Array.isArray(d.friends) ? d.friends.slice(0, 200) : [];
       const local = Number(localStorage.getItem(STAMP)) || 0;
-      if (this.data.cloud && d.updated > local && d.blob) {
+      if (this.data.cloud && d.blob) {
         const parsed = JSON.parse(d.blob);
         const g = this.game;
-        // never let an older cloud copy overwrite more progress made on this device
-        if ((parsed.profile?.xp || 0) >= (g.profile.data.xp || 0)) {
-          Object.assign(g.settings, parsed.settings);
+        const there = parsed.profile?.xp || 0, here = g.profile.data.xp || 0;
+        // never let an online copy overwrite more progress made on this device
+        if (there > here || (there === here && d.updated > local)) {
+          for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
           const kills = { ...(parsed.profile?.gunKills || {}) };
           for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
           g.profile.data = { ...g.profile.data, ...parsed.profile, gunKills: kills };
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
           g.ui.afterCloudLoad();
-        }
+        } else if (here > there) this.markDirty();
       }
     } catch (e) { /* offline */ }
+  }
+
+  // a player who logs in on a new device gets their name back
+  async pullName() {
+    if (this.hasName) return;
+    try {
+      const snap = await this.db.doc('players/' + this.uid).get();
+      if (snap.exists && !this.hasName && this.validName(snap.data().name || '')) { this.data.name = snap.data().name; this.persist(); }
+    } catch (e) { /* offline */ }
+  }
+
+  // After logging in to another account the page reloads; this makes that account's save and name load.
+  switchAccount() {
+    clearTimeout(this.dirtyTimer);
+    this.uid = null;
+    this.data = { name: '', cloud: true };
+    this.persist();
+    try { localStorage.removeItem(STAMP); localStorage.removeItem('hardline-callsign'); } catch (e) { /* ignore */ }
+  }
+
+  // Saves online first, then clears this device so the next player starts fresh.
+  async logOut() {
+    if (this.cloudOn) {
+      clearTimeout(this.dirtyTimer);
+      if (!await this.pushSave()) return 'Could not save your progress. Check your internet and try again.';
+      this.game.profile.reset();
+    }
+    await this.authApi.signOut();
+    this.switchAccount();
+    this.data.cloud = false;
+    this.persist();
+    return '';
   }
 
   publishPlayer() {
@@ -205,7 +250,7 @@ export class Account {
   }
 
   async addFriend(p) {
-    if (!this.cloudAvailable || !this.hasName) return 'Set a callsign first.';
+    if (!this.cloudAvailable || !this.hasName) return 'Pick a name first (tap your player at the top).';
     if (this.friends.includes(p.uid)) return 'Already friends.';
     try {
       await this.db.doc(`requests/${p.uid}_${this.uid}`).set({ from: this.uid, to: p.uid, fromName: this.data.name, status: 'pending', at: Date.now() });

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Physics } from './physics.js';
 import { buildMap, MAPS } from './maps.js';
 import { disposeMap, buildEnvironment } from './mapkit.js';
+import { usePreset, applyGraphics, pixelRatio, FrameLimiter } from './graphics.js';
 import { PostFX } from './postfx.js';
 import { Effects } from './effects.js';
 import { AudioSys } from './audio.js';
@@ -47,6 +48,10 @@ export const DEFAULT_SETTINGS = {
   toggleSprint: false,
   invertY: false,
   showFps: false,
+  gfxPreset: 'auto',
+  gfxFps: '0',
+  gfxColor: 1,
+  muzzleFlash: 1,
   hudMode: 'auto',
   hudLayout: {},
   crosshairStyle: 'cross',
@@ -88,7 +93,9 @@ class Game {
     this.settings = this.loadSettings();
     this.isMobileDevice = detectMobile();
     if (this.isMobileDevice && localStorage.getItem(SETTINGS_KEY) === null) this.settings.autoTac = true;
-    this.quality = { mobile: this.isMobileDevice, shadows: true, shadowSize: this.isMobileDevice ? 1024 : 2048 };
+    usePreset(this.settings, this.settings.gfxPreset, this.isMobileDevice);
+    this.quality = { mobile: this.isMobileDevice, shadows: true, low: this.settings.gfxWorld === 'low' };
+    this.limiter = new FrameLimiter();
     this.state = 'menu';
     this.time = 0;
     this.menuTime = 0;
@@ -98,7 +105,7 @@ class Game {
     // ---------- renderer ----------
     // Antialiasing comes from the HDR composer target (MSAA) instead of the default framebuffer.
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.75 : 2));
+    renderer.setPixelRatio(pixelRatio(this.settings, this.isMobileDevice));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -122,7 +129,7 @@ class Game {
     this.setupLights();
 
     // Post-processing: HDR + ambient occlusion + bloom + film grade.
-    this.postfx = new PostFX(renderer, this.scene, this.camera, this.quality);
+    this.postfx = new PostFX(renderer, this.scene, this.camera);
     this.worldTime = 0;
 
     // Studio lighting for the first-person weapon (no external HDR files).
@@ -156,11 +163,11 @@ class Game {
     this.account = new Account(this);
     this.account.onChange = () => this.ui.renderSocial();
     this.account.onInvite = (i) => this.ui.showInvite(i);
-    this.account.init();
+    this.account.loading = this.account.init();
 
     this.mortars = [];
     this.pendingExplosions = [];
-    this.applySettings();
+    this.applySettings(true);
 
     // On phones, any tap while in a match (re)enters fullscreen. Pointer events still fire when the
     // touch controls cancel touchstart/touchend, so they are the reliable user-gesture source.
@@ -294,7 +301,8 @@ class Game {
     });
   }
 
-  applySettings() {
+  // quiet: applied by the game itself, so it does not count as a change to save online
+  applySettings(quiet = false) {
     const s = this.settings;
     this.audio.setVolume(s.volume);
     const root = document.documentElement;
@@ -313,17 +321,19 @@ class Game {
     b.toggle('no-killfeed', !s.showKillfeed);
     this.renderer.domElement.style.filter = s.brightness && s.brightness !== 1 ? `brightness(${s.brightness})` : '';
     this.audio.footVol = s.footstepVol;
+    applyGraphics(this);
     const touch = this.isTouchUI();
     document.body.classList.toggle('touch-mode', touch);
     if (this.state === 'playing' || this.state === 'paused') this.controls.setTouchMode(touch);
     else this.controls.touchMode = touch;
-    this.saveSettings();
+    this.saveSettings(quiet);
   }
 
   // Builds (or rebuilds) the arena: geometry, colliders, theme, minimap, nav grid.
   loadMap(id) {
     if (!MAPS[id]) id = 'dock';
-    if (this.map && this.map.id === id) return;
+    if (this.map && this.map.id === id && !this.mapStale) return;
+    this.mapStale = false;
     if (this.map) disposeMap(this.map);
     this.physics.clear();
     this.map = buildMap(id, this.scene, this.physics, this.quality);
@@ -371,8 +381,6 @@ class Game {
     const dir = new THREE.Vector3(0.5, 0.75, -0.6).normalize();
     sun.position.copy(dir).multiplyScalar(90);
     sun.target.position.set(0, 0, 0);
-    sun.castShadow = this.quality.shadows;
-    sun.shadow.mapSize.set(this.quality.shadowSize, this.quality.shadowSize);
     const sc = sun.shadow.camera;
     sc.left = -42; sc.right = 42; sc.top = 42; sc.bottom = -42; sc.near = 10; sc.far = 200;
     sun.shadow.bias = -0.00035;
@@ -396,7 +404,7 @@ class Game {
 
   onResize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.75 : 2));
+    this.renderer.setPixelRatio(pixelRatio(this.settings, this.isMobileDevice));
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -800,6 +808,7 @@ class Game {
 
   // ---------------- loop ----------------
   loop(now) {
+    if (!this.limiter.due(now, +this.settings.gfxFps)) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.lastDt = this.state === 'paused' ? 0 : dt;

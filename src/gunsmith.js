@@ -8,6 +8,7 @@ import {
   slotOptions, slotDefault, defaultBuild, attachmentCount, computeStats, ttkMs
 } from './weapondata.js';
 import { buildGunModel, disposeGunModel } from './gunmodel.js';
+import { FrameLimiter } from './graphics.js';
 
 const $ = (id) => document.getElementById(id);
 const clone = (b) => ({ id: b.id, att: { ...b.att }, camo: b.camo });
@@ -32,6 +33,7 @@ export class Gunsmith {
     this.dragging = false;
     this.autoSpin = true;
     this.isOpen = false;
+    this.limiter = new FrameLimiter();
 
     $('arm-done').addEventListener('click', () => { this.ui.click(); this.close(); });
     $('arm-reset').addEventListener('click', () => {
@@ -123,11 +125,11 @@ export class Gunsmith {
     const n = attachmentCount(this.build);
     const lvl = this.game.profile.level;
     if (this.previewGun) {
-      $('arm-count').textContent = `🔒 PREVIEW ONLY — REACH LEVEL ${unlockLevel('gun', this.build.id)} TO USE (YOU ARE LEVEL ${lvl})`;
+      $('arm-count').textContent = `🔒 Preview · unlocks at level ${unlockLevel('gun', this.build.id)} (you are ${lvl})`;
     } else if (this.previewBuild) {
-      $('arm-count').textContent = `👁 PREVIEWING A LOCKED PART — ${this.note}`;
+      $('arm-count').textContent = `🔒 Preview · ${this.note}`;
     } else {
-      $('arm-count').textContent = `${n} / ${MAX_ATTACHMENTS} ATTACHMENTS`;
+      $('arm-count').textContent = `${n} of ${MAX_ATTACHMENTS} attachments`;
     }
     $('arm-count').classList.toggle('full', n >= MAX_ATTACHMENTS || this.previewGun || !!this.previewBuild);
   }
@@ -156,7 +158,7 @@ export class Gunsmith {
       const locked = !this.game.profile.isUnlocked('gun', id);
       b.className = 'arm-gun' + (id === this.build.id ? (this.previewGun ? ' selected previewing' : ' selected') : '') + (locked ? ' locked' : '');
       const n = attachmentCount(this.game.getBuild(id));
-      b.innerHTML = `<b>${g.name}</b><span>${locked ? `<i class="lock-tag">🔒 REACH LEVEL ${unlockLevel('gun', id)} · TAP TO PREVIEW</i>` : `${g.type} · ${d.mag} RND · ${d.mode}`}</span>${n && !locked ? `<em>${n} ATT</em>` : ''}`;
+      b.innerHTML = `<b>${g.name}</b>${locked ? `<span class="lock">🔒 Level ${unlockLevel('gun', id)}</span>` : `<span>${d.mag} rounds · ${d.mode.toLowerCase()}</span>`}${n && !locked ? `<em>${n} on</em>` : ''}`;
       b.addEventListener('click', () => this.selectGun(id));
       wrap.appendChild(b);
     }
@@ -178,13 +180,15 @@ export class Gunsmith {
     }
     const k = document.createElement('div');
     k.className = 'arm-kills';
-    k.textContent = `${GUNS[this.build.id].name} kills: ${this.game.profile.gunKills(this.build.id)} · attachments and camos unlock with kills`;
+    k.textContent = `${this.game.profile.gunKills(this.build.id)} kills with this gun. More kills unlock more parts and camos.`;
     wrap.appendChild(k);
   }
 
-  killsLeft(need) {
+  killsLeft(need) { return `${Math.min(need, this.game.profile.gunKills(this.build.id))} / ${need} kills`; }
+
+  lockTag(need) {
     const have = this.game.profile.gunKills(this.build.id);
-    return `${need} KILLS WITH ${GUNS[this.build.id].name.toUpperCase()} (${have}/${need})`;
+    return `<span class="lock">🔒 ${this.killsLeft(need)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`;
   }
 
   renderOptions() {
@@ -200,12 +204,12 @@ export class Gunsmith {
         const pv = this.previewBuild && this.previewBuild.camo === id;
         b.className = 'arm-opt camo' + (this.build.camo === id && !this.previewBuild ? ' selected' : '') + (pv ? ' previewing' : '') + (locked ? ' locked' : '');
         const sw = c.colors ? `linear-gradient(135deg, ${c.colors.map((x, i) => `${x} ${(i / c.colors.length) * 100}%, ${x} ${((i + 1) / c.colors.length) * 100}%`).join(', ')})` : 'linear-gradient(135deg,#3a3d41,#2c2d2f)';
-        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? `<span class="lock-tag">🔒 ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))} · PREVIEW</span>` : ''}`;
+        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? this.lockTag(unlockKills('camo', id, undefined, this.build.id)) : ''}`;
         b.addEventListener('click', () => {
           this.ui.click();
           const nb = clone(this.build); nb.camo = id;
           const pbld = clone(this.previewBuild || this.build); pbld.camo = id;
-          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name.toUpperCase()} CAMO · ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))}`, pv); return; }
+          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name} camo · ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))}`, pv); return; }
           this.apply(nb);
         });
         wrap.appendChild(b);
@@ -225,7 +229,7 @@ export class Gunsmith {
       const locked = !this.game.profile.isUnlocked('att', opt, slot, this.build.id);
       const pv = this.previewBuild && this.previewBuild.att[slot] === opt && this.previewBuild.att[slot] !== this.build.att[slot];
       b.className = 'arm-opt' + (selected && !this.previewBuild ? ' selected' : '') + (pv ? ' previewing' : '') + (blocked ? ' blocked' : '') + (locked ? ' locked' : '');
-      b.innerHTML = `<b>${a.name}</b><span>${locked ? `<i class="lock-tag">🔒 ${this.killsLeft(unlockKills('att', opt, slot, this.build.id))} · TAP TO PREVIEW</i>` : blocked ? 'Attachment limit reached' : a.desc}</span>`;
+      b.innerHTML = `<b>${a.name}</b>${locked ? this.lockTag(unlockKills('att', opt, slot, this.build.id)) : `<span>${blocked ? 'You already have 5 parts on' : a.desc}</span>`}`;
       const nb = clone(this.build);
       nb.att[slot] = opt;
       b.addEventListener('mouseenter', () => { if (!blocked) { this.hoverBuild = nb; this.renderStats(); } });
@@ -234,7 +238,7 @@ export class Gunsmith {
         if (locked || (this.previewGun && !blocked)) {
           this.ui.click();
           const pbld = clone(this.previewBuild || this.build); pbld.att[slot] = opt;
-          this.togglePreview(pbld, `${a.name.toUpperCase()} · ${locked ? this.killsLeft(unlockKills('att', opt, slot, this.build.id)) : 'LOCKED GUN'}`, pv);
+          this.togglePreview(pbld, `${a.name} · ${locked ? this.killsLeft(unlockKills('att', opt, slot, this.build.id)) : 'locked gun'}`, pv);
           return;
         }
         if (blocked) { this.ui.click(); this.flashLimit(); return; }
@@ -378,9 +382,14 @@ export class Gunsmith {
 
   loop() {
     if (!this.isOpen) return;
-    this.raf = requestAnimationFrame(() => this.loop());
-    if (this.autoSpin) this.rotY += 0.006;
-    this.pivot.rotation.set(this.rotX, this.rotY + Math.PI / 2, 0);
-    this.renderer.render(this.scene, this.camera);
+    this.raf = requestAnimationFrame((now) => {
+      if (this.limiter.due(now, +this.game.settings.gfxFps)) {
+        if (this.autoSpin) this.rotY += Math.min(0.05, (now - (this.lastDraw || now)) / 1000) * 0.36;
+        this.lastDraw = now;
+        this.pivot.rotation.set(this.rotX, this.rotY + Math.PI / 2, 0);
+        this.renderer.render(this.scene, this.camera);
+      }
+      this.loop();
+    });
   }
 }

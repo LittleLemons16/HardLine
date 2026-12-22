@@ -111,7 +111,7 @@ function makeRoom(rtdb, name) {
 
 const AUTH_ERRORS = {
   'auth/invalid-email': 'That email address does not look right.',
-  'auth/email-already-in-use': 'That email already has an account — use SIGN IN.',
+  'auth/email-already-in-use': 'That email already has an account — use Log in.',
   'auth/weak-password': 'Password must be at least 6 characters.',
   'auth/missing-password': 'Enter a password.',
   'auth/invalid-credential': 'Wrong email or password.',

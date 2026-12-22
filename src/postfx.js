@@ -81,19 +81,16 @@ const GradeShader = {
 };
 
 export class PostFX {
-  constructor(renderer, scene, camera, quality) {
+  constructor(renderer, scene, camera) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
-    this.quality = quality;
-    const mobile = !!quality.mobile;
-    this.mobile = mobile;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
 
     // HDR, multisampled target for the main scene.
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
-      samples: mobile ? 0 : 4
+      samples: 0
     });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.setPixelRatio(renderer.getPixelRatio());
@@ -101,44 +98,16 @@ export class PostFX {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
-    // Ambient occlusion adds contact shading under boxes, walls and props.
-    this.gtao = null;
-    if (!mobile) {
-      const gtao = new GTAOPass(scene, camera, size.x, size.y);
-      gtao.output = GTAOPass.OUTPUT.Default;
-      gtao.blendIntensity = 0.82;
-      gtao.updateGtaoMaterial({
-        radius: 0.55,
-        distanceExponent: 1.6,
-        thickness: 1.4,
-        scale: 1.25,
-        samples: 16,
-        distanceFallOff: 0.9,
-        screenSpaceRadius: false
-      });
-      gtao.updatePdMaterial({
-        lumaPhi: 10,
-        depthPhi: 2,
-        normalPhi: 3,
-        radius: 4,
-        radiusExponent: 1.4,
-        rings: 2,
-        samples: 16
-      });
-      this.gtao = gtao;
-      this.composer.addPass(gtao);
-    }
+    this.gtao = null; // made on demand by setOptions
 
     // Bloom picks up the sun, lamps, muzzle flashes and explosions.
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), mobile ? 0.28 : 0.42, 0.62, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.62, 0.92);
     this.composer.addPass(this.bloom);
 
     this.output = new OutputPass();
     this.composer.addPass(this.output);
 
     this.grade = new ShaderPass(GradeShader);
-    this.grade.uniforms.uGrain.value = mobile ? 0.0 : 0.028;
-    this.grade.uniforms.uSharpen.value = mobile ? 0.0 : 0.22;
     this.grade.renderToScreen = true;
     this.composer.addPass(this.grade);
 
@@ -154,11 +123,35 @@ export class PostFX {
     this.grade.uniforms.uTexel.value.set(1 / w, 1 / h);
   }
 
+  // Ambient occlusion adds contact shading under boxes, walls and props.
+  makeAO() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
+    gtao.output = GTAOPass.OUTPUT.Default;
+    gtao.updateGtaoMaterial({ distanceExponent: 1.6, thickness: 1.4, samples: 16, distanceFallOff: 0.9, screenSpaceRadius: false });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1.4, rings: 2, samples: 16 });
+    this.gtao = gtao;
+    this.composer.insertPass(gtao, 1);
+  }
+
+  // The player's graphics options (see graphics.js).
+  setOptions(s) {
+    this.opt = s;
+    if (s.gfxAO && !this.gtao) this.makeAO();
+    if (this.gtao) this.gtao.enabled = s.gfxAO;
+    const samples = Math.min(+s.gfxAA, this.renderer.capabilities.maxSamples);
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
+    this.grade.uniforms.uSharpen.value = s.gfxSharpen;
+    if (this.theme) this.setTheme(this.theme);
+  }
+
   // Per-map look: exposure, bloom, vignette, grade and optional AO tune.
   setTheme(th) {
-    const mobile = this.mobile;
+    this.theme = th;
+    const o = this.opt || { gfxBloom: 1, gfxColor: 1, gfxGrain: true };
     if (this.bloom) {
-      this.bloom.strength = (th.bloom ?? 0.42) * (mobile ? 0.7 : 1);
+      this.bloom.enabled = o.gfxBloom > 0;
+      this.bloom.strength = (th.bloom ?? 0.42) * o.gfxBloom;
       this.bloom.radius = th.bloomRadius ?? 0.62;
       this.bloom.threshold = th.bloomThreshold ?? 0.92;
     }
@@ -168,9 +161,9 @@ export class PostFX {
     }
     const u = this.grade.uniforms;
     u.uVignette.value = th.vignette ?? 0.42;
-    u.uSaturation.value = th.saturation ?? 1.1;
+    u.uSaturation.value = (th.saturation ?? 1.1) * o.gfxColor;
     u.uContrast.value = th.contrast ?? 1.07;
-    u.uGrain.value = mobile ? 0 : (th.grain ?? 0.028);
+    u.uGrain.value = o.gfxGrain ? (th.grain ?? 0.028) : 0;
     const tint = new THREE.Color(th.gradeTint ?? 0xffffff);
     u.uTint.value.set(tint.r, tint.g, tint.b);
     const sh = new THREE.Color(th.shadowTint ?? 0xdce6ff);

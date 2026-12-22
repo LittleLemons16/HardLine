@@ -498,20 +498,21 @@ export class WeaponManager {
 
     // muzzle flash
     const flash = s.model.flash;
-    flash.visible = true;
     flash.rotation.z = Math.random() * Math.PI;
-    const fs = 0.8 + Math.random() * 0.5;
+    // small and short, and smaller still when aiming, so the target stays in view
+    const fb = game.settings.muzzleFlash, fs = (0.55 + Math.random() * 0.3) * (1 - this.adsEase * 0.5) * Math.sqrt(fb);
+    flash.visible = fb > 0;
     flash.scale.set(fs, fs, fs);
-    this.flashTimer = 0.045;
+    this.flashTimer = 0.036;
     const dim = s.suppressed || d.hideFlash;
-    this.muzzleLight.intensity = dim ? 0.6 : 3;
+    this.muzzleLight.intensity = (dim ? 0.15 : 0.6) * fb;
     this.muzzleLight.position.set(0.1, -0.1, -0.6);
-    if (!dim) game.effects.flashAt(this._muzzleWorld, 5, 0.05);
+    if (!dim) game.effects.flashAt(this._muzzleWorld, 2 * fb, 0.05);
     // muzzle smoke wisp and a few burning grains
     {
       const mw = this._muzzleWorld, fx = this._fwd.x, fy = this._fwd.y, fz = this._fwd.z;
       const sm = game.effects.smoke, sp = game.effects.sparks;
-      const puffs = dim ? 1 : 3;
+      const puffs = dim || this.adsEase > 0.5 ? 1 : 2;
       for (let i = 0; i < puffs; i++) {
         const spread = dim ? 0.15 : 0.55;
         sm.emit(mw.x + fx * 0.12, mw.y + fy * 0.12, mw.z + fz * 0.12,
@@ -519,7 +520,7 @@ export class WeaponManager {
           fy * 0.7 + 0.16 + Math.random() * 0.22,
           fz * (0.7 + Math.random() * 0.8) + (Math.random() - 0.5) * spread,
           0.4 + Math.random() * 0.36, 0.075 + Math.random() * 0.06,
-          0.74, 0.74, 0.77, dim ? 0.14 : 0.24, -0.25, 2.4, 3.6);
+          0.74, 0.74, 0.77, dim || this.adsEase > 0.5 ? 0.07 : 0.14, -0.25, 2.4, 3.6);
       }
       if (!dim) {
         for (let i = 0; i < 2; i++) {

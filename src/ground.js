@@ -166,9 +166,9 @@ const LAYERS = {
 };
 const baked = new Map();
 function layer(name, low) {
-  if (baked.has(name)) return baked.get(name);
+  const id = name + (low ? '-low' : ''); if (baked.has(id)) return baked.get(id);
   const [size, relief, paint] = LAYERS[name], b = new Bake(low ? 512 : 1024, name.length * 977 + name.charCodeAt(0)); paint(b);
-  const [map, nrm] = b.textures(relief, low ? 2 : 8), out = { map, nrm, scale: 1 / size }; baked.set(name, out); return out;
+  const [map, nrm] = b.textures(relief, low ? 2 : 8), out = { map, nrm, scale: 1 / size }; baked.set(id, out); return out;
 }
 let drift = null; // four unrelated slow noises, stretched to use the full range
 function driftTex() {
@@ -218,8 +218,8 @@ const GLSL_MAP = `
   col *= mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (nw.r - 0.5) * 1.4);
   col *= 1.0 - mk.g * gLook.y * (0.6 + nz.b * 0.8); col *= 1.0 - mk.r * mk.r * gLook.z;
   // water settles in the low parts first
-  float pool = mk.b * 1.1 + (nz.g - 0.5) * 0.4 + (texture2D(gNoise, P * 0.19).b - 0.5) * 0.42 - 0.34, damp = smoothstep(-0.12, 0.22, pool) * step(0.02, mk.b) * gWet.x, wet = smoothstep(0.16, 0.3, pool - (h - 0.5) * 0.3) * gWet.x;
-  col *= mix(1.0, 0.58, damp); col = mix(col, col * vec3(0.62, 0.68, 0.74), wet); gRough = mix(gRough * mix(1.0, 0.62, damp), 0.045, wet); n *= 1.0 - wet * 0.985;
+  float pool = mk.b * 1.1 + (nz.g - 0.5) * 0.4 + (texture2D(gNoise, P * 0.19).b - 0.5) * 0.42 - 0.34, damp = smoothstep(-0.12, 0.22, pool) * step(0.02, mk.b) * gWet.x, wet = smoothstep(0.2, 0.27, pool - (h - 0.5) * 0.3) * gWet.x;
+  col *= mix(1.0, 0.58, damp); col = mix(col, col * vec3(0.62, 0.68, 0.74), wet); gRough = mix(gRough * mix(1.0, 0.86, damp), 0.045, wet); n *= 1.0 - wet * 0.985;
   n *= 1.0 - smoothstep(18.0, 70.0, dist) * 0.65;
   gNormal = vec3(n.x, sqrt(max(0.05, 1.0 - dot(n, n))), n.y);
   diffuseColor.rgb *= col;
@@ -285,14 +285,14 @@ const DECALS = {
 };
 const sheets = new Map();
 function decalSheet(kind, low) {
-  if (sheets.has(kind)) return sheets.get(kind);
+  const id = kind + (low ? '-low' : ''); if (sheets.has(id)) return sheets.get(id);
   const cell = low ? 256 : 512, S = cell * 4, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; }, C = mk(), H = mk(), c = C.getContext('2d'), h = H.getContext('2d', { willReadFrequently: true }), { list, tone } = DECALS[kind], r = rng(kind.length * 71);
   h.fillStyle = 'rgb(128,128,128)'; h.fillRect(0, 0, S, S);
   list.forEach(([n], i) => { for (const g of [c, h]) { g.save(); g.setTransform(cell / 512, 0, 0, cell / 512, (i % 4) * cell, ((i / 4) | 0) * cell); g.beginPath(); g.rect(0, 0, 512, 512); g.clip(); } PAINT[n](c, h, r, tone); c.restore(); h.restore(); });
   const src = h.getImageData(0, 0, S, S).data, N = new Uint8Array(S * S * 4), at = (x, y) => src[(clamp(y, 0, S - 1) * S + clamp(x, 0, S - 1)) * 4] / 255, q = low ? 1.6 : 2.6;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const nx = (at(x - 1, y) - at(x + 1, y)) * q, ny = (at(x, y + 1) - at(x, y - 1)) * q, l = 1 / Math.sqrt(nx * nx + ny * ny + 1), i = ((S - 1 - y) * S + x) * 4; N[i] = (nx * l * 0.5 + 0.5) * 255; N[i + 1] = (ny * l * 0.5 + 0.5) * 255; N[i + 2] = (l * 0.5 + 0.5) * 255; N[i + 3] = 255; }
   const map = new THREE.CanvasTexture(C); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = low ? 4 : 8; const nrm = tex(N, S, false, low ? 2 : 6);
-  const out = { map, nrm }; sheets.set(kind, out); return out;
+  const out = { map, nrm }; sheets.set(id, out); return out;
 }
 
 // ---------------------------------------------------------------- the ground of one map

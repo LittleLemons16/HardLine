@@ -22,58 +22,59 @@ export function rankName(level) {
 }
 
 // ---------------------------------------------------------------- unlock tables
+// Each class is spread over all the levels, so there is never a run of guns of one kind.
 export const GUN_LEVELS = {
   m4: 1,
   mp5: 1,
   m870: 1,
   m1911: 1,
-  ak47: 2,
-  uzi: 3,
-  sks: 4,
-  g36: 5,
-  ak74: 6,
-  deagle: 7,
-  fal: 8,
+  m9: 2,
+  sks: 3,
+  uzi: 4,
+  ak47: 5,
+  p226: 7,
+  spas12: 8,
   mp7: 9,
-  spas12: 10,
-  thompson: 11,
-  m249: 12,
-  m9: 13,
-  aug: 14,
-  kar98: 15,
-  ump45: 16,
-  p226: 17,
-  scarh: 18,
-  m1014: 19,
-  famas: 20,
-  ax50: 21,
-  pkm: 22,
-  python: 23,
-  mp40: 24,
-  aa12: 25,
-  usp: 26,
-  acr: 27,
-  vector: 28,
-  tec9: 29,
-  svd: 30,
-  mpx: 31,
-  ebr: 32,
-  rpk: 33,
-  g18: 34,
-  m14: 35,
-  negev: 36,
-  saiga12: 37,
+  m249: 10,
+  g36: 11,
+  usp: 12,
+  kar98: 13,
+  ax50: 14,
+  thompson: 15,
+  m1014: 16,
+  ak74: 17,
+  pkm: 18,
+  deagle: 19,
+  ump45: 21,
+  python: 22,
+  fal: 23,
+  aa12: 24,
+  svd: 25,
+  rpk: 26,
+  mp40: 27,
+  tec9: 28,
+  ebr: 29,
+  aug: 30,
+  g18: 32,
+  vector: 33,
+  saiga12: 34,
+  negev: 35,
+  m24: 36,
+  scarh: 37,
   fiveseven: 38,
-  skorpion: 39,
-  mac10: 40,
-  rhino: 41,
-  mg42: 42,
-  sawedoff: 43,
-  anaconda: 44,
-  m24: 45,
-  l96: 46,
-  m60: 47,
-  m82: 48
+  mpx: 39,
+  m14: 40,
+  rhino: 42,
+  mg42: 43,
+  famas: 44,
+  skorpion: 45,
+  sawedoff: 46,
+  l96: 47,
+  anaconda: 48,
+  mac10: 50,
+  acr: 51,
+  m60: 52,
+  m82: 54
 };
 
 export const ATT_LEVELS = {
@@ -159,7 +160,7 @@ function unlockTracks(gunId) {
   atts.sort((x, y) => x.l - y.l || x.si - y.si);
   const camos = Object.keys(CAMO_LEVELS).filter((id) => CAMO_LEVELS[id] > 1).sort((x, y) => CAMO_LEVELS[x] - CAMO_LEVELS[y]);
   const t = { att: {}, camo: {} };
-  atts.forEach((o, i) => { const n = i + 1; t.att[o.key] = Math.round(12 * n + 0.3 * n * n); });
+  atts.forEach((o, i) => { const n = i + 1; t.att[o.key] = Math.round(6 * n + 0.1 * n * n); });
   camos.forEach((id, i) => { const n = i + 1; t.camo[id] = Math.round(24 * n + 0.9 * n * n); });
   return (_unlockCache[gunId] = t);
 }
@@ -186,12 +187,16 @@ const PROFILE_KEY = 'hardline-profile-v1';
 export class Profile {
   constructor(game) {
     this.game = game;
-    this.data = { xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {} };
+    this.data = Profile.blank();
     try {
       const raw = localStorage.getItem(PROFILE_KEY);
       if (raw) this.data = { ...this.data, ...JSON.parse(raw) };
     } catch (e) { /* storage unavailable */ }
   }
+
+  static blank() { return { xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {} }; }
+
+  reset() { this.data = Profile.blank(); this.save(true); }
 
   save(quiet = false) {
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(this.data)); } catch (e) { /* storage unavailable */ }
@@ -254,14 +259,5 @@ export class Profile {
     this.data.kills += kills;
     this.data.headshots += headshots;
     this.save();
-  }
-
-  // Next few things to look forward to.
-  upcoming(count = 3) {
-    const out = [];
-    for (let l = this.level + 1; l <= MAX_LEVEL && out.length < count; l++) {
-      for (const u of unlocksAt(l)) { out.push({ ...u, level: l }); if (out.length >= count) break; }
-    }
-    return out;
   }
 }

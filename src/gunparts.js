@@ -377,7 +377,7 @@ function getFlashTexture() {
 
 let flashMat = null;
 export function muzzleFlash(parent, size) {
-  if (!flashMat) flashMat = new THREE.MeshBasicMaterial({ map: getFlashTexture(), color: new THREE.Color(3.4, 2.6, 1.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  if (!flashMat) flashMat = new THREE.MeshBasicMaterial({ map: getFlashTexture(), color: new THREE.Color(1.25, 0.95, 0.62), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const fg = new THREE.Group();
   // billboard star seen from the shooter, a second star turned 45 degrees, and a forward flame cone
   const star = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.25, size * 1.25), flashMat);

@@ -119,6 +119,7 @@ export class Net {
     this.room = this.mode === 'local' ? new LocalRoom(rn) : this.root.join(rn);
     this.myId = this.mode === 'artifact' ? '' : this.room.id;
     this.isHost = !!host;
+    this.lobbyOpen = true; // follow the host into a match that is already running
     this.myK = 0; this.myD = 0;
     this.room.onPeers((l) => this.onPeers(l));
     this.room.on('start', (d, from) => this.onStart(d));
@@ -161,13 +162,19 @@ export class Net {
     if (this.inMatch) this.syncRemotes();
     else {
       const h = this.host();
+      if (h && !h.presence.live) this.lobbyOpen = true;
       if (this.lobbyOpen && h && h.presence.live && !h.isMe && !this.joining) {
-        this.joining = true;
-        this.game.startOnline({ map: h.presence.map, limit: h.presence.limit || 20, bots: h.presence.bots | 0, bd: h.presence.bd, late: true });
-        this.joining = false;
+        this.joinLive();
       }
     }
     if (this.onChange) this.onChange();
+  }
+
+  joinLive() {
+    const p = this.host().presence;
+    this.joining = true;
+    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, late: true });
+    this.joining = false;
   }
 
   // ----- host actions
@@ -214,6 +221,7 @@ export class Net {
   }
   endMatchNet() {
     this.inMatch = false;
+    this.lobbyOpen = false; // whoever quits stays out until they ask to rejoin or the next match starts
     this.clearRemotes();
     if (this.isHost) this.setPresence({ live: 0 });
     this.setPresence({ a: 0 });
