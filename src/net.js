@@ -128,7 +128,7 @@ export class Net {
     this.chat = [];
     try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
-    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0 };
+    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, lv: this.game.profile.level, sk: this.game.skill.rank };
     if (host) { this.mine.map = s.map; this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
     this.room.presence(this.mine);
     if (this.game.account) this.game.account.setRoom(this.code);

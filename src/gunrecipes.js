@@ -137,7 +137,17 @@ function woodStock(k, f, o) {
 
 // ---------------------------------------------------------------- handgun sub-assemblies
 function slide(k, pts, w, mat, o, details, travel) {
-  k.part('slide', [0, 0, 0], () => { k.P(pts, w, mat, o); details(); });
+  k.part('slide', [0, 0, 0], () => {
+    k.P(pts, w, mat, o); details();
+    if (k.low) return;
+    // what the shooter looks at all day: the back plate, striker channel, extractor and the
+    // fine line where the slide meets the frame
+    const zs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), z1 = Math.max(...zs), z0 = Math.min(...zs), top = Math.max(...ys), low = Math.min(...ys);
+    k.P([[z1 - 0.001, low + 0.0035, 0.001], [z1 + 0.0011, low + 0.0035, 0.001], [z1 + 0.0011, low + (top - low) * 0.66, 0.001], [z1 - 0.001, low + (top - low) * 0.66, 0.001]], w * 0.56, D, { b: 0.0004 });
+    k.Z(0.0024, z1 + 0.0006, z1 + 0.0016, S, low + (top - low) * 0.42, 0, 12); k.B(w * 0.3, 0.0012, 0.0008, H, 0, low + 0.006, z1 + 0.0012);
+    k.BB(0.0008, 0.0011, (z1 - z0) * 0.94, H, w / 2 - 0.0001, low + 0.0008, (z0 + z1) / 2);
+    k.B(0.0024, 0.0034, 0.017, ME, w / 2 - 0.0006, low + (top - low) * 0.63, 0.004);
+  });
   k.out.slideTravel = travel;
 }
 function sights3(k, y, fz, rz, base, dots) {
@@ -165,7 +175,7 @@ function pistolEnd(k, o) {
   const g = k.out.rightGrip; k.back = 0.06;
   if (['laser', 'flashlight'].includes(k.att.under)) k.under(-0.036, -0.1, 0, null);
   k.out.leftGrip = o.left || [g[0] - 0.016, g[1] - 0.01, g[2] + 0.005];
-  k.finish({ eject: o.eject || [0.018, 0.034, -0.02], reload: o.reload || 'pistol', rack: o.rack || [-0.004, 0.034, 0.03], travel: o.travel || 0.042, flash: o.flash, recip: !!o.reload });
+  k.finish({ eject: o.eject || [0.018, 0.034, -0.02], reload: o.reload || 'pistol', rack: o.rack || [-0.004, 0.034, 0.03], travel: o.travel || 0.042, flash: o.flash, recip: !!o.reload && o.reload !== 'sling' });
 }
 const vents = (z0, z1, n, y0, y1) => Array.from({ length: n }, (_, i) => { const s = (z1 - z0) / n, a = z0 + i * s; return [[a, y0, 0.001], [a + s * 0.62, y0, 0.001], [a + s * 0.62, y1, 0.001], [a, y1, 0.001]]; });
 // swing-out cylinder on its crane; loaded rounds are a separate group so they can be ejected
@@ -1047,7 +1057,7 @@ export const RECIPES = {
     k.PP([[0.006, -0.03, 0.006], [0.046, -0.026, 0.008], [0.062, -0.106, 0.004], [0.022, -0.111, 0.004]], 0.006, f, 0.0162, { b: 0.0024, s: 2 }); for (let i = 0; i < 6; i++) k.BB(0.0018, 0.0022, 0.03, R, 0.0192, -0.045 - i * 0.009, 0.031 + i * 0.0018, 0.05); k.P([[0.046, -0.026, 0.004], [0.054, -0.028, 0.004], [0.069, -0.108, 0.004], [0.06, -0.108, 0.004]], 0.032, f, { b: 0.006, s: 3 });
     hammer(k, 0.06, 0.016, 'ring'); k.PP([[0.024, 0.022, 0.002], [0.04, 0.018, 0.002], [0.042, 0.024, 0.002], [0.026, 0.028, 0.002]], 0.004, D, 0.0186); k.B(0.003, 0.007, 0.034, D, -0.0158, 0.0, -0.034);
     pistolMag(k, { z: 0.018, len: 0.112, w: 0.019, d: 0.04, lean: -0.17, mat: MAT.blued, rr: 0.0062 }); k.trigger(-0.018, -0.018, { front: 0.038, rear: 0.018, depth: 0.03, mat: b });
-    k.out.rightGrip = [0.004, -0.068, 0.034]; pistolEnd(k, { ang: 0.17, flash: 0.17 });
+    k.out.rightGrip = [0.004, -0.068, 0.034]; pistolEnd(k, { ang: 0.17, flash: 0.17, reload: 'sling' });
   },
 
   python(k) {
@@ -1104,7 +1114,7 @@ export const RECIPES = {
     k.barrel({ from: -0.04, base: -0.158, tip: -0.168, r: 0.0058, y: 0.022, fixed: k.att.barrel === 'stock', steps: [[0, 1], [1, 1]] }); k.underRail(-0.0165, -0.142, -0.1, f);
     k.PP([[0.013, -0.034, 0.008], [0.046, -0.032, 0.01], [0.056, -0.094, 0.006], [0.02, -0.097, 0.006]], 0.002, R, 0.0152, { b: 0.0008 }); k.X(0.0046, 0.0325, D, 0, -0.004, -0.02, 12); k.BB(0.003, 0.004, 0.018, D, 0.016, -0.003, -0.026, 0.2);
     pistolMag(k, { z: 0.019, len: 0.104, w: 0.0195, d: 0.038, lean: -0.13, mat: K, floor: K, rr: 0.0042 }); k.trigger(-0.022, -0.02, { front: 0.046, rear: 0.024, depth: 0.031, mat: f, shoe: K });
-    k.out.rightGrip = [0.004, -0.062, 0.03]; pistolEnd(k, { ang: 0.13 });
+    k.out.rightGrip = [0.004, -0.062, 0.03]; pistolEnd(k, { ang: 0.13, reload: 'sling' });
   },
 
   anaconda(k) {
@@ -1157,3 +1167,5 @@ export const RECIPES = {
     k.part('hammer', [0, 0.026, 0.046], () => k.P([[-0.008, -0.002, 0.002], [0.006, -0.002, 0.002], [0.012, 0.008, 0.003], [0.004, 0.012, 0.003]], 0.009, D, { b: 0.0015 })); k.trigger(0.002, -0.022, { front: 0.03, rear: 0.022, depth: 0.028, mat: b, shoe: D }); revolverEnd(k, 0.03);
   }
 };
+
+export { carbineStock, arControls, tHandle, stamped, turnBolt, feedCover, beltBox, pumpGrip, shells, clip, fixedBox, woodStock, slide, sights3, hammer, pistolMag, pistolEnd };

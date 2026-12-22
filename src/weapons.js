@@ -14,7 +14,7 @@ export const WEAPONS = GUNS;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 // actions that stay open after the last round
-const HOLDS_OPEN = new Set(['ar', 'left', 'pistol', 'shell', 'clip']);
+const HOLDS_OPEN = new Set(['ar', 'left', 'pistol', 'sling', 'shell', 'clip']);
 
 export function damageAt(d, dist) {
   if (dist <= d.range0) return d.damage;
@@ -835,7 +835,7 @@ export class WeaponManager {
     R.setPose(P);
     // shoulders stay with the body while the gun moves about
     const inv = this._inv.copy(m.group.matrix).invert(), sh = this._sh, pole = this._pole;
-    const sway = Math.sin(this.feel.t * 1.55) * 0.003;
+    const sway = Math.sin(this.feel.t * 1.55) * 0.003 - (s.def.cat === 'pistol' ? 0.075 : 0);
     R.solve(sh.set(0.185, -0.245 + sway, 0.10 - ads * 0.02).applyMatrix4(inv), pole.set(0.62 - ads * 0.5, -1, 0.12 - ads * 0.1).transformDirection(inv));
     L.solve(sh.set(-0.165, -0.255 + sway, 0.03).applyMatrix4(inv), pole.set(-0.5, -1, 0.05).transformDirection(inv));
   }

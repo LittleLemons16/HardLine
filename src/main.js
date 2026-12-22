@@ -2,6 +2,10 @@
 // match state (menu / playing / paused / game over), scoring, killstreaks.
 import { Net } from './net.js';
 import { Account } from './account.js';
+import { Fit } from './fit.js';
+import { resolveLayout, placeHud } from './hudlayout.js';
+import { MAP_INFO } from './mapinfo.js';
+import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
 import { ModeSystem, MODES, GUN_LADDER } from './modes.js';
 import * as THREE from 'three';
 import { Physics } from './physics.js';
@@ -53,7 +57,11 @@ export const DEFAULT_SETTINGS = {
   gfxColor: 1,
   muzzleFlash: 1,
   hudMode: 'auto',
-  hudLayout: {},
+  hudPreset: 'thumbs',
+  huds: {},
+  hudScale: 1,
+  tapAim: false,
+  touchAdsHold: false,
   crosshairStyle: 'cross',
   crosshairColor: '#ffffff',
   crosshairSize: 1,
@@ -90,6 +98,7 @@ function detectMobile() {
 
 class Game {
   constructor() {
+    this.fit = new Fit(); // first of all, so nothing is ever drawn at the wrong size
     this.settings = this.loadSettings();
     this.isMobileDevice = detectMobile();
     if (this.isMobileDevice && localStorage.getItem(SETTINGS_KEY) === null) this.settings.autoTac = true;
@@ -184,8 +193,7 @@ class Game {
     document.addEventListener('pointerup', firstGesture, true);
     document.addEventListener('keydown', firstGesture, true);
     document.addEventListener('fullscreenchange', () => { if (!this.isFullscreen()) this.fsLost = true; });
-    window.addEventListener('resize', () => this.onResize());
-    window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 200));
+    this.fit.watch(() => this.onResize());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
 
     this.last = performance.now();
@@ -216,7 +224,11 @@ class Game {
     return Array.isArray(s.perks) && s.perks.includes(id) && this.profile.isUnlocked('perk', id);
   }
 
+  // Skill rank in words, or how far along the placement matches are.
+  get skill() { return this.profile.data.skill; }
+
   awardXp(amount) {
+    if (this.noXp) return;
     if (this.stats) this.stats.xp += amount;
     const r = this.profile.addXp(amount);
     if (r.gained.length) {
@@ -267,6 +279,12 @@ class Game {
           merged.builds[merged.primary] = b;
         }
         delete merged.suppressor;
+        // a layout made in the old editor becomes the player's first own HUD
+        if (merged.hudLayout) {
+          const old = Object.fromEntries(Object.entries(merged.hudLayout).filter(([id]) => id.startsWith('t-')));
+          if (Object.keys(old).length) { merged.huds = { my1: { base: 'thumbs', at: old } }; merged.hudPreset = 'my1'; }
+          delete merged.hudLayout;
+        }
         return merged;
       }
     } catch (e) { /* storage unavailable */ }
@@ -283,22 +301,9 @@ class Game {
     return m === 'mobile' || (m === 'auto' && this.isMobileDevice);
   }
 
-  // Applies saved per-button touch positions/sizes (fractions of the viewport).
-  applyHudLayout(layout = this.settings.hudLayout) {
-    layout = layout || {};
-    document.querySelectorAll('#touch-ui .tbtn').forEach((el) => {
-      const c = layout[el.id];
-      if (c && Number.isFinite(c.x) && Number.isFinite(c.y)) {
-        el.classList.add('custom');
-        el.style.left = (c.x * 100) + '%';
-        el.style.top = (c.y * 100) + '%';
-        el.style.setProperty('--bs', c.s || 1);
-      } else {
-        el.classList.remove('custom');
-        el.style.left = el.style.top = '';
-        el.style.removeProperty('--bs');
-      }
-    });
+  // Puts the touch buttons and HUD pieces where the chosen layout wants them on this screen.
+  applyHudLayout(layout = null) {
+    placeHud(layout || resolveLayout(this.settings, this.fit), this.fit, this.isTouchUI());
   }
 
   // quiet: applied by the game itself, so it does not count as a change to save online
@@ -307,8 +312,9 @@ class Game {
     this.audio.setVolume(s.volume);
     const root = document.documentElement;
     root.style.setProperty('--btn-opacity', s.btnOpacity);
-    root.style.setProperty('--btn-scale', s.btnScale);
-    this.applyHudLayout();
+    this.fit.btnScale = s.btnScale; this.fit.hudScale = s.hudScale;
+    this.fit.touch = this.isTouchUI();
+    this.fit.measure();
     root.style.setProperty('--ch-color', s.crosshairColor);
     root.style.setProperty('--ch-size', s.crosshairSize);
     root.style.setProperty('--ch-opacity', s.crosshairOpacity);
@@ -324,6 +330,7 @@ class Game {
     applyGraphics(this);
     const touch = this.isTouchUI();
     document.body.classList.toggle('touch-mode', touch);
+    this.applyHudLayout();
     if (this.state === 'playing' || this.state === 'paused') this.controls.setTouchMode(touch);
     else this.controls.touchMode = touch;
     this.saveSettings(quiet);
@@ -411,7 +418,11 @@ class Game {
     this.vmCamera.aspect = w / h;
     this.vmCamera.updateProjectionMatrix();
     if (this.postfx) this.postfx.setSize(w, h);
+    this.applyHudLayout();
   }
+
+  get state() { return this._state; }
+  set state(v) { this._state = v; document.body.classList.toggle('in-game', v === 'playing'); }
 
   // ---------------- match flow ----------------
   startMatch() {
@@ -451,10 +462,13 @@ class Game {
     const sp = homeSpawns[(Math.random() * homeSpawns.length) | 0] || this.map.spawnPoints[0];
     this.player.reset(sp);
     // teams are always even: you + (size - 1) teammates vs size enemies
-    const size = Math.max(1, s.teamSize | 0);
+    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[s.map].max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else this.ai.setup(size, size - 1, s.difficulty);
+    // bots below your skill rank are practice: no XP and no gun kills
+    this.botLevel = this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
+    this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
@@ -469,6 +483,7 @@ class Game {
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
     this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size} — ${MODES[this.modeId].desc}`, 3.4);
+    if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio();
     this.last = performance.now();
   }
@@ -568,9 +583,15 @@ class Game {
     this.audio.radio();
     const st = this.stats;
     const bonus = (win ? 1500 : 600) + st.kills * 10;
+    const practice = this.noXp;
     this.awardXp(bonus);
-    this.profile.recordMatch(win, st.kills, st.headshots);
-    this.lastResult = { bonus, killXp: st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() };
+    if (!practice) this.profile.recordMatch(win, st.kills, st.headshots);
+    const rankMove = this.botLevel ? addMatch(this.skill, this.botLevel, st, win) : '';
+    if (this.botLevel) this.profile.save();
+    // once ranked, the next match starts on bots that count
+    if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
+    this.account.saveNow();
+    this.lastResult = { practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() };
     this.ui.showGameOver(win, reason);
   }
 
@@ -603,11 +624,13 @@ class Game {
         fMin = Math.min(fMin, d);
         if (d < 3) score -= 20;
       }
-      if (fMin < 16) score += 8;
+      if (fMin < 9) score -= 14; // spread out: nobody should appear in a bunch
+      if (this.time >= sp.used && this.time - sp.used < 8) score -= 18;
       const half = this.map.bounds.maxZ * 0.5;
       if (initial) score += ((team === 'red') !== (this.online && self === this.player && this.net.mySide() === 1) ? sp.z < -half : sp.z > half) ? 60 : -20;
       if (score > bestScore) { bestScore = score; best = sp; }
     }
+    best.used = this.time;
     return best;
   }
 
@@ -634,7 +657,7 @@ class Game {
     st.bestStreak = Math.max(st.bestStreak, this.streak);
     if (info.headshot) st.headshots++;
     const gunId = info.gunId || Object.keys(GUNS).find((k) => GUNS[k].name === info.weapon);
-    if (gunId) {
+    if (gunId && !this.noXp) {
       const got = this.profile.addGunKill(gunId);
       if (got.length) this.hud.notify('WEAPON UNLOCK', `${GUNS[gunId].name}: ${got.join(', ')}`, 3, 'streak');
     }
@@ -652,6 +675,7 @@ class Game {
     st.score += pts;
     this.awardXp(pts);
     if (this.perkOn('scavenger')) this.weapons.addReserve(0.5);
+    if (this.perkOn('rush')) this.player.rushT = 4;
     if (this.perkOn('adrenaline')) this.player.health = Math.min(100, this.player.health + 35);
     this.modes.onPlayerKill();
     this.modes.onBotDeath(bot, 'player');

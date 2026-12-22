@@ -178,10 +178,10 @@ function texMat(color, metalness, roughness, bump, scale = 1, rep = 1, extra = {
 }
 
 export const MAT = {
-  metal: texMat(0x4a4d52, 0.88, 0.4, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.25 }),
-  dark: texMat(0x25272c, 0.68, 0.48, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.15 }),
+  metal: texMat(0x5a5e65, 0.88, 0.4, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.25 }),
+  dark: texMat(0x383b41, 0.66, 0.46, 'parker', 0.2, 1, { map: colorTex('parker'), envMapIntensity: 1.15 }),
   steel: texMat(0xbcc2ca, 1, 0.24, 'parker', 0.25, 1, { envMapIntensity: 1.6 }),
-  blackPoly: texMat(0x26272a, 0.1, 0.62, 'stipple', 0.65, 1, { envMapIntensity: 0.95 }),
+  blackPoly: texMat(0x323438, 0.1, 0.62, 'stipple', 0.65, 1, { envMapIntensity: 0.95 }),
   rubber: texMat(0x18181a, 0, 0.93, 'knurl', 0.8, 1, { envMapIntensity: 0.4 }),
   sleeveDark: texMat(0x4a4f42, 0, 0.97, 'weave', 0.75, 1, { envMapIntensity: 0.4 }),
   skin: std(0x9a755b, 0, 0.78),
@@ -198,7 +198,7 @@ export const MAT = {
 // extra finishes for magazines, small parts and period furniture
 Object.assign(MAT, {
   alu: texMat(0x5d6166, 0.75, 0.45, 'parker', 0.1, 1, { envMapIntensity: 1.1 }),
-  blued: texMat(0x1a1c21, 0.86, 0.32, 'parker', 0.07, 1, { envMapIntensity: 1.3 }),
+  blued: texMat(0x2d323c, 0.84, 0.33, 'parker', 0.07, 1, { envMapIntensity: 1.3 }),
   parked: texMat(0x323437, 0.6, 0.6, 'parker', 0.35, 1, { envMapIntensity: 0.95 }),
   copper: std(0xb4693c, 0.9, 0.3),
   fde: texMat(0x8a7452, 0.05, 0.7, 'stipple', 0.4, 1),
@@ -216,12 +216,12 @@ MAT.tubeSide = std(0x17181a, 0.55, 0.52, { side: THREE.DoubleSide, envMapIntensi
 const worn = (m, wear) => { m.userData.wear = wear; return m; };
 const woodFin = (tint, rough = 0.5) => { const m = new THREE.MeshPhysicalMaterial({ color: tint, map: tex('woodMap'), normalMap: normalFrom('woodBump', 0.4), roughnessMap: roughFrom('woodBump', 0.8, 0.3), roughness: rough, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.32, envMapIntensity: 0.9 }); m.userData.wood = true; m.userData.wear = 0.25; return m; };
 export const FINISH = {
-  metal: () => worn(texMat(0x2e3135, 0.72, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.15 }), 1.9),
-  dark: () => worn(texMat(0x1f2125, 0.68, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.1 }), 2.1),
-  blued: () => worn(texMat(0x1a1c22, 0.86, 0.3, 'parker', 0.07, 1, { envMapIntensity: 1.4 }), 1.9),
-  parked: () => worn(texMat(0x36373a, 0.58, 0.6, 'parker', 0.16, 1, { envMapIntensity: 0.95 }), 1.3),
+  metal: () => worn(texMat(0x464a51, 0.72, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.15 }), 1.9),
+  dark: () => worn(texMat(0x34383f, 0.68, 0.46, 'parker', 0.13, 1, { envMapIntensity: 1.1 }), 2.1),
+  blued: () => worn(texMat(0x2e3440, 0.84, 0.31, 'parker', 0.07, 1, { envMapIntensity: 1.4 }), 1.9),
+  parked: () => worn(texMat(0x45474a, 0.58, 0.6, 'parker', 0.16, 1, { envMapIntensity: 0.95 }), 1.3),
   gray: () => worn(texMat(0x46494d, 0.55, 0.52, 'parker', 0.13, 1, { envMapIntensity: 1.05 }), 1.0),
-  polymer: () => worn(texMat(0x222325, 0.05, 0.64, 'stipple', 0.3, 1), 0.5),
+  polymer: () => worn(texMat(0x323437, 0.05, 0.64, 'stipple', 0.3, 1), 0.5),
   graypoly: () => worn(texMat(0x3b3e3f, 0.05, 0.68, 'stipple', 0.3, 1), 0.35),
   tan: () => worn(texMat(0x786443, 0.08, 0.66, 'stipple', 0.35, 1), 0.35),
   sand: () => worn(texMat(0x857553, 0.08, 0.68, 'stipple', 0.35, 1), 0.3),

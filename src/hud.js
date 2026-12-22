@@ -37,7 +37,6 @@ export class HUD {
     this.deathScreen = $('death-screen');
     this.deathKiller = $('death-killer');
     this.deathTimer = $('death-timer');
-    this.streakCount = $('streak-count');
     this.uavAt = 3; this.mortarAt = 5;
     this.ksUav = $('ks-uav');
     this.ksMortar = $('ks-mortar');
@@ -87,16 +86,11 @@ export class HUD {
     c.width = w; c.height = h;
     const g = c.getContext('2d');
     this.mapOrigin = { x: bounds.minX - pad, z: bounds.minZ - pad };
-    g.fillStyle = 'rgba(28,34,30,0.92)';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,0.05)';
-    for (let x = 0; x < w; x += 20) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-    for (let y = 0; y < h; y += 20) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    g.clearRect(0, 0, w, h);
     const sorted = [...rects].sort((a, b) => a.h - b.h);
     for (const r of sorted) {
-      const shade = Math.min(1, 0.35 + r.h * 0.11);
-      const base = r.type === 'container' ? [150, 158, 150] : r.type === 'ramp' ? [120, 120, 100] : [175, 175, 170];
-      g.fillStyle = `rgba(${base[0] * shade | 0},${base[1] * shade | 0},${base[2] * shade | 0},0.95)`;
+      // low cover is faint, walls you cannot see over are bright
+      g.fillStyle = r.type === 'ramp' ? 'rgba(255,255,255,0.16)' : `rgba(226,232,228,${Math.min(0.62, 0.14 + r.h * 0.13).toFixed(2)})`;
       g.fillRect((r.minX - this.mapOrigin.x) * this.mapScale, (r.minZ - this.mapOrigin.z) * this.mapScale,
         (r.maxX - r.minX) * this.mapScale, (r.maxZ - r.minZ) * this.mapScale);
     }
@@ -115,10 +109,11 @@ export class HUD {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, S, S);
     g.save();
+    const corner = 10 * S / 158;
     g.beginPath();
-    g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2);
+    g.roundRect(0, 0, S, S, corner);
     g.clip();
-    g.fillStyle = '#121614';
+    g.fillStyle = 'rgba(12,17,18,0.72)';
     g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2);
     g.rotate(player.yaw);
@@ -170,39 +165,25 @@ export class HUD {
     g.globalAlpha = 1;
     g.restore();
 
-    // UAV sweep line
+    g.save();
+    g.beginPath(); g.roundRect(0, 0, S, S, corner); g.clip();
+    g.translate(S / 2, S / 2);
+    // what you are looking at
+    const cone = g.createRadialGradient(0, 0, 0, 0, 0, S * 0.42);
+    cone.addColorStop(0, 'rgba(255,255,255,0.2)'); cone.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = cone;
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, S * 0.42, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); g.closePath(); g.fill();
     if (uavActive) {
-      g.save();
-      g.translate(S / 2, S / 2);
-      g.rotate((now * 2.4) % (Math.PI * 2));
-      const grd = g.createLinearGradient(0, 0, S / 2, 0);
-      grd.addColorStop(0, 'rgba(80,255,140,0.0)');
-      grd.addColorStop(1, 'rgba(80,255,140,0.45)');
-      g.strokeStyle = grd;
+      const r = ((now * 0.5) % 1) * S * 0.72;
+      g.strokeStyle = `rgba(111,224,138,${(0.55 * (1 - r / (S * 0.72))).toFixed(2)})`;
       g.lineWidth = 2 * dpr;
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(S / 2, 0); g.stroke();
-      g.restore();
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
     }
-    // player arrow
-    g.save();
-    g.translate(S / 2, S / 2);
     g.fillStyle = '#ffd34d';
+    const a = 5.5 * dpr;
     g.beginPath();
-    const a = 7 * dpr;
-    g.moveTo(0, -a); g.lineTo(a * 0.7, a * 0.8); g.lineTo(0, a * 0.4); g.lineTo(-a * 0.7, a * 0.8);
+    g.moveTo(0, -a); g.lineTo(a * 0.72, a * 0.8); g.lineTo(0, a * 0.42); g.lineTo(-a * 0.72, a * 0.8);
     g.closePath(); g.fill();
-    g.restore();
-    g.strokeStyle = 'rgba(255,255,255,0.35)';
-    g.lineWidth = 2 * dpr;
-    g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.stroke();
-    // north marker
-    g.save();
-    g.translate(S / 2, S / 2);
-    g.rotate(player.yaw);
-    g.fillStyle = 'rgba(255,255,255,0.8)';
-    g.font = `${10 * dpr}px sans-serif`;
-    g.textAlign = 'center';
-    g.fillText('N', 0, -S / 2 + 13 * dpr);
     g.restore();
   }
 
@@ -288,18 +269,22 @@ export class HUD {
   }
 
   setStreak(count, uavReady, mortarReady, uavActive) {
-    this.streakCount.textContent = count;
+    this.pips(this.ksUav, count, this.uavAt); this.pips(this.ksMortar, count, this.mortarAt);
     this.ksUav.classList.toggle('ready', uavReady);
     this.ksUav.classList.toggle('active', uavActive);
-    this.ksUav.classList.toggle('earned', count >= this.uavAt || uavActive);
     this.ksMortar.classList.toggle('ready', mortarReady);
-    this.ksMortar.classList.toggle('earned', count >= this.mortarAt || mortarReady);
+  }
+
+  // one mark per kill needed, lit as the streak grows
+  pips(el, count, need) {
+    const key = need * 100 + Math.min(count, need);
+    if (el._pips === key) return;
+    el._pips = key;
+    el.querySelector('.ks-pips').innerHTML = Array.from({ length: need }, (_, i) => `<i${i < count ? ' class="on"' : ''}></i>`).join('');
   }
 
   setStreakReqs(uavAt, mortarAt) {
     this.uavAt = uavAt; this.mortarAt = mortarAt;
-    this.ksUav.querySelector('.ks-req').textContent = uavAt;
-    this.ksMortar.querySelector('.ks-req').textContent = mortarAt;
   }
 
   setTac(frac, visible) {
@@ -336,8 +321,8 @@ export class HUD {
     k.className = 'feed-killer';
     k.textContent = killer;
     const w = document.createElement('span');
-    w.className = 'feed-weapon';
-    w.textContent = `[${weapon}]${headshot ? ' ✜' : ''}`;
+    w.className = 'feed-weapon' + (headshot ? ' hs' : '');
+    w.textContent = weapon;
     const v = document.createElement('span');
     v.className = 'feed-victim';
     v.textContent = victim;
@@ -351,7 +336,7 @@ export class HUD {
     this.deathScreen.classList.toggle('hidden', !on);
     if (on) {
       this.deathKiller.textContent = killer;
-      this.deathTimer.textContent = time > 0 ? `Redeploying in ${time.toFixed(1)}s` : 'Redeploying…';
+      this.deathTimer.textContent = time > 0 ? `Back in ${Math.ceil(time)}` : 'Here we go';
     }
   }
 

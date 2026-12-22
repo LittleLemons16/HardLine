@@ -1,9 +1,12 @@
 // Player progression: XP and levels, the unlock tables for weapons, attachments,
 // camos, maps and perks, plus the perk effects applied to a weapon's stats.
+import { newSkill } from './skill.js';
+import { MAP_NAMES } from './mapinfo.js';
 import { GUNS, ATTACHMENTS, CAMOS, SLOTS, slotOptions, slotDefault } from './weapondata.js';
 
-export const MAX_LEVEL = 55;
-export const xpForLevel = (level) => 1000 + level * 150;
+export const MAX_LEVEL = 100;
+// The first levels take a fraction of a match, the last ones several good matches each.
+export const xpForLevel = (level) => Math.round((600 + level * 70 + level * level * 3.5) / 10) * 10;
 
 export function levelFromXp(xp) {
   let level = 1, rem = xp;
@@ -12,8 +15,8 @@ export function levelFromXp(xp) {
 }
 
 const RANKS = [
-  [1, 'Recruit'], [4, 'Private'], [8, 'Corporal'], [13, 'Sergeant'], [19, 'Staff Sergeant'], [26, 'Lieutenant'],
-  [33, 'Captain'], [40, 'Major'], [47, 'Colonel'], [54, 'General']
+  [1, 'Recruit'], [5, 'Private'], [10, 'Corporal'], [16, 'Sergeant'], [23, 'Staff Sergeant'], [30, 'Warrant Officer'], [37, 'Lieutenant'],
+  [45, 'Captain'], [53, 'Major'], [61, 'Lieutenant Colonel'], [70, 'Colonel'], [79, 'Brigadier'], [88, 'General'], [95, 'Commander'], [100, 'Legend']
 ];
 export function rankName(level) {
   let name = RANKS[0][1];
@@ -22,60 +25,37 @@ export function rankName(level) {
 }
 
 // ---------------------------------------------------------------- unlock tables
-// Each class is spread over all the levels, so there is never a run of guns of one kind.
-export const GUN_LEVELS = {
-  m4: 1,
-  mp5: 1,
-  m870: 1,
-  m1911: 1,
-  m9: 2,
-  sks: 3,
-  uzi: 4,
-  ak47: 5,
-  p226: 7,
-  spas12: 8,
-  mp7: 9,
-  m249: 10,
-  g36: 11,
-  usp: 12,
-  kar98: 13,
-  ax50: 14,
-  thompson: 15,
-  m1014: 16,
-  ak74: 17,
-  pkm: 18,
-  deagle: 19,
-  ump45: 21,
-  python: 22,
-  fal: 23,
-  aa12: 24,
-  svd: 25,
-  rpk: 26,
-  mp40: 27,
-  tec9: 28,
-  ebr: 29,
-  aug: 30,
-  g18: 32,
-  vector: 33,
-  saiga12: 34,
-  negev: 35,
-  m24: 36,
-  scarh: 37,
-  fiveseven: 38,
-  mpx: 39,
-  m14: 40,
-  rhino: 42,
-  mg42: 43,
-  famas: 44,
-  skorpion: 45,
-  sawedoff: 46,
-  l96: 47,
-  anaconda: 48,
-  mac10: 50,
-  acr: 51,
-  m60: 52,
-  m82: 54
-};
+// One entry per level, so every level gives something. Maps come early to keep matches fresh,
+// perks sit about eight levels apart, and each class of gun turns up about every seven levels
+// with the easy all-rounders first and the hard-hitting or very fast guns last.
+const LADDER = [
+  'm4 mp5 m870 m1911 map:dock perk:scavenger perk:marathon', 'm9', 'map:outpost', 'sks', 'ak47', 'perk:hardline', 'uzi', 'map:killhouse', 'p226', 'mosin',
+  'm249', 'perk:flak', 'm16', 'map:oldtown', 'spas12', 'makarov', 'thompson', 'perk:fasthands', 'garand', 'g36',
+  'map:city', 'usp', 'rpk', 'perk:ghost', 'sten', 'kar98', 'overunder', 'map:whiteout', 'ak74', 'deagle',
+  'perk:plate', 'ump45', 'svd', 'pkm', 'map:resort', 'galil', 'luger', 'perk:quickfix', 'm1014', 'mp40',
+  'fal', 'map:foundry', 'aug', 'python', 'perk:quickdraw', 'rpd', 'm24', 'evo3', 'map:railyard', 'l85',
+  'glock17', 'perk:bandolier', 'ksg', 'ebr', 'mp7', 'map:airbase', 'scarh', 'g18', 'perk:silence', 'negev',
+  'wa2000', 'bizon', 'cz75', 'famas', 'aa12', 'perk:adrenaline', 'vss', 'mpx', 'fiveseven', 'ak12',
+  'bar', 'perk:lightweight', 'l96', 'tar21', 'vector', 'tec9', 'saiga12', 'perk:headhunter', 'm14', 'hk416',
+  'mg42', 'p90', 'rhino', 'perk:steady', 'sr25', 'ax50', 'f2000', 'skorpion', 'sawedoff', 'perk:deepmags',
+  'm60', 'm93r', 'mac10', 'acr', 'perk:rush', 'striker', 'anaconda', 'mp9 mg4', 'm82', 'm200'
+];
+const LEVEL_OF = { gun: {}, map: {}, perk: {} };
+LADDER.forEach((row, i) => { for (const e of row.split(' ')) { const [k, id] = e.includes(':') ? e.split(':') : ['gun', e]; LEVEL_OF[k][id] = i + 1; } });
+export const GUN_LEVELS = LEVEL_OF.gun;
+export const MAP_LEVELS = LEVEL_OF.map;
+
+// What each level used to unlock before the 100-level rework: anyone who had earned a gun, map
+// or perk back then keeps it.
+const OLD_LEVELS = 'm9 2 sks 3 uzi 4 ak47 5 p226 7 spas12 8 mp7 9 m249 10 g36 11 usp 12 kar98 13 ax50 14 thompson 15 m1014 16 ak74 17 pkm 18 deagle 19 ump45 21 python 22 fal 23 aa12 24 svd 25 rpk 26 mp40 27 tec9 28 ebr 29 aug 30 g18 32 vector 33 saiga12 34 negev 35 m24 36 scarh 37 fiveseven 38 mpx 39 m14 40 rhino 42 mg42 43 famas 44 skorpion 45 sawedoff 46 l96 47 anaconda 48 mac10 50 acr 51 m60 52 m82 54 ' +
+  'outpost 4 killhouse 9 city 12 whiteout 15 foundry 18 airbase 22 flak 6 plate 14 bandolier 22 fasthands 8 quickfix 15 silence 24 lightweight 32 hardline 5 ghost 12 quickdraw 20 adrenaline 30 steady 40';
+function earnedBefore(xp) {
+  let level = 1;
+  while (level < 55 && xp >= 1000 + level * 150) { xp -= 1000 + level * 150; level++; }
+  const t = OLD_LEVELS.split(' '), out = [];
+  for (let i = 0; i < t.length; i += 2) if (+t[i + 1] <= level) out.push(t[i]);
+  return out;
+}
 
 export const ATT_LEVELS = {
   optic: { iron: 1, reddot: 2, reflex: 3, microdot: 4, holo: 6, hybrid: 9, acog: 12, scope6: 15, sniper: 18 },
@@ -91,8 +71,6 @@ export const CAMO_LEVELS = {
   none: 1, desert: 5, woodland: 8, flecktarn: 9, urban: 11, sandstorm: 13, arctic: 15, multicam: 17, tiger: 20, splinter: 22, bluedigital: 24, crimson: 25, topo: 27, cobalt: 30, hexcell: 32, carbon: 35, viper: 37, midnight: 39, hazard: 40, dragon: 42, checkmate: 44, lava: 46, cyber: 48, gold: 50, chrome: 51, obsidian: 52, galaxy: 53, rosegold: 54, platinum: 55, plasma: 55
 };
 
-export const MAP_LEVELS = { dock: 1, outpost: 4, killhouse: 9, city: 12, whiteout: 15, foundry: 18, airbase: 22 };
-
 // ---------------------------------------------------------------- perks
 export const PERK_TIERS = [
   { name: 'Perk 1', sub: 'Gear' },
@@ -101,21 +79,26 @@ export const PERK_TIERS = [
 ];
 
 export const PERKS = {
-  scavenger: { tier: 0, level: 1, icon: '◆', name: 'Scavenger', desc: 'Kills refill half a magazine of reserve ammo for both weapons.' },
-  flak: { tier: 0, level: 6, icon: '✹', name: 'Flak Jacket', desc: 'Take 7% less bullet damage, and 20% less once you are below 40 health.' },
-  plate: { tier: 0, level: 14, icon: '▣', name: 'Armor Plate', desc: 'Take 12% less damage from every bullet.' },
-  bandolier: { tier: 0, level: 22, icon: '▤', name: 'Bandolier', desc: '50% more reserve ammunition.' },
-  marathon: { tier: 1, level: 1, icon: '»', name: 'Marathon', desc: 'Tactical sprint never runs out.' },
-  fasthands: { tier: 1, level: 8, icon: '✋', name: 'Fast Hands', desc: 'Reload 25% faster and swap weapons much quicker.' },
-  quickfix: { tier: 1, level: 15, icon: '✚', name: 'Quick Fix', desc: 'Health regeneration starts sooner and heals faster.' },
-  silence: { tier: 1, level: 24, icon: '◌', name: 'Dead Silence', desc: 'Your footsteps are nearly silent and bots do not hear you move.' },
-  lightweight: { tier: 1, level: 32, icon: '↟', name: 'Lightweight', desc: '8% faster movement speed.' },
-  hardline: { tier: 2, level: 5, icon: '≡', name: 'Hardline', desc: 'Killstreaks cost one less kill.' },
-  ghost: { tier: 2, level: 12, icon: '◍', name: 'Ghost', desc: 'Bots spot you from 30% less distance.' },
-  quickdraw: { tier: 2, level: 20, icon: '◎', name: 'Quickdraw', desc: 'Aim down sights 22% faster and fire sooner after sprinting.' },
-  adrenaline: { tier: 2, level: 30, icon: '♥', name: 'Adrenaline', desc: 'Each kill restores 35 health.' },
-  steady: { tier: 2, level: 40, icon: '⌖', name: 'Steady Aim', desc: '15% less recoil on every weapon.' }
+  scavenger: { tier: 0, icon: '◆', name: 'Scavenger', desc: 'Kills refill half a magazine of reserve ammo for both weapons.' },
+  flak: { tier: 0, icon: '✹', name: 'Flak Jacket', desc: 'Take 7% less bullet damage, and 20% less once you are below 40 health.' },
+  plate: { tier: 0, icon: '▣', name: 'Armor Plate', desc: 'Take 12% less damage from every bullet.' },
+  bandolier: { tier: 0, icon: '▤', name: 'Bandolier', desc: '50% more reserve ammunition.' },
+  deepmags: { tier: 0, icon: '▥', name: 'Deep Magazines', desc: 'Every magazine holds 15% more rounds.' },
+  marathon: { tier: 1, icon: '»', name: 'Marathon', desc: 'Tactical sprint never runs out.' },
+  fasthands: { tier: 1, icon: '✋', name: 'Fast Hands', desc: 'Reload 25% faster and swap weapons much quicker.' },
+  quickfix: { tier: 1, icon: '✚', name: 'Quick Fix', desc: 'Health regeneration starts sooner and heals faster.' },
+  silence: { tier: 1, icon: '◌', name: 'Dead Silence', desc: 'Your footsteps are nearly silent and bots do not hear you move.' },
+  lightweight: { tier: 1, icon: '↟', name: 'Lightweight', desc: '8% faster movement speed.' },
+  rush: { tier: 1, icon: '➤', name: 'Rush', desc: 'Each kill makes you 15% faster for 4 seconds.' },
+  hardline: { tier: 2, icon: '≡', name: 'Hardline', desc: 'Killstreaks cost one less kill.' },
+  ghost: { tier: 2, icon: '◍', name: 'Ghost', desc: 'Bots spot you from 30% less distance.' },
+  quickdraw: { tier: 2, icon: '◎', name: 'Quickdraw', desc: 'Aim down sights 22% faster and fire sooner after sprinting.' },
+  adrenaline: { tier: 2, icon: '♥', name: 'Adrenaline', desc: 'Each kill restores 35 health.' },
+  headhunter: { tier: 2, icon: '✜', name: 'Headhunter', desc: 'Headshots do 15% more damage.' },
+  steady: { tier: 2, icon: '⌖', name: 'Steady Aim', desc: '15% less recoil on every weapon.' }
 };
+
+for (const id of Object.keys(PERKS)) PERKS[id].level = LEVEL_OF.perk[id];
 
 export const DEFAULT_PERKS = ['scavenger', 'marathon', null];
 
@@ -127,6 +110,8 @@ export function applyPerks(def, has) {
   }
   if (has('quickdraw')) { def.adsTime *= 0.78; def.sprintToFire *= 0.6; }
   if (has('steady')) { def.recoilV *= 0.85; def.recoilH *= 0.85; }
+  if (has('deepmags') && def.mag > 2) def.mag = Math.max(def.mag + 1, Math.round(def.mag * 1.15));
+  if (has('headhunter')) def.headMult *= 1.15;
   if (has('bandolier')) def.reserve = Math.round(def.reserve * 1.5);
   return def;
 }
@@ -176,7 +161,7 @@ export function unlockKills(kind, id, slot, gunId) {
 export function unlocksAt(level) {
   const out = [];
   for (const [id, l] of Object.entries(GUN_LEVELS)) if (l === level && GUNS[id]) out.push({ kind: 'gun', id, label: GUNS[id].name, tag: 'Weapon' });
-  for (const [id, l] of Object.entries(MAP_LEVELS)) if (l === level) out.push({ kind: 'map', id, label: id.charAt(0).toUpperCase() + id.slice(1), tag: 'Map' });
+  for (const [id, l] of Object.entries(MAP_LEVELS)) if (l === level) out.push({ kind: 'map', id, label: MAP_NAMES[id], tag: 'Map' });
   for (const [id, p] of Object.entries(PERKS)) if (p.level === level) out.push({ kind: 'perk', id, label: p.name, tag: PERK_TIERS[p.tier].name });
   return out;
 }
@@ -190,11 +175,18 @@ export class Profile {
     this.data = Profile.blank();
     try {
       const raw = localStorage.getItem(PROFILE_KEY);
-      if (raw) this.data = { ...this.data, ...JSON.parse(raw) };
+      if (raw) this.data = Profile.upgrade({ ...this.data, kept: undefined, ...JSON.parse(raw) });
     } catch (e) { /* storage unavailable */ }
   }
 
-  static blank() { return { xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {} }; }
+  static blank() { return { xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {}, kept: [], skill: newSkill() }; }
+
+  // saves made before the 100-level rework get a list of what they had already earned
+  static upgrade(d) {
+    if (!Array.isArray(d.kept)) d.kept = earnedBefore(d.xp || 0);
+    d.skill = { ...newSkill(), ...(d.skill || {}) };
+    return d;
+  }
 
   reset() { this.data = Profile.blank(); this.save(true); }
 
@@ -212,7 +204,7 @@ export class Profile {
     if (this.all) return true;
     if (kind === 'att' && GUNS[gunId] && slotDefault(GUNS[gunId], slot) === id) return true;
     if (kind === 'att' || kind === 'camo') return this.gunKills(gunId) >= unlockKills(kind, id, slot, gunId);
-    return this.level >= unlockLevel(kind, id, slot);
+    return this.level >= unlockLevel(kind, id, slot) || this.data.kept.includes(id);
   }
 
   gunKills(gunId) { return (this.data.gunKills && this.data.gunKills[gunId]) || 0; }

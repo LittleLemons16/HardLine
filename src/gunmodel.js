@@ -3,6 +3,7 @@
 // Convention: barrel points to -Z, origin on the bore line.
 import * as THREE from 'three';
 import { CAMOS, ATTACHMENTS } from './weapondata.js';
+import { RECIPES2 } from './gunrecipes2.js';
 import { std, MAT, finishMat, muzzleFlash } from './gunparts.js';
 import { Arms } from './hands.js';
 import { Kit, finishGun } from './gunkit.js';
@@ -155,7 +156,7 @@ export function buildGunModel(gun, build, opts = {}) {
     rightGrip: [0, -0.08, 0.05], leftGrip: [0, -0.04, -0.25], arms: null, vertGrip: false, magInGrip: false, beltFed: false, flashSize: 0.16, reload: 'ar', rack: null, travel: 0.06, recip: false
   };
   const att = { ...build.att };
-  const recipe = RECIPES[gun.id] || RECIPES[{ pistol: 'm1911', smg: 'mp5', lmg: 'm249', shotgun: 'm870', marksman: 'm14', sniper: 'm24' }[gun.cat]] || RECIPES.m4;
+  const recipe = RECIPES[gun.id] || RECIPES2[gun.id] || RECIPES[{ pistol: 'm1911', smg: 'mp5', lmg: 'm249', shotgun: 'm870', marksman: 'm14', sniper: 'm24' }[gun.cat]] || RECIPES.m4;
   recipe(new Kit(gun, att, M, out, !!opts.low));
   out.group.add(out.muzzle);
   out.magHomeRot.copy(out.mag.rotation);

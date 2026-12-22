@@ -396,7 +396,7 @@ export class Kit {
     }
     // the point the eye holds on target: front sight tip, or the middle of the optic
     out.sightY = sightY; out.frontZ = this.optic ? this.opticZ : this.iron?.front ?? this.bEnd ?? -0.3;
-    if (small) { out.adsZ = (this.optic ? -0.2 : -0.34) - rearZ; out.hip.set(0.13, -0.15, -0.34); }
+    if (small) { out.adsZ = (this.optic ? -0.3 : -0.44) - rearZ; out.hip.set(0.088, -0.118, -0.40); }
     else {
       const eye = this.optic ? ({ reddot: 0.115, microdot: 0.105, reflex: 0.125, holo: 0.115, hybrid: 0.075 }[this.optic] || 0.2) : 0.2;
       out.adsZ = Math.min(-eye - rearZ, (this.optic ? 0.02 : -0.12) - this.back);

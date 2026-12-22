@@ -235,6 +235,39 @@ export const GUNS = {
     model: { finish: { body: 'gray', furn: 'redwood' } } }
 };
 
+// Later additions. Each starts from the gun it plays most like and changes what makes it its own.
+const like = (src, id, o) => { GUNS[id] = { ...GUNS[src], id, defaultOptic: undefined, noIrons: undefined, ...o }; };
+const look = (body, furn) => ({ finish: { body, furn } });
+like('m4', 'm16', { name: 'M16A4', rpm: 780, damage: 31, damageFar: 25, range0: 36, range1: 76, maxRange: 250, mags: { std: 30, ext: 45, drum: 60 }, adsTime: 0.27, hipSpread: 3.6, adsSpread: 0.06, recoilV: 0.7, recoilH: 0.24, mobility: 0.97, sprintToFire: 0.25, model: look('dark', 'polymer') });
+like('m4', 'hk416', { name: 'HK416', rpm: 850, damage: 28, damageFar: 22, range0: 27, range1: 58, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.68, recoilH: 0.34, kick: 1.05, model: look('tan', 'sand') });
+like('ak47', 'galil', { name: 'Galil', rpm: 650, damage: 32, damageFar: 26, range0: 32, range1: 68, mags: { std: 35, ext: 50 }, reserve: 175, reload: 2.5, reloadEmpty: 3.0, recoilV: 0.82, recoilH: 0.3, mobility: 0.95, model: look('parked', 'polymer') });
+like('ak74', 'ak12', { name: 'AK-12', rpm: 700, damage: 31, damageFar: 24, range0: 30, range1: 64, reload: 2.2, reloadEmpty: 2.7, adsTime: 0.24, recoilV: 0.7, recoilH: 0.28, model: look('gray', 'graypoly') });
+like('aug', 'tar21', { name: 'TAR-21', rpm: 850, damage: 26, damageFar: 20, range0: 26, range1: 56, mags: { std: 30, ext: 42 }, recoilV: 0.6, recoilH: 0.4, sprintToFire: 0.18, mobility: 1.03, model: look('sand', 'polymer') });
+like('aug', 'l85', { name: 'L85A2', rpm: 650, damage: 32, damageFar: 27, range0: 34, range1: 74, mags: { std: 30, ext: 42 }, reload: 2.4, reloadEmpty: 2.95, adsTime: 0.27, adsSpread: 0.05, recoilV: 0.58, recoilH: 0.22, mobility: 0.95, model: look('parked', 'olive') });
+like('famas', 'f2000', { name: 'F2000', rpm: 900, damage: 25, damageFar: 18, range0: 25, range1: 54, mags: { std: 30, ext: 40 }, recoilV: 0.55, recoilH: 0.42, hipSpread: 2.6, sprintToFire: 0.17, mobility: 1.04, model: look('olive', 'polymer') });
+like('mp7', 'p90', { name: 'P90', rpm: 900, damage: 22, damageFar: 15, range0: 14, range1: 32, mags: { std: 50, ext: 64 }, reserve: 200, reload: 2.4, reloadEmpty: 2.85, adsTime: 0.19, recoilV: 0.4, recoilH: 0.26, mobility: 1.06, model: look('dark', 'polymer') });
+like('mp5', 'bizon', { name: 'Bizon', rpm: 700, damage: 25, damageFar: 17, range0: 14, range1: 34, mags: { std: 64, ext: 84 }, reserve: 192, reload: 2.6, reloadEmpty: 3.1, adsTime: 0.21, recoilV: 0.42, recoilH: 0.26, mobility: 1.0, model: look('dark', 'graypoly') });
+like('mp40', 'sten', { name: 'Sten', rpm: 560, damage: 32, damageFar: 21, range0: 14, range1: 34, mags: { std: 32, ext: 42 }, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.44, recoilH: 0.24, mobility: 1.06, model: look('parked', 'polymer') });
+like('mpx', 'evo3', { name: 'EVO 3', rpm: 1100, damage: 20, damageFar: 13, range0: 12, range1: 28, mags: { std: 30, ext: 40, drum: 50 }, adsTime: 0.17, recoilV: 0.36, recoilH: 0.32, mobility: 1.08, model: look('polymer', 'graypoly') });
+like('mac10', 'mp9', { name: 'MP9', rpm: 1050, damage: 21, damageFar: 12, range0: 10, range1: 24, mags: { std: 30, ext: 45 }, hipSpread: 1.7, recoilV: 0.46, recoilH: 0.36, mobility: 1.12, model: look('dark', 'olive') });
+like('pkm', 'rpd', { name: 'RPD', rpm: 700, damage: 35, damageFar: 27, mags: { std: 100, ext: 150 }, reload: 4.8, reloadEmpty: 5.4, adsTime: 0.4, recoilV: 0.8, recoilH: 0.42, mobility: 0.88, model: look('blued', 'redwood') });
+like('rpk', 'bar', { name: 'M1918 BAR', rpm: 500, damage: 48, damageFar: 40, range0: 40, range1: 84, maxRange: 260, mags: { std: 20, ext: 30 }, reserve: 140, reload: 2.9, reloadEmpty: 3.5, adsTime: 0.36, recoilV: 1.15, recoilH: 0.36, kick: 1.4, mobility: 0.88, model: look('blued', 'walnut') });
+like('m249', 'mg4', { name: 'MG4', rpm: 890, damage: 28, damageFar: 22, mags: { std: 100, ext: 150 }, reload: 4.9, reloadEmpty: 5.5, adsTime: 0.38, recoilV: 0.62, recoilH: 0.36, mobility: 0.9, model: look('gray', 'polymer') });
+like('m870', 'ksg', { name: 'KSG', pellets: 8, pelletSpread: 3.8, rpm: 75, damage: 16, damageFar: 6, range0: 8, range1: 20, mags: { std: 12, ext: 14 }, reserve: 42, adsTime: 0.24, mobility: 1.0, model: look('polymer', 'graypoly') });
+like('spas12', 'striker', { name: 'Striker-12', pelletSpread: 5.4, rpm: 230, damage: 13, damageFar: 4, range0: 7, range1: 17, mags: { std: 12, ext: 12 }, reloadPer: 0.4, recoilV: 2.0, mobility: 0.93, model: look('parked', 'polymer') });
+like('sawedoff', 'overunder', { name: 'Over-Under', pellets: 9, pelletSpread: 3.2, rpm: 200, damage: 17, damageFar: 9, range0: 11, range1: 28, maxRange: 90, adsTime: 0.27, hipSpread: 1.4, recoilV: 3.0, mobility: 0.98, model: look('nickel', 'walnut') });
+like('sks', 'garand', { name: 'M1 Garand', rpm: 340, damage: 64, damageFar: 56, range0: 50, range1: 110, mags: { std: 8 }, reserve: 80, reload: 2.1, reloadEmpty: 2.3, recoilV: 2.2, kick: 1.8, model: look('parked', 'walnut') });
+like('ebr', 'vss', { name: 'VSS', auto: true, mode: 'AUTO', suppressed: true, rpm: 700, damage: 38, damageFar: 28, range0: 30, range1: 64, maxRange: 220, mags: { std: 20, ext: 30 }, reload: 2.2, reloadEmpty: 2.7, adsTime: 0.26, recoilV: 1.0, recoilH: 0.35, kick: 1.0, model: look('blued', 'redwood') });
+like('ebr', 'sr25', { name: 'SR-25', rpm: 360, damage: 60, damageFar: 54, range0: 52, range1: 115, maxRange: 340, mags: { std: 20, ext: 25 }, adsTime: 0.32, recoilV: 1.8, recoilH: 0.4, model: look('dark', 'tan') });
+like('m24', 'mosin', { name: 'Mosin', rpm: 48, damage: 118, damageFar: 110, mags: { std: 5 }, reload: 3.0, reloadEmpty: 3.3, boltTime: 1.05, adsTime: 0.36, mobility: 0.95, defaultOptic: 'sniper', model: look('blued', 'redwood') });
+like('svd', 'wa2000', { name: 'WA2000', rpm: 230, damage: 84, damageFar: 76, mags: { std: 6, ext: 10 }, reserve: 42, reload: 2.7, reloadEmpty: 3.2, recoilV: 2.2, defaultOptic: 'sniper', noIrons: true, model: look('blued', 'walnut') });
+like('l96', 'm200', { name: 'M200', rpm: 42, damage: 150, damageFar: 145, range0: 130, range1: 260, maxRange: 460, mags: { std: 7, ext: 9 }, reload: 3.6, reloadEmpty: 4.1, boltTime: 1.1, adsTime: 0.46, mobility: 0.84, recoilV: 4.0, defaultOptic: 'sniper', noIrons: true, model: look('gray', 'polymer') });
+like('m9', 'glock17', { name: 'G17', rpm: 480, damage: 31, damageFar: 22, mags: { std: 17, ext: 24 }, reserve: 102, reload: 1.35, reloadEmpty: 1.65, recoilV: 1.0, model: look('dark', 'polymer') });
+like('p226', 'makarov', { name: 'Makarov', rpm: 520, damage: 36, damageFar: 21, range0: 8, range1: 20, mags: { std: 8, ext: 12 }, reserve: 64, reload: 1.3, reloadEmpty: 1.6, adsTime: 0.12, mobility: 1.12, model: look('blued', 'redwood') });
+like('m1911', 'luger', { name: 'Luger', rpm: 430, damage: 37, damageFar: 28, range0: 13, range1: 32, mags: { std: 8, ext: 12 }, reload: 1.45, reloadEmpty: 1.85, recoilV: 1.05, model: look('blued', 'walnut') });
+like('p226', 'cz75', { name: 'CZ 75', rpm: 460, damage: 33, damageFar: 24, range0: 12, range1: 30, mags: { std: 16, ext: 22 }, reserve: 96, adsSpread: 0.14, recoilV: 0.95, model: look('nickel', 'polymer') });
+like('g18', 'm93r', { name: '93R', rpm: 950, damage: 23, damageFar: 15, range0: 10, range1: 25, mags: { std: 20, ext: 32 }, reserve: 120, recoilV: 0.5, recoilH: 0.4, model: look('dark', 'walnut') });
+
 export const PRIMARY_IDS = Object.keys(GUNS).filter((id) => GUNS[id].cat !== 'pistol');
 export const SECONDARY_IDS = Object.keys(GUNS).filter((id) => GUNS[id].cat === 'pistol');
 
@@ -373,7 +406,7 @@ const MUL_KEYS = ['damage', 'damageFar', 'range0', 'range1', 'adsTime', 'hipSpre
 // Final firing profile for a build.
 export function computeStats(build) {
   const gun = GUNS[build.id];
-  const d = { ...gun, build, suppressed: false, hideFlash: false, laser: false, light: false, bipod: false, quiet: false, noTracer: false, scope: null };
+  const d = { ...gun, build, suppressed: !!gun.suppressed, hideFlash: false, laser: false, light: false, bipod: false, quiet: false, noTracer: false, scope: null };
   delete d.model;
   d.mag = gun.mags.std;
   const opticDefault = ATTACHMENTS.optic[slotDefault(gun, 'optic')];

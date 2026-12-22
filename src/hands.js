@@ -390,6 +390,22 @@ function reachIndex(hand, f, target) {
   for (const st of [4, 1.5]) { const [s, a, b] = pick; for (const x of [-st, 0, st]) for (const y of [-st, 0, st]) for (const z of [-st, 0, st]) test(s + x, a + y, b + z); }
   test(...pick); par.add(r);
 }
+// lays the thumb on a point without letting it sink into the gun
+function reachThumb(hand, touch, f, target) {
+  const p = f.pose, r = hand.root, par = r.parent, tip = V(), q = V(); r.position.copy(f.pos); r.quaternion.copy(f.rot); par.remove(r);
+  let best = 1e9, pick = null;
+  const test = (v) => {
+    for (let i = 0; i < 5; i++) p[16 + i] = v[i];
+    applyPose(hand, p); r.updateMatrixWorld(true);
+    let cost = tip.set(0, -0.004, -THUMB.len[2] * 0.8).applyMatrix4(hand.bones[THUMB0 + 2].matrixWorld).distanceTo(target);
+    for (const [bone, z, rad] of [[0, -0.034, 0.0125], [1, 0, 0.0115], [1, -0.017, 0.0112], [2, 0, 0.0104], [2, -0.013, 0.0098], [2, -0.025, 0.0088]]) cost += Math.max(0, rad - 0.001 - touch.dist(q.set(0, 0, z).applyMatrix4(hand.bones[THUMB0 + bone].matrixWorld))) * 2.5;
+    cost += Math.abs(v[0]) * 0.00004 + Math.abs(v[4] - 10) * 0.00005;
+    if (cost < best) { best = cost; pick = v.slice(); }
+  };
+  for (let a = -45; a <= 45; a += 15) for (let b = -10; b <= 80; b += 15) for (let c = -10; c <= 30; c += 20) for (let d = 0; d <= 50; d += 16) test([a, b, c, d, 8]);
+  for (const st of [7, 3]) for (let i = 0; i < 5; i++) for (const k of [-st, st, -st * 0.5, st * 0.5]) { const v = pick.slice(); v[i] += k; test(v); }
+  test(pick); par.add(r);
+}
 function fingerBalls(hand, f, out = []) {
   const r = hand.root, par = r.parent; r.position.copy(f.pos); r.quaternion.copy(f.rot); applyPose(hand, f.pose); par.remove(r); r.updateMatrixWorld(true);
   const p = V(), S = hand.side;
@@ -412,18 +428,31 @@ export function fitHands(L, R, m, key, pistol) {
   // firing hand: web behind the grip, palm on the right, fingers round the front
   const tr = new Touch(rc, 0.15); for (const o of body) tr.add(o, inv);
   if (m.magInGrip) for (const o of magM) tr.add(o, inv);
-  out.right = fit(R, tr, rc, handQuat([0.16, -0.26, -0.95], [-0.96, 0.02, -0.2]), { skip: [0], thumb: [2, 6] });
+  // on a pistol the web of the hand sits high behind the grip, so the palm turns in behind it
+  out.right = pistol
+    ? fit(R, tr, V(rx + 0.012, ry + 0.010, rz + 0.026), handQuat([0.60, -0.24, -0.77], [-0.78, 0.04, -0.62]), { from: 0.06, skip: [0], keepThumb: true })
+    : fit(R, tr, rc, handQuat([0.16, -0.26, -0.95], [-0.96, 0.02, -0.2]), { skip: [0], thumb: [2, 6] });
+  const ty = m.trigger ? m.trigger.position.y : ry + 0.046, tz = m.trigger ? m.trigger.position.z : rz - 0.05;
   // the middle finger sits hard under the guard; let it close with its neighbour instead of sticking out
-  for (let j = 1; j < 4; j++) out.right.pose[4 + j] = Math.max(out.right.pose[4 + j], out.right.pose[8 + j] - 5);
-  reachIndex(R, out.right, m.trigger ? V(0.004, m.trigger.position.y - 0.0125, m.trigger.position.z - 0.003) : V(0.004, ry + 0.034, rz - 0.052));
+  for (let j = 1; j < 4; j++) {
+    const P = out.right.pose;
+    if (pistol) { const c = Math.max(P[4 + j], P[8 + j], P[12 + j]); for (const i of [4, 8, 12]) P[i + j] = Math.max(P[i + j], c - 9); }
+    else P[4 + j] = Math.max(P[4 + j], P[8 + j] - 5);
+  }
   // finger laid straight along the frame, off the trigger, until it is time to shoot
   out.indexOff = [24, 3, 9, 6];
+  if (pistol) {
+    reachThumb(R, tr, out.right, V(-0.026, ty + 0.002, rz - 0.022));
+    reachIndex(R, out.right, V(0.021, ty + 0.008, tz - 0.026));
+    out.indexOff = Array.from(out.right.pose.slice(0, 4));
+  }
+  reachIndex(R, out.right, m.trigger ? V(0.004, ty - 0.0125, tz - 0.003) : V(0.004, ry + 0.034, rz - 0.052));
   // support hand
   const [lx, ly, lz] = m.leftGrip, lc = V(lx, ly, lz), tl = new Touch(lc, 0.15); for (const o of body) tl.add(o, inv);
   if (pistol) {
     for (const o of magM) tl.add(o, inv);
     fingerBalls(R, out.right, tl.balls);
-    out.left = fit(L, tl, V(-0.004, ry + 0.002, rz + 0.004), handQuat([0.30, -0.34, -0.89], [0.9, 0.1, 0.3]), { from: 0.07, thumb: [-2, 0], thumbMax: 34, max: [80, 80, 45] });
+    out.left = fit(L, tl, V(-0.004, ry + 0.002, rz + 0.004), handQuat([-0.02, -0.42, -0.91], [0.99, 0.02, -0.06]), { from: 0.07, thumb: [-2, 0], thumbMax: 34, max: [80, 80, 45] });
   } else if (m.vertGrip) out.left = fit(L, tl, lc, handQuat([0.12, -0.02, -0.99], [0.98, 0.05, 0.16]), { thumb: [0, 6] });
   else out.left = fit(L, tl, lc.clone().add(V(0, -0.004, 0)), handQuat([0.70, -0.08, -0.71], [0.34, 0.93, 0.12]), { from: 0.05, to: 0.05, thumb: [-10, -6], thumbMax: 46 });
   // magazine hold, kept in the magazine's own space

@@ -10,6 +10,7 @@
   <meta name="claude:search" content="A first-person shooter played in the browser: you and AI teammates against AI enemy bots in a three-lane shipping-container arena. Pick an assault rifle, SMG or sniper rifle, then sprint, slide, aim down sights and earn UAV and mortar killstreaks. Works with mouse and keyboard or on-screen touch controls. A military-style tactical arena FPS." />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./menu.css" />
+  <link rel="stylesheet" href="./hud.css" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -42,19 +43,16 @@
       <div id="dmg-indicators"></div>
       <div id="dmg-numbers"></div>
 
-      <div id="topleft">
-        <canvas id="minimap" width="170" height="170"></canvas>
-        <div id="streaks">
-          <div class="streak-count"><b id="streak-count">0</b><span>STREAK</span></div>
-          <div class="ks" id="ks-uav"><span class="ks-icon">◎</span><span class="ks-name">UAV</span><span class="ks-req">3</span></div>
-          <div class="ks" id="ks-mortar"><span class="ks-icon">✸</span><span class="ks-name">MORTAR</span><span class="ks-req">5</span></div>
-        </div>
+      <canvas id="minimap" width="170" height="170"></canvas>
+      <div id="streaks">
+        <div class="ks" id="ks-uav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M7.5 16.5a6.4 6.4 0 0 1 0-9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 19.4a10.5 10.5 0 0 1 0-14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg><span class="ks-pips"></span><span class="ks-now">UAV on</span></div>
+        <div class="ks" id="ks-mortar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg><span class="ks-pips"></span><span class="ks-now">Mortar ready</span></div>
       </div>
 
       <div id="scorebar">
-        <div class="team you"><span class="lbl">FRIENDLY</span><b id="score-you">0</b><div class="sbar"><i id="bar-you"></i></div></div>
-        <div class="mid"><div id="match-timer">10:00</div><div class="limit">TO <span id="score-limit">30</span></div></div>
-        <div class="team enemy"><div class="sbar"><i id="bar-enemy"></i></div><b id="score-enemy">0</b><span class="lbl">ENEMY</span></div>
+        <div class="you"><b id="score-you">0</b><div class="sbar"><i id="bar-you"></i></div></div>
+        <div class="mid"><div id="match-timer">10:00</div><div class="limit">to <span id="score-limit">30</span></div></div>
+        <div class="enemy"><b id="score-enemy">0</b><div class="sbar"><i id="bar-enemy"></i></div></div>
       </div>
 
       <div id="killfeed"></div>
@@ -65,20 +63,22 @@
       <div id="fps" class="hidden"></div>
 
       <div id="bottomleft">
-        <div id="health"><div id="health-fill"></div><span id="health-text">100</span></div>
-        <div id="tac-bar" class="hidden"><div id="tac-fill"></div><span>TAC SPRINT</span></div>
+        <span id="health-text">100</span>
+        <div id="health"><div id="health-fill"></div></div>
+        <div id="tac-bar" class="hidden"><div id="tac-fill"></div></div>
       </div>
 
       <div id="ammo">
-        <div id="weapon-name">M4A1</div>
-        <div class="ammo-row"><b id="ammo-mag">30</b><span class="sep">/</span><span id="ammo-reserve">150</span></div>
-        <div id="fire-mode">AUTO</div>
+        <div class="ammo-row"><b id="ammo-mag">30</b><span id="ammo-reserve">150</span></div>
+        <div class="gun-row"><span id="fire-mode">AUTO</span><span id="weapon-name">M4A1</span></div>
       </div>
 
       <div id="death-screen" class="hidden">
-        <div class="death-title">KILLED IN ACTION</div>
-        <div class="death-by">by <b id="death-killer"></b></div>
-        <div id="death-timer"></div>
+        <div class="death-card">
+          <div class="death-title">You were killed</div>
+          <div class="death-by">by <b id="death-killer"></b></div>
+          <div id="death-timer"></div>
+        </div>
       </div>
     </div>
 
@@ -86,30 +86,28 @@
     <div id="touch-ui" class="hidden">
       <div id="joy-zone"></div>
       <div id="look-zone"></div>
-      <div id="joy-base"><div class="joy-sprint">▲ SPRINT</div><div id="joy-knob"></div></div>
-      <button class="tbtn big" id="t-fire" data-action="fire" aria-label="Fire"><span>FIRE</span></button>
-      <button class="tbtn" id="t-fire2" data-action="fire2" aria-label="Fire (left)"><span>FIRE</span></button>
-      <button class="tbtn" id="t-ads" data-action="ads" aria-label="Aim down sights"><span>ADS</span></button>
-      <button class="tbtn" id="t-jump" data-action="jump" aria-label="Jump"><span>JUMP</span></button>
-      <button class="tbtn" id="t-crouch" data-action="crouch" aria-label="Crouch or slide"><span>CROUCH<br/>SLIDE</span></button>
-      <button class="tbtn small" id="t-reload" data-action="reload" aria-label="Reload"><span>⟳</span></button>
-      <button class="tbtn small" id="t-swap" data-action="swap" aria-label="Swap weapon"><span>⇄</span></button>
-      <button class="tbtn small" id="t-leanl" data-action="leanl" aria-label="Lean left"><span>◐</span></button>
-      <button class="tbtn small" id="t-leanr" data-action="leanr" aria-label="Lean right"><span>◑</span></button>
-      <button class="tbtn small" id="t-sprint" data-action="sprint" aria-label="Tactical sprint"><span>TAC</span></button>
-      <button class="tbtn small" id="t-streak" data-action="streak" aria-label="Call killstreak"><span>✸</span></button>
-      <button class="tbtn small" id="t-pause" data-action="pause" aria-label="Pause"><span>❚❚</span></button>
+      <div id="joy-base"><div class="joy-sprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 11 6-6 6 6M6 18l6-6 6 6"/></svg></div><div id="joy-knob"></div></div>
+      <button class="tbtn" id="t-fire" data-action="fire" aria-label="Fire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.500v4M12 17.500v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg></button>
+      <button class="tbtn" id="t-fire2" data-action="fire2" aria-label="Fire (left)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.500v4M12 17.500v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg></button>
+      <button class="tbtn" id="t-ads" data-action="ads" aria-label="Aim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v3.500M12 13.500V17M7 12h3.500M13.5 12H17"/></svg></button>
+      <button class="tbtn" id="t-jump" data-action="jump" aria-label="Jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V6M6 11.5 12 5l6 6.5"/><path d="M6 21h12" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-crouch" data-action="crouch" aria-label="Crouch or slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13M6 11.5 12 18l6-6.5"/><path d="M6 21.500h12" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-reload" data-action="reload" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.700M20 3v4.500h-4.5"/></svg></button>
+      <button class="tbtn" id="t-swap" data-action="swap" aria-label="Swap weapon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14.5 4 18.5 8l-4 4M20 16H6M9.5 12l-4 4 4 4"/></svg></button>
+      <button class="tbtn" id="t-leanl" data-action="leanl" aria-label="Lean left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21V11l-6-6M9 10V5h5"/></svg></button>
+      <button class="tbtn" id="t-leanr" data-action="leanr" aria-label="Lean right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21V11l6-6M15 10V5h-5"/></svg></button>
+      <button class="tbtn" id="t-sprint" data-action="sprint" aria-label="Fast sprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 6 6 6-6 6M13 6l6 6-6 6"/></svg></button>
+      <button class="tbtn" id="t-streak" data-action="streak" aria-label="Call killstreak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg></button>
+      <button class="tbtn" id="t-pause" data-action="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></svg></button>
     </div>
 
     <!-- ================= HUD EDITOR ================= -->
     <div id="hud-editor" class="hidden">
-      <div class="he-bar">
-        <div class="he-title">CUSTOMIZE TOUCH HUD<small id="he-hint">Drag a button to move it. Tap one to resize it.</small></div>
-        <label class="he-size">SIZE <input id="he-size" type="range" min="0.5" max="2" step="0.05" value="1" disabled /> <b id="he-size-val">—</b></label>
-        <button id="he-reset-one" class="ghost-btn he-btn">RESET BUTTON</button>
-        <button id="he-reset" class="ghost-btn he-btn">RESET ALL</button>
-        <button id="he-cancel" class="ghost-btn he-btn">CANCEL</button>
-        <button id="he-done" class="primary-btn he-btn">SAVE</button>
+      <div class="he-box screen-part" id="he-box">
+        <div class="he-top"><b id="he-title">Move your buttons</b><select id="he-base" aria-label="Start from"></select></div>
+        <div class="he-line"><span id="he-part">Tap a button, then drag it</span></div>
+        <div class="he-line"><span>Size</span><input id="he-size" type="range" min="0.5" max="2" step="0.05" value="1" disabled /><button id="he-hide" disabled>Hide</button></div>
+        <div class="he-line"><button id="he-reset">Undo all</button><button id="he-cancel">Cancel</button><button id="he-done" class="go">Save</button></div>
       </div>
     </div>
 
@@ -163,6 +161,7 @@
               <p id="mode-desc" class="hint"></p>
               <h3>Bot difficulty</h3>
               <div class="seg" id="opt-difficulty"></div>
+              <div id="diff-note" class="diff-note"></div>
               <h3>Team size <span id="team-size-label" class="note"></span></h3>
               <div class="seg" id="opt-team"></div>
               <h3>Score to win</h3>
@@ -209,7 +208,7 @@
                   <div id="on-map" class="map-cards small"></div>
                   <h3>First team to</h3><div id="on-limit" class="seg"></div>
                   <h3>Enemy bots</h3><div id="on-bots" class="seg"></div>
-                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div></div>
+                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div>
                 </div>
                 <div id="on-cfg-view" class="cfg-view"></div>
               </div>
@@ -255,7 +254,7 @@
               <h3>Name</h3>
               <div class="field"><input id="acc-name" class="txt" maxlength="14" placeholder="Choose a name" autocomplete="off" /><button id="acc-save" class="primary-btn">Save</button></div>
               <div id="acc-msg" class="acc-msg"></div>
-              <label class="toggle-row"><input type="checkbox" class="switch" id="acc-cloud" /><span>Save my progress online</span></label>
+              <div id="acc-rank" class="rank-box"></div>
               <div id="acc-status" class="hint"></div>
             </div>
             <div class="panel hidden" id="acc-email-box">
@@ -304,13 +303,12 @@
               <div class="kv"><kbd>Esc / P</kbd><span>Pause</span></div>
             </div>
             <div id="controls-mobile" class="hidden">
-              <div class="kv"><kbd>Left thumb</kbd><span>Floating joystick · push past the ring to sprint (twice quickly: tac sprint)</span></div>
-              <div class="kv"><kbd>Right thumb</kbd><span>Drag anywhere to look · drag on FIRE / ADS to aim while shooting</span></div>
-              <div class="kv"><kbd>ADS</kbd><span>Tap to toggle aim</span></div>
-              <div class="kv"><kbd>CROUCH</kbd><span>Tap · while sprinting: slide</span></div>
-              <div class="kv"><kbd>⟳ ⇄ ✸</kbd><span>Reload · swap · mortar strike</span></div>
-              <div class="kv"><kbd>◐ ◑</kbd><span>Hold to lean left / right</span></div>
-              <div class="kv"><kbd>Claw</kbd><span>Left-side FIRE button lets you move, aim and shoot at once</span></div>
+              <div class="kv"><kbd>Left thumb</kbd><span>Move. Push past the ring to sprint, twice quickly to sprint fastest</span></div>
+              <div class="kv"><kbd>Right thumb</kbd><span>Drag anywhere to look, also while holding fire or aim</span></div>
+              <div class="kv"><kbd>Aim</kbd><span>Tap the aim button. Turn on Tap to aim in Settings, Touch to aim by tapping the screen</span></div>
+              <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides</span></div>
+              <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
+              <div class="kv"><kbd>Layouts</kbd><span>Pick a claw, simple or big layout in Settings, Touch, or make your own</span></div>
             </div>
             <p class="hint">Teammates wear olive with blue goggles and blue name tags (no friendly fire); enemies wear black with red goggles. Killstreaks: 3 kills → UAV sweep · 5 kills → Mortar Strike. Shoot red barrels for explosions. Clicking or tapping the game goes fullscreen.</p>
     </div>
@@ -413,7 +411,7 @@
     <div id="invite-toast" class="hidden"><div id="invite-text"></div><div class="row-btns"><button id="invite-join" class="primary-btn small">Join</button><button id="invite-dismiss" class="ghost-btn small">Dismiss</button></div></div>
 
     <div id="fatal" class="hidden"></div>
-    <div id="rotate-hint">Rotate your device to landscape for the best experience</div>
+    <div id="rotate-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.500h2"/></svg>Turn your phone sideways to play</div>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

@@ -220,7 +220,8 @@ export class Player {
     else if (this.sprinting) speed = 6.9;
     else if (this.crouching) speed = 2.3;
     else speed = 4.6;
-    speed *= mobility * (game.perkOn('lightweight') ? 1.08 : 1);
+    speed *= mobility * (game.perkOn('lightweight') ? 1.08 : 1) * (this.rushT > 0 ? 1.15 : 1);
+    if (this.rushT > 0) this.rushT -= dt;
     speed *= 1 - weapons.adsEase * (weapons.def.scope ? 0.6 : 0.45);
     if (game.weapons.reloading && !this.sprinting) speed *= 0.92;
 

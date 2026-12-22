@@ -7,6 +7,9 @@ import { DEFAULT_SETTINGS } from './main.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { Gunsmith } from './gunsmith.js';
 import { usePreset, isGfx } from './graphics.js';
+import { PARTS, PRESETS, SLOTS as HUD_SLOTS, slotName, resolveLayout, layoutPreview } from './hudlayout.js';
+import { SKILLS, PLACEMENT, skillLabel, tooEasy } from './skill.js';
+import { MAP_INFO, sizesFor } from './mapinfo.js';
 import { PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +64,10 @@ const SETTINGS_SCHEMA = [
   { group: 'Controls', key: 'adsToggle', label: 'Click once to aim', type: 'toggle', note: 'Off: hold right-click to aim.' },
   { group: 'Controls', key: 'toggleSprint', label: 'Press once to sprint', type: 'toggle', note: 'Off: hold Shift.' },
   { group: 'Controls', key: 'autoTac', label: 'Always use the fastest sprint', type: 'toggle' },
-  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Move and resize buttons', note: 'Drag the touch buttons where you want them.' },
+  { group: 'Touch', type: 'layouts' },
+  { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Make your own', note: 'Move, resize or hide any button, starting from the layout you picked.' },
+  { group: 'Touch', key: 'tapAim', label: 'Tap to aim', type: 'toggle', note: 'Tap the screen once to aim, tap again to stop.' },
+  { group: 'Touch', key: 'touchAdsHold', label: 'Aim button', type: 'seg', options: [['false', 'Tap'], ['true', 'Hold']] },
   { group: 'Touch', key: 'btnScale', label: 'Button size', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct },
   { group: 'Touch', key: 'btnOpacity', label: 'Button opacity', type: 'range', min: 0.15, max: 1, step: 0.05, fmt: pct },
   { group: 'Crosshair', key: 'crosshairStyle', label: 'Style', type: 'seg', options: [['cross', 'Cross'], ['tee', 'T-shape'], ['circle', 'Circle'], ['dot', 'Dot']] },
@@ -69,6 +75,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Crosshair', key: 'crosshairSize', label: 'Size', type: 'range', min: 0.6, max: 2, step: 0.05, fmt: pct },
   { group: 'Crosshair', key: 'crosshairOpacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.05, fmt: pct },
   { group: 'Crosshair', key: 'crosshairDot', label: 'Center dot', type: 'toggle' },
+  { group: 'HUD', key: 'hudScale', label: 'HUD size', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct, note: 'The game picks the right size for your screen. This makes it bigger or smaller.' },
   { group: 'HUD', key: 'showMinimap', label: 'Minimap', type: 'toggle' },
   { group: 'HUD', key: 'showKillfeed', label: 'Kill feed', type: 'toggle' },
   { group: 'HUD', key: 'showNames', label: 'Teammate names', type: 'toggle' },
@@ -181,13 +188,29 @@ export class UI {
     };
   }
 
+  // ---------------- skill rank ----------------
+  skillTag(rank, note = '') { return rank >= 0 ? `<i class="sk sk${rank}">${skillLabel(rank)}${note}</i>` : ''; }
+
+  // Tells the player, before they start, when a bot level is below their rank.
+  diffNote(el, bd) {
+    const sk = this.game.skill, easy = tooEasy(sk, bd);
+    el.className = 'diff-note' + (easy ? ' warn' : '');
+    setHTML(el, easy ? `<b>You are ranked ${skillLabel(sk.rank)}.</b> ${DIFFICULTY[bd].label} bots are below that, so you will not get XP and kills will not count for your guns.`
+      : sk.rank < 0 ? `<b>Finding your rank:</b> match ${sk.games + 1} of ${PLACEMENT}. After that you get a skill rank based on how well you play.` : '');
+  }
+
+  diffOptions() {
+    const sk = this.game.skill;
+    return Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label + (tooEasy(sk, k) ? '<small>No XP</small>' : '')]);
+  }
+
   // ---------------- player chip ----------------
   updateChip() {
     const a = this.game.account, pr = this.game.profile, info = pr.info;
     const loading = a && !a.loaded && !a.name && store.get(START_KEY) === 'login';
     const html = `<span class="me-lv">${info.level}</span><span class="me-in"><b>${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
       `<span class="xp"><i style="width:${info.need ? Math.round((info.into / info.need) * 100) : 100}%"></i></span>` +
-      `<small>${rankName(info.level)}${info.need ? ` · ${(info.need - info.into).toLocaleString()} XP to level ${info.level + 1}` : ' · max level'}</small></span>`;
+      `<small>${this.game.skill.rank >= 0 ? skillLabel(this.game.skill.rank) + ' player' : rankName(info.level)}${info.need ? ` · ${(info.need - info.into).toLocaleString()} XP to level ${info.level + 1}` : ' · max level'}</small></span>`;
     setHTML($('rank-card'), html);
     setHTML($('ts-card'), html);
     const req = a ? a.incoming.length : 0;
@@ -273,14 +296,17 @@ export class UI {
     const g = this.game, s = g.settings;
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
-      const m = MODES[s.mode] || MODES.tdm, n = s.teamSize;
+      const m = MODES[s.mode] || MODES.tdm, n = Math.min(s.teamSize, MAP_INFO[s.map].max);
       $('mode-desc').textContent = m.desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
-      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots`;
+      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
+      this.diffNote($('diff-note'), s.difficulty);
+      const sizes = sizesFor(s.map);
+      this.seg($('opt-team'), sizes.map((k) => [k, `${k}v${k}`]), n, pick('teamSize', true));
+      $('opt-team').classList.toggle('many', sizes.length > 6);
     };
     this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, MODES[id].name]), s.mode, pick('mode'));
-    this.seg($('opt-difficulty'), Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label]), s.difficulty, pick('difficulty'));
-    this.seg($('opt-team'), [1, 2, 3, 4, 6, 8].map((n) => [n, `${n}v${n}`]), s.teamSize, pick('teamSize', true));
+    this.seg($('opt-difficulty'), this.diffOptions(), s.difficulty, pick('difficulty'));
     this.seg($('opt-score'), [[20, '20'], [30, '30'], [50, '50']], s.scoreLimit, pick('scoreLimit', true));
     setHTML($('opt-map'), MAP_ORDER.map((id) => {
       const locked = !g.profile.isUnlocked('map', id);
@@ -322,12 +348,24 @@ export class UI {
     for (const item of SETTINGS_SCHEMA) if (item.group === this.group) body.appendChild(this.settingRow(item, s, container));
   }
 
+  // Cards with a picture of each ready-made layout, then the player's own ones.
+  layoutCards(s, container) {
+    const g = this.game, el = document.createElement('div');
+    el.className = 'hud-cards';
+    const own = HUD_SLOTS.filter((id) => s.huds[id]);
+    el.innerHTML = [...Object.keys(PRESETS), ...own].map((id) => `<button class="hud-card${s.hudPreset === id ? ' selected' : ''}" data-val="${id}">${layoutPreview(resolveLayout({ ...s, hudPreset: id }, g.fit.w > g.fit.h ? g.fit : { ...g.fit, w: g.fit.h, h: g.fit.w }))}<b>${PRESETS[id] ? PRESETS[id].name : slotName(id)}</b><small>${PRESETS[id] ? PRESETS[id].desc : 'Made by you.'}</small></button>`).join('');
+    this.choices(el, s.hudPreset, (id) => { s.hudPreset = id; g.applySettings(); });
+    return el;
+  }
+
   settingRow(item, s, container) {
+    if (item.type === 'layouts') return this.layoutCards(s, container);
     const row = document.createElement(item.type === 'seg' || item.type === 'button' ? 'div' : 'label');
     row.className = 'set-row';
     row.innerHTML = `<span class="set-label">${item.label}${item.note ? `<small>${item.note}</small>` : ''}</span><span class="set-ctl"></span>`;
     const ctl = row.lastChild;
     const change = (v) => {
+      if (item.key === 'touchAdsHold') v = v === 'true';
       s[item.key] = v;
       if (item.key === 'gfxPreset') usePreset(s, v, this.game.isMobileDevice);
       else if (isGfx(item.key) && !['gfxFps', 'gfxColor'].includes(item.key) && s.gfxPreset !== 'custom') {
@@ -369,7 +407,7 @@ export class UI {
     const s = this.game.settings;
     for (const item of SETTINGS_SCHEMA) if (item.key && item.key !== 'unlockAll' && item.key in DEFAULT_SETTINGS) s[item.key] = DEFAULT_SETTINGS[item.key];
     usePreset(s, 'auto', this.game.isMobileDevice);
-    s.hudLayout = {};
+    s.hudPreset = 'thumbs';
     this.game.applySettings();
     this.renderSettings(container);
     this.updateHudToggleLabel();
@@ -400,102 +438,89 @@ export class UI {
     }, 500);
   }
 
-  // ---------------- Touch HUD editor ----------------
+  // ---------------- HUD editor ----------------
   setupHudEditor() {
-    this.he = { open: false, layout: {}, saved: null, sel: null, drag: null };
-    const root = $('touch-ui');
-    const size = $('he-size');
-    const sync = () => {
-      const c = this.he.sel && this.he.layout[this.he.sel.id];
-      size.disabled = !this.he.sel;
-      size.value = c ? c.s : 1;
-      $('he-size-val').textContent = this.he.sel ? Math.round((c ? c.s : 1) * 100) + '%' : '—';
-      root.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('sel', b === this.he.sel));
+    const he = this.he = { open: false, at: {}, sel: null, drag: null }, g = this.game;
+    const part = (el) => el.closest && Object.keys(PARTS).find((id) => el.closest('#' + id));
+    he.layout = () => resolveLayout({ hudPreset: 'my1', huds: { my1: { base: he.base, at: he.at } } }, g.fit);
+    he.draw = () => {
+      const l = he.layout(), c = he.sel && l[he.sel];
+      g.applyHudLayout(l);
+      for (const id of Object.keys(PARTS)) $(id).classList.toggle('sel', id === he.sel);
+      $('he-part').textContent = c ? PARTS[he.sel] + (c.off ? ' (hidden)' : '') : 'Tap a button, then drag it';
+      $('he-size').disabled = $('he-hide').disabled = !c;
+      $('he-size').value = c ? c.s : 1;
+      $('he-hide').textContent = c && c.off ? 'Show' : 'Hide';
+      $('he-base').value = he.base;
     };
-    this.heSync = sync;
-    // Make sure a button has a stored entry (starting from where it sits now).
-    const ensure = (el) => {
-      let c = this.he.layout[el.id];
-      if (!c) {
-        const r = el.getBoundingClientRect();
-        c = this.he.layout[el.id] = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s: 1 };
-      }
-      return c;
+    const set = (o) => { he.at[he.sel] = { ...he.layout()[he.sel], ...he.at[he.sel], ...o }; he.draw(); };
+    const down = (e) => {
+      if (!he.open) return;
+      const id = part(e.target);
+      if (!id) return;
+      e.preventDefault(); e.stopPropagation();
+      he.sel = id;
+      const c = he.layout()[id];
+      he.drag = { id: e.pointerId, dx: e.clientX / innerWidth - c.x, dy: e.clientY / innerHeight - c.y };
+      he.draw();
     };
-    root.querySelectorAll('.tbtn').forEach((el) => {
-      el.addEventListener('pointerdown', (e) => {
-        if (!this.he.open) return;
-        e.preventDefault();
-        const c = ensure(el);
-        this.game.applyHudLayout(this.he.layout);
-        this.he.sel = el;
-        this.he.drag = { el, id: e.pointerId, dx: e.clientX / innerWidth - c.x, dy: e.clientY / innerHeight - c.y };
-        el.setPointerCapture(e.pointerId);
-        sync();
-      });
-      el.addEventListener('pointermove', (e) => {
-        const d = this.he.drag;
-        if (!d || d.el !== el || d.id !== e.pointerId) return;
-        const c = this.he.layout[el.id];
-        c.x = Math.max(0.03, Math.min(0.97, e.clientX / innerWidth - d.dx));
-        c.y = Math.max(0.1, Math.min(0.97, e.clientY / innerHeight - d.dy));
-        this.game.applyHudLayout(this.he.layout);
-      });
-      const up = (e) => { if (this.he.drag && this.he.drag.id === e.pointerId) this.he.drag = null; };
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
+    $('touch-ui').addEventListener('pointerdown', down);
+    $('hud').addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', (e) => {
+      const d = he.drag;
+      if (!he.open || !d || d.id !== e.pointerId) return;
+      if (d.box) { d.box.style.left = e.clientX - d.dx + 'px'; d.box.style.top = e.clientY - d.dy + 'px'; return; }
+      set({ x: Math.max(0.02, Math.min(0.98, e.clientX / innerWidth - d.dx)), y: Math.max(0.03, Math.min(0.97, e.clientY / innerHeight - d.dy)) });
     });
-    size.addEventListener('input', () => {
-      if (!this.he.sel) return;
-      ensure(this.he.sel).s = parseFloat(size.value);
-      this.game.applyHudLayout(this.he.layout);
-      sync();
+    const up = (e) => { if (he.drag && he.drag.id === e.pointerId) he.drag = null; };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    // the control box can be dragged out of the way by its title
+    $('he-title').addEventListener('pointerdown', (e) => {
+      const box = $('he-box'), z = g.fit.ui, r = box.getBoundingClientRect();
+      e.preventDefault();
+      box.style.transform = 'none';
+      const at = (v) => v / z;
+      box.style.left = at(r.left) + 'px'; box.style.top = at(r.top) + 'px';
+      he.drag = { id: e.pointerId, box: { style: { set left(v) { box.style.left = at(parseFloat(v)) + 'px'; }, set top(v) { box.style.top = at(parseFloat(v)) + 'px'; } } }, dx: e.clientX - r.left, dy: e.clientY - r.top };
     });
-    $('he-reset-one').addEventListener('click', () => {
-      if (!this.he.sel) return;
-      delete this.he.layout[this.he.sel.id];
-      this.game.applyHudLayout(this.he.layout);
-      sync();
-    });
-    $('he-reset').addEventListener('click', () => {
-      this.he.layout = {};
-      this.game.applyHudLayout(this.he.layout);
-      sync();
-    });
+    $('he-base').innerHTML = Object.entries(PRESETS).map(([id, p]) => `<option value="${id}">${p.name}</option>`).join('');
+    $('he-base').addEventListener('change', (e) => { he.base = e.target.value; he.at = {}; he.sel = null; he.draw(); });
+    $('he-size').addEventListener('input', (e) => { if (he.sel) set({ s: +e.target.value }); });
+    $('he-hide').addEventListener('click', () => { if (he.sel) set({ off: !he.layout()[he.sel].off }); });
+    $('he-reset').addEventListener('click', () => { he.at = {}; he.draw(); });
     $('he-cancel').addEventListener('click', () => this.closeHudEditor(false));
     $('he-done').addEventListener('click', () => this.closeHudEditor(true));
   }
 
   openHudEditor() {
     if (!this.he) this.setupHudEditor();
-    const root = $('touch-ui');
-    const he = this.he;
-    he.open = true;
-    he.saved = JSON.parse(JSON.stringify(this.game.settings.hudLayout || {}));
-    he.layout = JSON.parse(JSON.stringify(he.saved));
-    he.sel = null;
-    he.wasHidden = root.classList.contains('hidden');
-    root.classList.remove('hidden');
-    root.classList.add('editing');
-    this.game.controls.editing = true;
+    const he = this.he, g = this.game, s = g.settings, mine = s.huds[s.hudPreset];
+    Object.assign(he, { open: true, sel: null, drag: null, base: mine ? mine.base : s.hudPreset, at: mine ? JSON.parse(JSON.stringify(mine.at)) : {} });
+    // editing one of your own changes it; editing a ready-made one makes a new one (or replaces the last)
+    he.slot = mine ? s.hudPreset : HUD_SLOTS.find((id) => !s.huds[id]) || HUD_SLOTS[HUD_SLOTS.length - 1];
+    he.wasHidden = [$('touch-ui').classList.contains('hidden'), $('hud').classList.contains('hidden')];
+    $('he-title').textContent = slotName(he.slot);
+    $('he-box').removeAttribute('style');
+    for (const id of ['touch-ui', 'hud']) { $(id).classList.remove('hidden'); $(id).classList.add('editing'); }
+    document.body.classList.add('touch-mode');
+    g.controls.editing = true;
     $('hud-editor').classList.remove('hidden');
-    this.game.applyHudLayout(he.layout);
-    this.heSync();
+    he.draw();
   }
 
   closeHudEditor(save) {
-    const he = this.he;
+    const he = this.he, g = this.game;
     if (!he || !he.open) return;
     he.open = false;
-    const root = $('touch-ui');
-    root.classList.remove('editing');
-    if (he.wasHidden) root.classList.add('hidden');
-    this.game.controls.editing = false;
+    ['touch-ui', 'hud'].forEach((id, i) => { $(id).classList.remove('editing'); $(id).classList.toggle('hidden', he.wasHidden[i]); });
+    for (const id of Object.keys(PARTS)) $(id).classList.remove('sel');
+    g.controls.editing = false;
     $('hud-editor').classList.add('hidden');
-    this.game.settings.hudLayout = save ? he.layout : he.saved;
-    this.game.applyHudLayout();
-    if (save) this.game.saveSettings();
-    root.querySelectorAll('.tbtn').forEach((b) => b.classList.remove('sel'));
+    if (save) { g.settings.huds = { ...g.settings.huds, [he.slot]: { base: he.base, at: he.at } }; g.settings.hudPreset = he.slot; }
+    g.applySettings(!save);
+    const box = $(g.state === 'paused' ? 'pause-settings' : 'menu-settings');
+    this.renderSettings(box);
   }
 
   updateHudToggleLabel() {
@@ -557,7 +582,6 @@ export class UI {
       store.set(START_KEY, '');
       location.reload();
     });
-    $('acc-cloud').addEventListener('change', (e) => { this.click(); acc().setCloud(e.target.checked); });
     const search = async () => {
       const q = $('fr-search').value.trim();
       if (q.length < 2) { setHTML($('fr-results'), '<div class="fr-empty">Type at least 2 letters of their name.</div>'); return; }
@@ -595,7 +619,8 @@ export class UI {
   async createAccount(pre) {
     if (!await this.emailAct(pre, (api, e, p) => api.saveToEmail(e, p))) return false;
     this.say(pre + '-msg', 'Account created. Your progress is now saved online.', 'ok');
-    this.game.account.setCloud(true);
+    this.game.account.markDirty();
+    this.game.account.saveNow();
     store.set(START_KEY, 'login');
     return true;
   }
@@ -650,7 +675,7 @@ export class UI {
     const a = this.game.account;
     setHTML($('fr-results'), (this.found || []).map((p) => {
       const note = p.note || (a.friends.includes(p.uid) ? 'Friend' : (a.sent || []).some((r) => r.to === p.uid && r.status === 'pending') ? 'Request sent' : '');
-      return `<div class="fr-row"><b>${esc(p.name)}</b><i>Level ${esc(p.level)}</i>${note ? `<i>${esc(note)}</i>` : `<button class="primary-btn" data-act="add" data-id="${esc(p.uid)}">Add</button>`}</div>`;
+      return `<div class="fr-row"><b>${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}<i>Level ${esc(p.level)}</i>${note ? `<i>${esc(note)}</i>` : `<button class="primary-btn" data-act="add" data-id="${esc(p.uid)}">Add</button>`}</div>`;
     }).join('') || `<div class="fr-empty">${a.cloudAvailable ? 'No players found with that name.' : 'Can\'t connect right now. Try again in a moment.'}</div>`);
   }
 
@@ -663,7 +688,7 @@ export class UI {
       if (rc && !here && !inLobby) tail += `<button class="primary-btn" data-act="join" data-id="${esc(rc)}">Join</button>`;
       if (on && !here) tail += Date.now() - (this.invited.get(uid) || 0) < 15000 ? '<i>Invited</i>' : `<button class="ghost-btn" data-act="invite" data-id="${id}">Invite</button>`;
       if (!inLobby) tail += this.removing === uid ? `<button class="ghost-btn danger" data-act="remove-yes" data-id="${id}">Remove?</button>` : `<button class="ghost-btn" data-act="remove" data-id="${id}" aria-label="Remove friend">✕</button>`;
-      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
+      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
     }).join('');
   }
 
@@ -676,18 +701,20 @@ export class UI {
     if (this.showing('account')) {
       const nm = $('acc-name');
       if (document.activeElement !== nm) nm.value = nm.value || a.name;
-      $('acc-cloud').checked = a.cloudOn;
-      $('acc-cloud').disabled = !a.cloudAvailable;
       $('acc-status').textContent = a.status;
       $('acc-email-box').classList.toggle('hidden', !a.authApi);
       if (a.authApi) {
         const em = a.authApi.email();
-        $('acc-email-state').textContent = em ? 'Logged in as ' + em : 'You are playing as a guest, so your progress is only on this device. Create an account to keep it and play anywhere.';
+        $('acc-email-state').textContent = em ? 'Logged in as ' + em : 'You are playing as a guest, so your progress can be lost if you clear this browser. Create an account to keep it and play anywhere.';
         $('acc-email-form').classList.toggle('hidden', !!em);
         $('em-out').classList.toggle('hidden', !em);
       }
       const pr = this.game.profile;
-      setHTML($('acc-card'), [['Level', pr.level], ['Kills', pr.data.kills], ['Wins', pr.data.wins]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(''));
+      setHTML($('acc-card'), [['Level', pr.level], ['Kills', pr.data.kills], ['Wins', pr.data.wins], ['Matches', pr.data.matches]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(''));
+      const sk = this.game.skill;
+      setHTML($('acc-rank'), sk.rank >= 0
+        ? `<span>Skill rank</span><b class="sk sk${sk.rank}">${skillLabel(sk.rank)}</b><p>You play best against ${skillLabel(sk.rank)} bots. Everyone can see this rank on your profile. ${sk.rank < 3 ? 'Play well and it goes up.' : 'This is the highest rank.'}</p>`
+        : `<span>Skill rank</span><b class="sk">Not ranked yet</b><p>Finish ${PLACEMENT - sk.games} more match${PLACEMENT - sk.games === 1 ? '' : 'es'} against bots to get your rank.</p>`);
     }
     if (this.showing('social')) {
       setHTML($('fr-requests'), a.incoming.map((r) => `<div class="fr-row req"><b>${esc(r.fromName || 'Player')}</b><button class="primary-btn" data-act="accept" data-id="${esc(r.id)}">Accept</button><button class="ghost-btn" data-act="decline" data-id="${esc(r.id)}">Decline</button></div>`).join(''));
@@ -767,7 +794,7 @@ export class UI {
     const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty;
 
     // players
-    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}` +
+    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
@@ -787,8 +814,9 @@ export class UI {
       setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
       this.seg($('on-limit'), [10, 20, 30, 50].map((n) => [n, n + ' kills']), limit, (v) => set({ limit: +v }));
-      this.seg($('on-bots'), [[0, 'None'], [4, '4'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
-      this.seg($('on-bdiff'), Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]), bd, (v) => set({ bd: v }));
+      this.seg($('on-bots'), [[0, 'None'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
+      this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
+      this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
       setHTML($('on-cfg-view'), `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p><p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
@@ -887,10 +915,13 @@ export class UI {
     $('go-stats').innerHTML = rows.map(([k, v]) => `<div class="go-stat"><span>${k}</span><b>${v}</b></div>`).join('');
     const r = g.lastResult;
     const unlocked = r ? r.gained.flatMap((x) => x.unlocks.map((u) => u.label)) : [];
-    $('go-xp').innerHTML = !r ? '' : `<div class="xl"><span>Kills and medals</span><b>+${Math.max(0, r.killXp).toLocaleString()} XP</b></div>
+    const sk = g.skill, move = r && r.rankMove;
+    const skillLine = !g.botLevel || !r ? '' : move ? `<div class="newu">${move === 'placed' ? 'You are ranked' : move === 'up' ? 'Rank up! You are now' : 'Your rank is now'} ${this.skillTag(sk.rank)}</div>`
+      : sk.rank < 0 ? `<div class="xl"><span>Finding your skill rank</span><b>${sk.games} of ${PLACEMENT} matches</b></div>` : '';
+    $('go-xp').innerHTML = !r ? '' : r.practice ? `<div>No XP or gun kills this time: these bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to level up.</div>${skillLine}` : `<div class="xl"><span>Kills and medals</span><b>+${Math.max(0, r.killXp).toLocaleString()} XP</b></div>
         <div class="xl"><span>${win ? 'Win' : 'Match'} bonus</span><b>+${r.bonus.toLocaleString()} XP</b></div>
         ${r.levelAfter > r.levelBefore ? `<div class="xl"><span>Level up!</span><b>${r.levelBefore} → ${r.levelAfter}</b></div>` : ''}
-        ${unlocked.length ? `<div class="newu">Unlocked: ${unlocked.slice(0, 12).join(', ')}${unlocked.length > 12 ? '…' : ''}</div>` : ''}`;
+        ${unlocked.length ? `<div class="newu">Unlocked: ${unlocked.slice(0, 12).join(', ')}${unlocked.length > 12 ? '…' : ''}</div>` : ''}${skillLine}`;
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
     this.over.classList.remove('hidden');
   }

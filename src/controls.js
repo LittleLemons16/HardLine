@@ -150,7 +150,7 @@ export class Controls {
       e.preventDefault();
       if (this.editing) return;
       if (!this.active) return;
-      for (const t of e.changedTouches) this.lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      for (const t of e.changedTouches) this.lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY, t: performance.now(), far: 0 });
     }, opts);
 
     root.querySelectorAll('[data-action]').forEach((btn) => {
@@ -180,6 +180,7 @@ export class Controls {
           const p = this.lookTouches.get(t.identifier);
           this.lookDX += (t.clientX - p.x);
           this.lookDY += (t.clientY - p.y);
+          p.far += Math.abs(t.clientX - p.x) + Math.abs(t.clientY - p.y);
           p.x = t.clientX; p.y = t.clientY;
           handled = true;
         } else if (this.buttonTouches.has(t.identifier)) {
@@ -202,9 +203,12 @@ export class Controls {
           this.moveX = 0; this.moveY = 0;
           this.joy.sprint = false;
           this.joyBase.classList.remove('active', 'sprint');
-          this.joyBase.style.transform = '';
+          this.game.applyHudLayout();
           this.joyKnob.style.transform = 'translate(-50%, -50%)';
         }
+        // tap to aim: a quick tap that did not turn the view
+        const lk = this.lookTouches.get(t.identifier);
+        if (lk && lk.t && e.type === 'touchend' && this.game.settings.tapAim && this.active && performance.now() - lk.t < 230 && lk.far < 12) this.touchAds = !this.touchAds;
         this.lookTouches.delete(t.identifier);
         const b = this.buttonTouches.get(t.identifier);
         if (b) {
@@ -223,7 +227,7 @@ export class Controls {
     window.addEventListener('touchcancel', end, opts);
   }
 
-  joyRadius() { return 58 * (this.game.settings.btnScale || 1); }
+  joyRadius() { return this.joyBase.offsetWidth / 2 || 58; }
 
   _updateJoy() {
     const R = this.joyRadius();
@@ -256,7 +260,7 @@ export class Controls {
   _buttonDown(action) {
     switch (action) {
       case 'fire': case 'fire2': this.touchFire++; this.firePressed = true; break;
-      case 'ads': this.touchAds = !this.touchAds; break;
+      case 'ads': this.touchAds = this.game.settings.touchAdsHold ? true : !this.touchAds; break;
       case 'jump': this.jumpPressed = true; break;
       case 'crouch': this.crouchPressed = true; break;
       case 'reload': this.reloadPressed = true; break;
@@ -271,6 +275,7 @@ export class Controls {
   }
 
   _buttonUp(action) {
+    if (action === 'ads' && this.game.settings.touchAdsHold) this.touchAds = false;
     if (action === 'leanl') this.touchLeanL = false;
     if (action === 'leanr') this.touchLeanR = false;
     if (action === 'fire' || action === 'fire2') this.touchFire = Math.max(0, this.touchFire - 1);

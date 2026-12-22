@@ -51,8 +51,8 @@ function pickBotWeapon() {
   return 'ar';
 }
 
-const NAMES = ['Razor', 'Havoc', 'Nomad', 'Bishop', 'Kestrel', 'Ronin', 'Sable', 'Draco', 'Talon', 'Wolfe', 'Vandal', 'Cipher'];
-const ALLY_NAMES = ['Hawk', 'Mercer', 'Juno', 'Brick', 'Echo', 'Saber', 'Atlas', 'Rook'];
+const NAMES = ['Razor', 'Havoc', 'Nomad', 'Bishop', 'Kestrel', 'Ronin', 'Sable', 'Draco', 'Talon', 'Wolfe', 'Vandal', 'Cipher', 'Onyx', 'Viper', 'Drifter', 'Mantis'];
+const ALLY_NAMES = ['Hawk', 'Mercer', 'Juno', 'Brick', 'Echo', 'Saber', 'Atlas', 'Rook', 'Falcon', 'Miller', 'Ivy', 'Tank', 'Delta', 'Piper', 'Bear', 'Scout'];
 const RADIUS = 0.35, HEIGHT = 1.8, STEP = 0.45;
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -153,7 +153,9 @@ class NavGrid {
     return out.set(this.cx(i), this.height[k], this.cz(j));
   }
 
-  findPath(start, goal) {
+  // `heat` (optional) makes ground that teammates already cover cost more, so squads split up
+  // and use every route instead of walking in a line.
+  findPath(start, goal, heat = null) {
     if (start < 0 || goal < 0) return null;
     if (start === goal) return [goal];
     const n = this.valid.length;
@@ -200,13 +202,13 @@ class NavGrid {
       if (this.closed[k] === it) continue;
       this.closed[k] = it;
       if (k === goal) break;
-      if (++expanded > 4000) return null;
+      if (++expanded > 9000) return null;
       const nb = this.neighbors[k];
       if (!nb) continue;
       for (let q = 0; q < nb.length; q += 2) {
         const nk = nb[q];
         if (this.closed[nk] === it) continue;
-        const ng = this.g[k] + nb[q + 1];
+        const ng = this.g[k] + nb[q + 1] * (heat ? 1 + heat[nk] : 1);
         if (this.stamp[nk] !== it || ng < this.g[nk]) {
           this.stamp[nk] = it;
           this.g[nk] = ng;
@@ -496,7 +498,7 @@ class Bot {
     const nav = this.mgr.nav;
     const s = nav.nearest(this.pos.x, this.pos.z, this.pos.y);
     const g = nav.nearest(target.x, target.z, target.y);
-    const path = nav.findPath(s, g);
+    const path = nav.findPath(s, g, this.state === 'cover' || this.state === 'engage' ? null : this.mgr.teamHeat(this));
     this.path = path;
     this.pathIdx = path && path.length > 1 ? 1 : 0;
     this.repathTimer = 1.5 + Math.random();
@@ -560,14 +562,24 @@ class Bot {
     const game = this.game;
     if (game.time - (this.lastCallout || -10) < 2.5 || (this.skill.iq ?? 0.5) < 0.3) return;
     this.lastCallout = game.time;
+    // only the closest free teammate comes to help, and from the side
+    let help = null, hd = 32;
     for (const f of this.mgr.friendsOf(this.team)) {
-      if (f === this || f.isPlayer || !f.alive || f.remote || f.seeing || f.state === 'cover') continue;
-      if (Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z) > 40) continue;
-      f.lastKnown.set(enemy.pos.x + (Math.random() - 0.5) * 4, enemy.pos.y, enemy.pos.z + (Math.random() - 0.5) * 4);
-      f.hasLastKnown = true;
-      f.alert = Math.max(f.alert, 4);
-      if (f.state === 'patrol') f.setState('chase');
+      if (f === this || f.isPlayer || !f.alive || f.remote || f.seeing || f.state !== 'patrol') continue;
+      const d = Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z);
+      if (d < hd) { hd = d; help = f; }
     }
+    if (!help || this.mgr.chasers(enemy.pos, this.team, help) >= 2) return;
+    help.investigate(enemy.pos.x + (Math.random() - 0.5) * 4, enemy.pos.y, enemy.pos.z + (Math.random() - 0.5) * 4, true);
+  }
+
+  // Go and look at a spot, straight at it or circling round to one side.
+  investigate(x, y, z, side) {
+    this.lastKnown.set(x, y, z);
+    this.hasLastKnown = true;
+    this.alert = Math.max(this.alert, 4);
+    if (this.state === 'patrol') this.setState('chase');
+    if (side && !this.flankPoint) { this.pickFlank(); this.path = null; }
   }
 
   // ---- remote (human) players: driven by network presence
@@ -698,23 +710,24 @@ class Bot {
         let target = -1;
         const roll = Math.random();
         const hostiles = this.mgr.hostilesOf(this.team);
-        if (roll < 0.45 && hostiles.length) {
-          // hunt: head toward the area of a random opponent
-          const h = hostiles[(Math.random() * hostiles.length) | 0];
+        if (roll < (game.modes.zone ? 0.2 : this.mgr.nav.validList.length > 5000 ? 0.62 : 0.42) && hostiles.length) {
+          // hunt: head toward the area of an opponent nobody else is after
+          let h = hostiles[(Math.random() * hostiles.length) | 0];
+          for (let i = 0; i < 3 && this.mgr.chasers(h.pos, this.team, this); i++) h = hostiles[(Math.random() * hostiles.length) | 0];
           const a = Math.random() * Math.PI * 2, r = rand(4, 18);
           target = nav.nearest(h.pos.x + Math.cos(a) * r, h.pos.z + Math.sin(a) * r);
-        } else if (roll < 0.8 && game.modes.zone) {
+        } else if (roll < 0.75 && game.modes.zone) {
           // hardpoint: contest the zone
           const z = game.modes.zone;
-          target = nav.nearest(z.x + (Math.random() - 0.5) * 9, z.z + (Math.random() - 0.5) * 9);
-        } else if (roll < 0.55 && this.team === 'blue' && game.player.alive &&
-          Math.hypot(game.player.pos.x - this.pos.x, game.player.pos.z - this.pos.z) > 14) {
-          // allies like to push up alongside the player
+          target = nav.nearest(z.x + (Math.random() - 0.5) * 16, z.z + (Math.random() - 0.5) * 16);
+        } else if (roll > 0.92 && this.team === 'blue' && game.player.alive && !this.mgr.allies.some((f) => f !== this && f.escort && f.alive)) {
+          // one ally at a time pushes up with the player, off to one side
           const p = game.player.pos;
-          const a = Math.random() * Math.PI * 2, r = rand(4, 10);
+          const a = Math.random() * Math.PI * 2, r = rand(9, 16);
           target = nav.nearest(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
+          this.escort = true;
         }
-        if (target < 0) target = nav.validList[(Math.random() * nav.validList.length) | 0];
+        if (target < 0) { target = this.mgr.openGround(this); this.escort = false; }
         // Kill Confirmed: go and collect the dog tags that score for this team
         const tags = game.modes.tags;
         if (tags && tags.length && (diff.iq ?? 0.5) > 0.25 && Math.random() < 0.85) {
@@ -730,7 +743,7 @@ class Bot {
         for (let tries = 0; tries < 3 && target >= 0 && (diff.iq ?? 0.5) > 0.4; tries++) {
           const q = nav.pos(target, this._v3);
           if (!this.mgr.dangerNear(q.x, q.z, this.team)) break;
-          target = nav.validList[(Math.random() * nav.validList.length) | 0];
+          target = this.mgr.openGround(this);
         }
         if (target >= 0) this.setPathTo(nav.pos(target, this._target));
       }
@@ -811,6 +824,23 @@ class Bot {
         const mdx = this.pos.x - m.pos.x, mdz = this.pos.z - m.pos.z;
         if (Math.hypot(mdx, mdz) < 11 && (diff.iq ?? 0.5) > 0.2) { desired.set(mdx, 0, mdz); speed = 6.2; faceYaw = null; this.path = null; break; }
       }
+    }
+
+    // keep a few metres between teammates on the move
+    if (speed > 0 && this.state !== 'engage' && (desired.x || desired.z)) {
+      const n = Math.hypot(desired.x, desired.z);
+      let ax = desired.x / n, az = desired.z / n;
+      for (const f of this.mgr.bots) {
+        if (f === this || !f.alive || f.team !== this.team) continue;
+        const ox = this.pos.x - f.pos.x, oz = this.pos.z - f.pos.z, d = Math.hypot(ox, oz);
+        if (d < 5 && d > 0.05) {
+          ax += (ox / d) * (1 - d / 5) * 0.8; az += (oz / d) * (1 - d / 5) * 0.8;
+          // the one behind hangs back instead of trailing on someone's heels
+          if ((desired.x * -ox + desired.z * -oz) / (n * d) > 0.6) speed *= 0.8;
+        }
+      }
+      const m = Math.hypot(ax, az) || 1;
+      if (this.mgr.nav.segmentWalkable(this.pos.x, this.pos.z, this.pos.y, this.pos.x + (ax / m) * 1.2, this.pos.z + (az / m) * 1.2)) desired.set(ax, 0, az);
     }
 
     // ----- movement -----
@@ -1164,16 +1194,80 @@ export class AIManager {
   }
 
   notifyNoise(pos, radius, team = 'blue') {
+    const near = [];
     for (const b of this.bots) {
       if (!b.alive || b.seeing || b.team === team) continue;
       const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z);
       if (d > radius) continue;
-      b.lastKnown.set(pos.x + (Math.random() - 0.5) * d * 0.15, pos.y, pos.z + (Math.random() - 0.5) * d * 0.15);
-      b.hasLastKnown = true;
-      b.alert = Math.max(b.alert, 4);
-      if (b.state === 'patrol') b.setState('chase');
-      else if (b.state === 'chase') b.repathTimer = 0;
+      if (b.state === 'chase' && Math.hypot(b.lastKnown.x - pos.x, b.lastKnown.z - pos.z) < 14) { b.alert = Math.max(b.alert, 4); continue; }
+      near.push([d, b]);
     }
+    if (!near.length) return;
+    // the two closest go and check it out, the rest keep covering their own part of the map
+    near.sort((p, q) => p[0] - q[0]);
+    let n = this.chasers(pos, near[0][1].team);
+    for (const [d, b] of near) {
+      if (n >= 2) break;
+      b.investigate(pos.x + (Math.random() - 0.5) * d * 0.15, pos.y, pos.z + (Math.random() - 0.5) * d * 0.15, n > 0);
+      n++;
+    }
+  }
+
+  // How many of this team are already heading for (or fighting at) a spot.
+  chasers(pos, team, not = null) {
+    let n = 0;
+    for (const b of this.bots) {
+      if (b === not || !b.alive || b.team !== team || b.state === 'patrol') continue;
+      if (b.hasLastKnown && Math.hypot(b.lastKnown.x - pos.x, b.lastKnown.z - pos.z) < 12) n++;
+    }
+    return n;
+  }
+
+  // Extra walking cost around teammates and along the routes they are taking.
+  teamHeat(bot) {
+    const nav = this.nav, size = nav.valid.length;
+    if (!this._heat || this._heat.length !== size) { this._heat = new Float32Array(size); this._hot = []; }
+    const heat = this._heat, hot = this._hot;
+    for (const k of hot) heat[k] = 0;
+    hot.length = 0;
+    const add = (k, r, v) => {
+      const i = k % nav.nx, j = (k / nav.nx) | 0;
+      for (let y = Math.max(0, j - r); y <= Math.min(nav.nz - 1, j + r); y++) {
+        for (let x = Math.max(0, i - r); x <= Math.min(nav.nx - 1, i + r); x++) {
+          const q = nav.idx(x, y);
+          if (!heat[q]) hot.push(q);
+          heat[q] = Math.min(3, heat[q] + v);
+        }
+      }
+    };
+    for (const f of this.bots) {
+      if (f === bot || !f.alive || f.team !== bot.team || f.remote) continue;
+      const k = nav.nearest(f.pos.x, f.pos.z, f.pos.y);
+      if (k >= 0) add(k, 3, 1.2);
+      if (f.path) for (let i = f.pathIdx; i < f.path.length; i += 3) add(f.path[i], 2, 0.5);
+    }
+    return heat;
+  }
+
+  // A patrol spot away from where teammates are and where they are heading.
+  openGround(bot) {
+    const nav = this.nav, v = this._v, mates = [];
+    for (const f of this.bots) {
+      if (f === bot || !f.alive || f.team !== bot.team) continue;
+      mates.push(f.pos.x, f.pos.z);
+      if (f.path && f.path.length) { nav.pos(f.path[f.path.length - 1], v); mates.push(v.x, v.z); }
+    }
+    let best = -1, bestScore = -Infinity;
+    for (let n = 0; n < 14; n++) {
+      const k = nav.validList[(Math.random() * nav.validList.length) | 0];
+      nav.pos(k, v);
+      let gap = 26;
+      for (let i = 0; i < mates.length; i += 2) gap = Math.min(gap, Math.hypot(mates[i] - v.x, mates[i + 1] - v.z));
+      const far = Math.hypot(v.x - bot.pos.x, v.z - bot.pos.z);
+      const score = gap - Math.max(0, far - 45) * 0.35 - (far < 10 ? 12 : 0) + Math.random() * 5;
+      if (score > bestScore) { bestScore = score; best = k; }
+    }
+    return best;
   }
 
   findCoverNode(bot) {

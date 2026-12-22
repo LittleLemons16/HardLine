@@ -97,45 +97,51 @@ const reachEase = (t) => { const e = t * t * (3 - 2 * t); return e + (ease(Math.
 
 // ---------------------------------------------------------------- timelines
 // gun rows: [t, x, y, z, rx, ry, rz]. mag rows: [t, along, x, y, z, rx, rz] (along = down the magazine's own axis)
-const OUT = [0.12, -0.02, -0.02, 0.0, 0.1, 0.05], FAR = [0.1, -0.12, -0.26, 0.11, 0.5, 0.2];
+const OUT = [0.12, -0.02, -0.02, 0.01, 0.1, 0.05], FAR = [0.1, -0.13, -0.36, 0.13, 0.75, 0.3];
 // squeezes a tactical timeline into the first part of an empty reload
 const at = (k, r) => r.map((x) => [x[0] * k, ...x.slice(1)]);
 
+// The gun is never still: it rises to be worked on, jerks as the magazine is stripped, sinks while
+// the hand is away at the pouch, comes back up to meet the fresh magazine and rides up as it seats.
+const WORK = [
+  [0, 0, 0, 0, 0, 0, 0], [0.11, -0.03, 0.04, 0.03, 0.26, -0.05, -0.4], [0.17, -0.034, 0.052, 0.036, 0.34, -0.09, -0.62], [0.2, -0.034, 0.04, 0.036, 0.29, -0.08, -0.58], [0.25, -0.03, 0.066, 0.034, 0.37, -0.07, -0.66],
+  [0.37, -0.018, 0.026, 0.022, 0.19, 0.0, -0.42], [0.5, -0.036, 0.05, 0.04, 0.31, -0.07, -0.58], [0.6, -0.036, 0.054, 0.042, 0.34, -0.1, -0.68], [0.665, -0.034, 0.048, 0.04, 0.31, -0.09, -0.64], [0.715, -0.032, 0.074, 0.034, 0.4, -0.07, -0.58], [0.79, -0.028, 0.05, 0.03, 0.29, -0.05, -0.46], [0.87, -0.014, 0.022, 0.014, 0.12, -0.02, -0.16], [1, 0, 0, 0, 0, 0, 0]
+];
 function magTimeline(o) {
-  const { empty, rock = 0, cut } = o, k = empty ? cut : 1;
-  const mag = [[0, 0, 0, 0, 0, 0, 0], [0.19, 0, 0, 0, 0, 0, 0]];
-  if (empty && !o.held) mag.push([0.2, 0.0, 0, 0, 0, 0.0, 0], [0.24, 0.05, 0, 0, 0, 0.02 + rock, 0], [0.29, 0.17, 0, -0.03, -0.01, 0.2 + rock, 0.1], [0.35, 0.3, 0.02, -0.32, -0.02, 0.7 + rock, 0.35]);
-  else mag.push([0.235, 0.012, 0, 0, 0, rock * 0.8, 0], [0.31, ...[OUT[0], OUT[1], OUT[2], OUT[3], OUT[4] + rock, OUT[5]]], [0.41, ...FAR]);
-  mag.push([0.435, ...FAR], [0.6, 0.085, -0.012, -0.012, rock ? -0.018 : 0.004, 0.12 + rock * 1.1, 0.04], [0.69, 0.05, 0, 0, 0, 0.02 + rock, 0], [0.735, 0.034, 0, 0, 0, rock * 0.9, 0], [0.785, 0, 0, 0, 0, 0, 0]);
-  const drop = empty && !o.held;
-  const left = drop ? [[0, 'home', 0], [0.08, 'home', 0], [0.31, 'pouch', 0.5], [0.4, 'pouch', 0.5]] : [[0, 'home', 0], [0.05, 'home', 0], [0.17, 'mag', 0.7], [0.21, 'mag', 0], [0.408, 'mag', 0], [0.418, 'pouch', 0.2], [0.426, 'pouch', 0.2]];
-  left.push([0.435, 'mag', 0], [0.785, 'mag', 0]);
-  if (o.tap) left.push([0.79, 'mag', 0.5], [0.82, 'tapOff', 0.2], [0.837, 'tap', 0], [0.85, 'tap', 0.1]);
-  if (!empty) left.push([0.85 + (o.tap ? 0.03 : 0), 'mag', 0.6], [0.97, 'home', 0]);
-  const gun = o.gun || [[0, 0, 0, 0, 0, 0, 0], [0.15, -0.03, 0.045, 0.0, 0.3, -0.06, -0.5], [0.24, -0.028, 0.055, 0.0, 0.36, -0.08, -0.6], [0.31, -0.03, 0.062, 0.0, 0.3, -0.06, -0.54], [0.5, -0.035, 0.05, 0.0, 0.28, -0.03, -0.44], [0.69, -0.028, 0.054, 0.0, 0.36, -0.08, -0.6], [0.84, -0.032, 0.046, 0.0, 0.3, -0.05, -0.46], [1, 0, 0, 0, 0, 0, 0]];
-  const events = [[0.2 * k, 'magOut'], [0.7 * k, 'magSlide'], [0.775 * k, 'magIn']];
-  if (o.tap) events.push([0.835 * k, 'slap']);
-  const hideMag = [(drop ? 0.36 : 0.415) * k, 0.43 * k];
-  return { k, gun: at(k, empty ? gun.slice(0, -1) : gun), mag: at(k, mag), left: at(k, left), events, hideMag, seat: 0.785 * k, pull: 0.225 * k };
+  const { empty, rock = 0, cut } = o, k = empty ? cut : 1, drop = empty && !o.held;
+  const mag = [[0, 0, 0, 0, 0, 0, 0]];
+  if (drop) mag.push([0.13, 0, 0, 0, 0, 0, 0], [0.165, 0.045, 0, 0, 0, 0.02 + rock, 0], [0.22, 0.17, 0, -0.04, -0.01, 0.22 + rock, 0.1], [0.3, 0.3, 0.02, -0.4, -0.02, 0.8 + rock, 0.4]);
+  else mag.push([0.18, 0, 0, 0, 0, 0, 0], [0.205, 0.014, 0, 0, 0, rock * 0.85, 0], [0.255, OUT[0], OUT[1], OUT[2], OUT[3], OUT[4] + rock, OUT[5]], [0.35, ...FAR]);
+  mag.push([0.37, ...FAR], [0.5, 0.1, -0.035, -0.035, rock ? -0.03 : 0.016, 0.26 + rock * 1.1, 0.1], [0.575, 0.066, -0.004, -0.004, rock ? -0.012 : 0.003, 0.09 + rock * 1.1, 0.02], [0.625, 0.042, 0, 0, 0, 0.015 + rock, 0], [0.665, 0.034, 0, 0, 0, rock * 0.9, 0], [0.705, 0, 0, 0, 0, 0, 0]);
+  const left = drop ? [[0, 'home', 0], [0.045, 'home', 0.2], [0.24, 'pouch', 0.5], [0.33, 'pouch', 0.3]] : [[0, 'home', 0], [0.035, 'home', 0], [0.145, 'mag', 0.7], [0.18, 'mag', 0], [0.348, 'mag', 0], [0.354, 'pouch', 0.2], [0.362, 'pouch', 0.2]];
+  left.push([0.37, 'mag', 0], [0.7, 'mag', 0]);
+  if (o.tap) left.push([0.725, 'mag', 0.5], [0.765, 'tapOff', 0.2], [0.79, 'tap', 0], [0.805, 'tap', 0.1]);
+  if (!empty) left.push([o.tap ? 0.825 : 0.745, 'mag', 0.6], [0.93, 'home', 0]);
+  const gun = o.gun || (o.tap ? WORK.map((r) => (r[0] === 0.79 ? [0.795, -0.028, 0.066, 0.03, 0.33, -0.05, -0.5] : r[0] === 0.87 ? [0.89, ...r.slice(1)] : r)) : WORK);
+  const events = [[(drop ? 0.145 : 0.19) * k, 'magOut'], [0.63 * k, 'magSlide'], [0.697 * k, 'magIn']];
+  if (o.tap) events.push([0.785 * k, 'slap']);
+  const hideMag = [(drop ? 0.31 : 0.352) * k, 0.368 * k];
+  // empty: whatever comes next takes over from the seated magazine
+  return { k, gun: at(k, empty ? gun.filter((r) => r[0] < 0.8) : gun), mag: at(k, mag), left: at(k, left), events, hideMag, seat: 0.705 * k, pull: (drop ? 0.15 : 0.2) * k };
 }
 const finish = (tl, extra) => { if (extra.gun) tl.gun.push(...extra.gun); if (extra.left) tl.left.push(...extra.left); if (extra.events) tl.events.push(...extra.events); return Object.assign(tl, { charge: extra.charge, right: extra.right, slide: extra.slide, bolt: extra.bolt, rackRot: extra.rackRot }); };
 
 const TIMELINES = {
   // press the bolt catch with the support hand after a fresh magazine
   ar(empty) {
-    const t = magTimeline({ empty, cut: 0.84, tap: !empty });
+    const t = magTimeline({ empty, cut: 0.92, tap: !empty });
     if (!empty) return t;
     return finish(t, { left: [[0.7, 'mag', 0.6], [0.775, 'slap', 0.7], [0.8, 'slap', 0.2], [0.83, 'slap', 0.6], [0.97, 'home', 0]], gun: [[0.78, -0.035, 0.035, 0.0, 0.22, -0.04, -0.3], [0.81, -0.03, 0.026, 0.004, 0.19, -0.05, -0.36], [1, 0, 0, 0, 0, 0, 0]], events: [[0.79, 'boltFwd']], charge: null });
   },
   // rock the magazine in, then work the handle on the right with the firing hand
   ak(empty) {
-    const t = magTimeline({ empty, cut: 0.74, rock: 0.42, held: true });
+    const t = magTimeline({ empty, cut: 0.83, rock: 0.42, held: true });
     if (!empty) return t;
     return finish(t, { left: [[0.64, 'mag', 0.6], [0.74, 'home', 0], [1, 'home', 0]], right: [[0, 'home', 0], [0.66, 'home', 0], [0.765, 'rack', 0.4], [0.79, 'rack', 0], [0.845, 'rack', 0], [0.862, 'rack', 0.8], [0.96, 'home', 0]], charge: [0.785, 0, 0.84, 1, 0.852, 1, 0.878, 0], gun: [[0.74, -0.06, 0.02, 0.0, 0.14, 0.12, 0.26], [0.79, -0.065, 0.022, 0.0, 0.16, 0.14, 0.34], [0.845, -0.055, 0.016, 0.03, 0.12, 0.08, 0.4], [0.885, -0.05, 0.014, -0.004, 0.11, 0.05, 0.22], [1, 0, 0, 0, 0, 0, 0]], events: [[0.8, 'boltBack'], [0.868, 'boltFwd']] });
   },
   // left-side handle pulled with the support hand
   left(empty) {
-    const t = magTimeline({ empty, cut: 0.76 });
+    const t = magTimeline({ empty, cut: 0.85 });
     if (!empty) return t;
     return finish(t, { rackRot: 'side', left: [[0.65, 'mag', 0.6], [0.77, 'rack', 0.4], [0.795, 'rack', 0], [0.855, 'rack', 0], [0.872, 'rack', 0.9], [0.97, 'home', 0]], charge: [0.79, 0, 0.848, 1, 0.86, 1, 0.885, 0], gun: [[0.77, -0.03, 0.03, 0.0, 0.16, -0.12, -0.24], [0.85, -0.022, 0.022, 0.03, 0.13, -0.09, -0.3], [0.89, -0.024, 0.024, -0.006, 0.14, -0.08, -0.2], [1, 0, 0, 0, 0, 0, 0]], events: [[0.805, 'boltBack'], [0.875, 'boltFwd']] });
   },
@@ -148,7 +154,7 @@ const TIMELINES = {
   // lock the bolt open first, swap, then slap the handle down
   hk(empty) {
     if (!empty) return magTimeline({ empty, held: true });
-    const t = magTimeline({ empty, cut: 0.72, held: true }), s = 0.16, sh = (r) => r.map((x) => (x[0] ? [s + x[0] * 0.93, ...x.slice(1)] : x));
+    const t = magTimeline({ empty, cut: 0.8, held: true }), s = 0.16, sh = (r) => r.map((x) => (x[0] ? [s + x[0] * 0.93, ...x.slice(1)] : x));
     t.mag = sh(t.mag); t.left = sh(t.left).slice(3); t.gun = sh(t.gun).slice(1); t.events = t.events.map(([a, b]) => [s + a * 0.93, b]); t.hideMag = t.hideMag.map((a) => s + a * 0.93); t.seat = s + t.seat * 0.93; t.pull = s + t.pull * 0.93;
     t.left.unshift([0, 'home', 0], [0.075, 'rack', 0.3], [0.095, 'rack', 0], [0.15, 'rack', 0], [0.175, 'rack', 0.6]);
     t.gun.unshift([0, 0, 0, 0, 0, 0, 0], [0.09, -0.02, 0.03, 0.0, 0.18, -0.1, -0.22], [0.15, -0.016, 0.022, 0.028, 0.14, -0.08, -0.28]);
@@ -156,23 +162,67 @@ const TIMELINES = {
   },
   // magazine sits behind the grip, so the whole gun comes up and forward
   bullpup(empty) {
-    const gun = [[0, 0, 0, 0, 0, 0, 0], [0.16, -0.05, 0.085, -0.12, 0.42, -0.02, -0.55], [0.25, -0.05, 0.1, -0.125, 0.48, -0.04, -0.65], [0.32, -0.05, 0.108, -0.12, 0.42, -0.02, -0.58], [0.5, -0.05, 0.09, -0.12, 0.4, 0.0, -0.48], [0.7, -0.05, 0.1, -0.125, 0.48, -0.04, -0.65], [0.85, -0.05, 0.085, -0.11, 0.4, -0.02, -0.5], [1, 0, 0, 0, 0, 0, 0]];
-    const t = magTimeline({ empty, cut: 0.77, gun, tap: !empty });
+    const gun = [[0, 0, 0, 0, 0, 0, 0], [0.13, -0.05, 0.085, -0.12, 0.42, -0.02, -0.55], [0.18, -0.05, 0.1, -0.12, 0.48, -0.05, -0.68], [0.21, -0.05, 0.088, -0.12, 0.42, -0.04, -0.62], [0.26, -0.05, 0.112, -0.12, 0.5, -0.04, -0.7], [0.37, -0.04, 0.07, -0.1, 0.34, 0.02, -0.44], [0.5, -0.05, 0.095, -0.115, 0.44, -0.03, -0.6], [0.6, -0.05, 0.1, -0.12, 0.48, -0.05, -0.7], [0.715, -0.05, 0.118, -0.12, 0.54, -0.03, -0.6], [0.79, -0.05, 0.085, -0.11, 0.4, -0.02, -0.5], [0.89, -0.025, 0.04, -0.05, 0.18, -0.01, -0.2], [1, 0, 0, 0, 0, 0, 0]];
+    const t = magTimeline({ empty, cut: 0.86, gun, tap: !empty });
     if (!empty) return t;
     return finish(t, { rackRot: 'side', left: [[0.67, 'mag', 0.6], [0.79, 'rack', 0.4], [0.81, 'rack', 0], [0.865, 'rack', 0], [0.882, 'rack', 0.9], [0.975, 'home', 0]], charge: [0.806, 0, 0.858, 1, 0.87, 1, 0.893, 0], gun: [[0.79, -0.03, 0.034, -0.03, 0.18, -0.12, -0.24], [0.86, -0.022, 0.026, 0.004, 0.14, -0.09, -0.3], [0.9, -0.024, 0.028, -0.03, 0.15, -0.08, -0.2], [1, 0, 0, 0, 0, 0, 0]], events: [[0.82, 'boltBack'], [0.885, 'boltFwd']] });
   },
-  // sidearms: wrist turns the grip up, magazine falls free
+  // sidearms: the gun comes up into the eye line and rolls so the open grip faces the free hand,
+  // the magazine drops out by itself, the fresh one is driven home with the palm, and on an
+  // empty gun the thumb lets the slide go
   pistol(empty) {
-    const gun = [[0, 0, 0, 0, 0, 0, 0], [0.14, -0.045, 0.075, -0.03, 0.4, 0.14, -0.34], [0.22, -0.046, 0.09, -0.03, 0.48, 0.14, -0.44], [0.3, -0.045, 0.082, -0.03, 0.42, 0.14, -0.38], [0.52, -0.045, 0.078, -0.03, 0.42, 0.14, -0.34], [0.7, -0.046, 0.084, -0.028, 0.47, 0.14, -0.42], [0.84, -0.04, 0.066, -0.02, 0.36, 0.1, -0.28], [1, 0, 0, 0, 0, 0, 0]];
-    const t = magTimeline({ empty: true, cut: empty ? 0.8 : 1, gun: gun });
-    if (!empty) { t.gun = gun; t.left.push([0.86, 'mag', 0.5], [0.97, 'home', 0]); return t; }
-    return finish(t, { left: [[0.67, 'mag', 0.6], [0.795, 'slide', 0.5], [0.815, 'slide', 0], [0.855, 'slide', 0], [0.868, 'slide', 0.9], [0.97, 'home', 0]], slide: [0, 1, 0.82, 1, 0.85, 1.12, 0.858, 1.12, 0.875, 0], gun: [[0.79, -0.045, 0.045, -0.03, 0.14, 0.16, 0.2], [0.855, -0.04, 0.036, 0.0, 0.1, 0.14, 0.26], [0.885, -0.04, 0.038, -0.04, 0.05, 0.1, 0.14], [1, 0, 0, 0, 0, 0, 0]], events: [[0.862, 'boltFwd']] });
+    const k = empty ? 0.86 : 1;
+    const gun = [[0, 0, 0, 0, 0, 0, 0], [0.09, -0.035, 0.05, 0.035, 0.3, 0.1, -0.3], [0.14, -0.042, 0.066, 0.05, 0.4, 0.14, -0.5], [0.175, -0.042, 0.05, 0.052, 0.32, 0.14, -0.46], [0.25, -0.046, 0.05, 0.06, 0.34, 0.2, -0.36], [0.4, -0.046, 0.062, 0.07, 0.42, 0.22, -0.5], [0.52, -0.046, 0.066, 0.07, 0.45, 0.22, -0.56], [0.6, -0.044, 0.06, 0.066, 0.42, 0.2, -0.52], [0.655, -0.04, 0.09, 0.058, 0.52, 0.18, -0.44], [0.72, -0.036, 0.056, 0.05, 0.34, 0.14, -0.34], [0.85, -0.014, 0.014, 0.018, 0.08, 0.04, -0.1], [1, 0, 0, 0, 0, 0, 0]];
+    const t = {
+      k, seat: 0.645 * k, pull: 0.13 * k, hideMag: [0.27 * k, 0.275 * k], gun: at(k, empty ? gun.slice(0, -2) : gun),
+      mag: at(k, [[0, 0, 0, 0, 0, 0, 0], [0.115, 0, 0, 0, 0, 0, 0], [0.15, 0.05, 0, 0, 0, 0.02, 0], [0.2, 0.19, 0, -0.05, 0, 0.2, 0.08], [0.265, 0.3, 0.02, -0.42, 0, 0.8, 0.3], [0.275, 0.1, -0.12, -0.3, 0.09, 0.5, 0.35], [0.43, 0.135, -0.035, -0.03, 0.02, 0.22, 0.12], [0.52, 0.098, -0.002, -0.002, 0.002, 0.04, 0.01], [0.585, 0.062, 0, 0, 0, 0, 0], [0.61, 0.054, 0, 0, 0, 0, 0], [0.645, 0, 0, 0, 0, 0, 0]]),
+      left: at(k, [[0, 'home', 0], [0.05, 'home', 0.3], [0.2, 'pouch', 0.5], [0.268, 'pouch', 0.2], [0.275, 'mag', 0], [0.59, 'mag', 0], [0.615, 'tap', 0.3], [0.645, 'tap', 0], [0.7, 'tap', 0.15]]),
+      events: [[0.12 * k, 'magOut'], [0.57 * k, 'magSlide'], [0.638 * k, 'magIn']]
+    };
+    if (!empty) { t.left.push([0.9, 'home', 0]); return t; }
+    return finish(t, { left: [[0.77, 'home', 0.1], [0.8, 'home', 0], [1, 'home', 0]], slide: [0, 1, 0.8, 1, 0.812, 0], gun: [[0.76, -0.03, 0.044, 0.045, 0.22, 0.1, -0.16], [0.8, -0.028, 0.042, 0.045, 0.2, 0.09, -0.12], [0.825, -0.026, 0.028, 0.03, 0.11, 0.07, -0.05], [1, 0, 0, 0, 0, 0, 0]], events: [[0.805, 'boltFwd']] });
   },
-  gripmag(empty) {
+  // heavier slides: turned in towards the chest, taken from above and pulled back by hand
+  sling(empty) {
     const t = TIMELINES.pistol(empty);
-    t.slide = null;
-    if (empty) { for (const r of t.left) if (r[1] === 'slide') r[1] = 'rack'; t.rackRot = 'over'; t.charge = [0.815, 0, 0.852, 1, 0.862, 1, 0.882, 0]; t.events.push([0.825, 'boltBack']); }
-    return t;
+    if (!empty) return t;
+    const q = (r) => r.map((x) => [x[0] * 0.9, ...x.slice(1)]), keep = 0.72 * 0.86 * 0.9;
+    t.gun = q(t.gun).filter((r) => r[0] <= keep + 1e-6); t.mag = q(t.mag); t.left = q(t.left).filter((r) => r[0] < 0.55); t.events = t.events.slice(0, 3).map(([a, b]) => [a * 0.9, b]); t.hideMag = t.hideMag.map((a) => a * 0.9); t.seat *= 0.9; t.pull *= 0.9;
+    return finish(t, { left: [[0.7, 'slide', 0.6], [0.735, 'slide', 0], [0.79, 'slide', 0], [0.805, 'slide', 0.9], [0.94, 'home', 0]], slide: [0, 1, 0.74, 1, 0.785, 1.14, 0.797, 1.14, 0.815, 0], gun: [[0.7, -0.05, 0.03, 0.06, 0.12, 0.46, -0.1], [0.74, -0.05, 0.026, 0.055, 0.1, 0.48, -0.06], [0.79, -0.044, 0.024, 0.08, 0.13, 0.46, -0.1], [0.82, -0.044, 0.022, 0.03, 0.03, 0.4, -0.02], [1, 0, 0, 0, 0, 0, 0]], events: [[0.75, 'boltBack'], [0.8, 'boltFwd']] });
+  },
+  // magazine through the grip on a small submachine gun: same hands, but a handle on top
+  gripmag(empty) {
+    const t = TIMELINES.pistol(false);
+    if (!empty) return t;
+    const q = (r) => r.map((x) => [x[0] * 0.86, ...x.slice(1)]);
+    t.k = 0.86; t.gun = q(t.gun.slice(0, -2)); t.mag = q(t.mag); t.left = q(t.left.slice(0, -1)); t.events = t.events.map(([a, b]) => [a * 0.86, b]); t.hideMag = t.hideMag.map((a) => a * 0.86); t.seat *= 0.86; t.pull *= 0.86;
+    return finish(t, { rackRot: 'over', left: [[0.73, 'rack', 0.4], [0.755, 'rack', 0], [0.81, 'rack', 0], [0.825, 'rack', 0.9], [0.95, 'home', 0]], charge: [0.755, 0, 0.8, 1, 0.812, 1, 0.832, 0], gun: [[0.73, -0.04, 0.03, 0.03, 0.12, 0.1, 0.12], [0.8, -0.034, 0.022, 0.055, 0.1, 0.08, 0.16], [0.84, -0.034, 0.024, 0.015, 0.05, 0.06, 0.06], [1, 0, 0, 0, 0, 0, 0]], events: [[0.765, 'boltBack'], [0.82, 'boltFwd']] });
+  },
+  // flat magazine on top of the receiver: hinged up at the back, lifted away over the shoulder
+  topmag(empty) {
+    const k = empty ? 0.8 : 1;
+    const t = {
+      k, seat: 0.7 * k, pull: -1, hideMag: [0.36 * k, 0.385 * k],
+      gun: at(k, [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.03, 0.0, 0.0, 0.06, -0.12, 0.2], [0.2, -0.034, -0.012, 0.0, -0.02, -0.14, 0.28], [0.27, -0.034, -0.02, 0.004, -0.05, -0.16, 0.3], [0.4, -0.024, -0.03, 0.0, 0.02, -0.08, 0.16], [0.54, -0.034, -0.014, 0.004, -0.03, -0.14, 0.26], [0.66, -0.034, -0.012, 0.004, -0.02, -0.12, 0.24], [0.71, -0.032, -0.034, 0.004, -0.09, -0.1, 0.2], [0.78, -0.026, -0.01, 0.0, 0.0, -0.06, 0.12]]),
+      mag: at(k, [[0, 0, 0, 0, 0, 0, 0], [0.18, 0, 0, 0, 0, 0, 0], [0.215, 0, 0, 0.008, 0.006, -0.12, 0], [0.265, 0, -0.03, 0.05, 0.05, -0.3, 0.16], [0.355, 0, -0.26, -0.24, 0.16, -0.5, 0.7], [0.39, 0, -0.26, -0.24, 0.16, -0.5, 0.7], [0.52, 0, -0.03, 0.06, 0.03, -0.26, 0.14], [0.6, 0, -0.002, 0.022, 0.006, -0.13, 0.02], [0.655, 0, 0, 0.012, 0.002, -0.08, 0], [0.7, 0, 0, 0, 0, 0, 0]]),
+      left: at(k, [[0, 'home', 0], [0.035, 'home', 0], [0.145, 'mag', 0.7], [0.18, 'mag', 0], [0.7, 'mag', 0], [0.74, 'mag', 0.6]]),
+      events: [[0.2 * k, 'magOut'], [0.62 * k, 'magSlide'], [0.692 * k, 'magIn']]
+    };
+    if (!empty) { t.left.push([0.93, 'home', 0]); t.gun.push([1, 0, 0, 0, 0, 0, 0]); return t; }
+    return finish(t, { rackRot: 'side', left: [[0.7, 'rack', 0.4], [0.725, 'rack', 0], [0.8, 'rack', 0], [0.815, 'rack', 0.9], [0.95, 'home', 0]], charge: [0.725, 0, 0.785, 1, 0.8, 1, 0.825, 0], gun: [[0.72, -0.03, 0.02, 0.0, 0.14, -0.12, -0.2], [0.79, -0.022, 0.016, 0.03, 0.12, -0.09, -0.26], [0.83, -0.024, 0.018, -0.008, 0.12, -0.08, -0.16], [1, 0, 0, 0, 0, 0, 0]], events: [[0.735, 'boltBack'], [0.812, 'boltFwd']] });
+  },
+  // magazine sticks out to the left: pulled straight out sideways, then the handle on the right
+  sidemag(empty) {
+    const k = empty ? 0.8 : 1;
+    const t = {
+      k, seat: 0.7 * k, pull: -1, hideMag: [0.355 * k, 0.38 * k],
+      gun: at(k, [[0, 0, 0, 0, 0, 0, 0], [0.12, -0.02, 0.03, 0.0, 0.14, -0.06, 0.24], [0.19, -0.014, 0.036, 0.0, 0.16, -0.02, 0.3], [0.23, -0.034, 0.03, 0.0, 0.14, -0.1, 0.22], [0.38, -0.02, 0.014, 0.0, 0.08, -0.04, 0.1], [0.54, -0.02, 0.034, 0.0, 0.16, -0.05, 0.28], [0.66, -0.026, 0.034, 0.0, 0.16, -0.08, 0.27], [0.71, -0.002, 0.034, 0.0, 0.14, 0.03, 0.32], [0.78, -0.016, 0.022, 0.0, 0.1, -0.02, 0.16]]),
+      mag: at(k, [[0, 0, 0, 0, 0, 0, 0], [0.18, 0, 0, 0, 0, 0, 0], [0.205, 0, -0.02, 0, 0, 0, 0], [0.26, 0, -0.1, -0.02, 0.02, 0.1, 0.16], [0.35, 0, -0.2, -0.36, 0.14, 0.3, 0.9], [0.385, 0, -0.2, -0.36, 0.14, 0.3, 0.9], [0.52, 0, -0.1, -0.03, 0.02, 0.06, 0.2], [0.6, 0, -0.05, -0.002, 0.002, 0.0, 0.03], [0.65, 0, -0.03, 0, 0, 0, 0], [0.7, 0, 0, 0, 0, 0, 0]]),
+      left: at(k, [[0, 'home', 0], [0.035, 'home', 0], [0.145, 'mag', 0.7], [0.18, 'mag', 0], [0.7, 'mag', 0], [0.745, 'mag', 0.6]]),
+      events: [[0.19 * k, 'magOut'], [0.62 * k, 'magSlide'], [0.692 * k, 'magIn']]
+    };
+    if (!empty) { t.left.push([0.93, 'home', 0]); t.gun.push([1, 0, 0, 0, 0, 0, 0]); return t; }
+    return finish(t, { left: [[0.72, 'home', 0], [1, 'home', 0]], right: [[0, 'home', 0], [0.62, 'home', 0], [0.735, 'rack', 0.4], [0.76, 'rack', 0], [0.835, 'rack', 0], [0.852, 'rack', 0.8], [0.96, 'home', 0]], charge: [0.755, 0, 0.82, 1, 0.835, 1, 0.862, 0], gun: [[0.74, -0.06, 0.02, 0.0, 0.14, 0.12, 0.26], [0.82, -0.055, 0.016, 0.03, 0.12, 0.08, 0.4], [0.87, -0.05, 0.014, -0.004, 0.11, 0.05, 0.22], [1, 0, 0, 0, 0, 0, 0]], events: [[0.77, 'boltBack'], [0.848, 'boltFwd']] });
   },
   tec(empty) { const t = TIMELINES.left(empty); return t; },
   // open the cover, change the ammunition box, lay the belt, close up
@@ -215,8 +265,8 @@ const TIMELINES = {
   },
   // detachable magazine, then run the bolt with the firing hand
   boltmag(empty) {
-    const t = magTimeline({ empty: true, cut: empty ? 0.72 : 1, held: true });
-    if (!empty) { t.gun.push([1, 0, 0, 0, 0, 0, 0]); t.left.push([0.86, 'mag', 0.6], [0.97, 'home', 0]); return t; }
+    const t = magTimeline({ empty: true, cut: empty ? 0.8 : 1, held: true });
+    if (!empty) { t.gun.push([1, 0, 0, 0, 0, 0, 0]); t.left.push([0.745, 'mag', 0.6], [0.93, 'home', 0]); return t; }
     return finish(t, { left: [[0.62, 'mag', 0.6], [0.72, 'home', 0], [1, 'home', 0]], right: [[0, 'home', 0], [0.62, 'home', 0], [0.735, 'bolt', 0.4], [0.75, 'bolt', 0], [0.93, 'bolt', 0], [0.99, 'home', 0]], bolt: [0.75, 0.83, 0.85, 0.93], gun: [[0.73, -0.03, -0.012, 0.015, 0.08, 0.04, 0.22], [0.83, -0.026, -0.016, 0.04, 0.05, 0.04, 0.28], [0.92, -0.024, -0.012, 0.008, 0.06, 0.03, 0.2], [1, 0, 0, 0, 0, 0, 0]], events: [[0.765, 'boltBack'], [0.91, 'boltFwd']] });
   }
 };
