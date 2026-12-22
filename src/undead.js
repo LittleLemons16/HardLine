@@ -113,7 +113,7 @@ export class UndeadRig {
   // s: { speed, reach (0..1), swipe (0..1 or -1), hand, crawl, climb (0..1), rise (0..1) }
   update(dt, s) {
     const b = this.bones, P = b[B.pelvis], t = (this.t += dt), speed = s.speed || 0;
-    this.run = damp(this.run, sstep(2.4, 4.8, speed), 6, dt); this.move = damp(this.move, sstep(0.1, 0.7, speed), 8, dt); this.reachK = damp(this.reachK, s.reach || 0, 5, dt); this.crawl = damp(this.crawl, s.crawl ? 1 : 0, 7, dt); this.climbK = damp(this.climbK, s.climb ? 1 : 0, 9, dt); this.hit = damp(this.hit, 0, 7, dt);
+    this.run = damp(this.run, sstep(1.8, 3.4, speed), 6, dt); this.move = damp(this.move, sstep(0.1, 0.7, speed), 8, dt); this.reachK = damp(this.reachK, s.reach || 0, 5, dt); this.crawl = damp(this.crawl, s.crawl ? 1 : 0, 7, dt); this.climbK = damp(this.climbK, s.climb ? 1 : 0, 9, dt); this.hit = damp(this.hit, 0, 7, dt);
     const run = this.run, mv = this.move, pn = this.crawl, cb = this.climbK, stride = mix(0.62 + speed * 0.34, 0.8, pn); this.phase = (this.phase + dt * speed / stride) % 1; const ph = this.phase * Math.PI * 2, duty = mix(0.66, 0.40, run), reach = Math.min(0.5, stride * duty / 2), S = Math.sin(ph), limp = this.limp * (1 - run);
     const lean = 0.10 + this.bend + 0.24 * run + this.reachK * 0.10 - this.hit * 0.45, sway = S * mix(0.055, 0.03, run) * mv + Math.sin(t * 1.3) * 0.02;
     P.position.set(sway, PELVIS_Y - 0.05 - run * 0.05 - Math.abs(Math.cos(ph)) * 0.022 * mv - (S > 0 ? limp * 0.07 * S : 0), 0.05 - lean * 0.12); P.quaternion.setFromEuler(_e.set(-lean * 0.35, S * 0.12 * mv, -S * (0.05 + limp * 0.08) * mv, 'YXZ'));

@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
 import { Zombies } from './zombies.js';
+import { ModeLink, r1 } from './modes_net.js';
 
 export const MODES = {
-  zombies: { name: 'Zombies', short: 'ZM', desc: 'Hold out against endless rounds of the undead in Ravenmoor. Earn points, buy guns and perks, open the building up.', obj: Zombies, alone: true },
+  zombies: { name: 'Zombies', short: 'ZM', desc: 'Hold out against endless rounds of the undead. Earn points, buy guns and perks, open the place up.', obj: Zombies, alone: true },
   tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
   hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
   kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
@@ -17,6 +18,10 @@ export const MODES = {
   shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
 };
 export const MODE_ORDER = ['zombies', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+
+// what friends can play against each other online, and what has a leader to keep everyone in step
+export const ONLINE_MODES = ['tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+const LED = ['ctf', 'hardpoint', 'kc'];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
@@ -52,18 +57,22 @@ export class ModeSystem {
   }
 
   get def() { return MODES[this.id] || MODES.tdm; }
+  // in the other modes the score is not a count of kills
+  get killScores() { return !(this.obj && this.obj.noKillScore) && this.id !== 'hardpoint' && this.id !== 'kc'; }
+  get leads() { return !this.link || this.link.lead; }
 
   // Effective score limit for a mode.
   limitFor(id, base) {
     if (id === 'hardpoint') return base * 4;
     const own = MODES[id].limits; if (own) return own[base <= 20 ? 0 : base <= 30 ? 1 : 2];
-    if (id === 'gungame') return Math.max(base, GUN_LADDER.length);
+    if (id === 'gungame') return this.game.online ? GUN_LADDER.length : Math.max(base, GUN_LADDER.length);
     return base;
   }
 
   start(id) {
     this.id = MODES[id] ? id : 'tdm';
     this.clear();
+    this.link = this.game.online && LED.includes(this.id) ? new ModeLink(this) : null; this.tagN = 0;
     this.ladder = 0;
     this.hpTeam = this.hpEnemy = 0;
     this.hpTick = 0;
@@ -73,6 +82,7 @@ export class ModeSystem {
   }
 
   clear() {
+    this.link = null;
     if (this.obj) { this.obj.clear(); this.obj = null; }
     this.hint = '';
     for (const t of this.tags) this.group.remove(t.mesh);
@@ -103,16 +113,19 @@ export class ModeSystem {
       if (!best || score > best.score) best = { p, score };
     }
     const p = best ? best.p : new THREE.Vector3(0, 0, 0);
-    this.zone = { x: p.x, z: p.z, y: p.y };
-    this.zoneObj.position.set(p.x, p.y + 0.06, p.z);
+    this.setZone(p.x, p.y, p.z, first);
     this.zoneTimer = 45;
-    if (!first) g.hud.notify('HARDPOINT MOVED', 'A new zone is live — go go go', 2.4, 'streak');
+  }
+  setZone(x, y, z, quiet) {
+    const g = this.game; this.zone = { x, z, y };
+    this.zoneObj.position.set(x, y + 0.06, z);
+    if (!quiet) g.hud.notify('HARDPOINT MOVED', 'A new zone is live — go go go', 2.4, 'streak');
   }
 
   updateHardpoint(dt) {
-    const g = this.game, z = this.zone;
+    const g = this.game; let z = this.zone;
     this.zoneTimer -= dt;
-    if (this.zoneTimer <= 0) this.moveZone();
+    if (this.zoneTimer <= 0 && this.leads) { this.moveZone(); z = this.zone; }
     let mine = 0, theirs = 0;
     const inZ = (o) => o.alive && Math.hypot(o.pos.x - z.x, o.pos.z - z.z) < ZONE_R && Math.abs(o.pos.y - z.y) < 3;
     if (inZ(g.player)) mine++;
@@ -123,8 +136,8 @@ export class ModeSystem {
     this.hpTick += dt;
     if (this.hpTick >= 1) {
       this.hpTick -= 1;
-      if (state === 1) { this.hpTeam++; if (inZ(g.player)) g.awardXp(5); }
-      else if (state === -1) this.hpEnemy++;
+      if (state === 1) { if (this.leads) this.hpTeam++; if (inZ(g.player)) g.awardXp(5); }
+      else if (state === -1 && this.leads) this.hpEnemy++;
     }
     g.teamScore = this.hpTeam;
     g.enemyScore = this.hpEnemy;
@@ -142,9 +155,11 @@ export class ModeSystem {
     mesh.userData.y0 = mesh.position.y;
     this.group.add(mesh);
     // bots confirm on their own after a short delay; the player must walk over player-side kills
-    const auto = friend ? 3 + Math.random() * 3 : (byPlayerSide ? Infinity : 3 + Math.random() * 3);
-    this.tags.push({ mesh, friend, life: TAG_LIFE, auto, t: 0 });
+    const auto = this.link ? Infinity : friend ? 3 + Math.random() * 3 : (byPlayerSide ? Infinity : 3 + Math.random() * 3);
+    this.tags.push({ n: `${this.link ? this.link.epoch : 0}.${++this.tagN}`, mesh, friend, life: this.link ? TAG_LIFE * 2 : TAG_LIFE, auto, t: 0 });
   }
+
+  bagged(friend) { const g = this.game; if (friend) { g.hud.medal('Kill Denied', 50); g.awardXp(50); } else { g.hud.medal('Kill Confirmed', 100); g.awardXp(100); g.stats.score += 100; } g.audio.uiClick(); }
 
   updateTags(dt) {
     const g = this.game, p = g.player;
@@ -153,15 +168,14 @@ export class ModeSystem {
       t.t += dt; t.life -= dt;
       t.mesh.rotation.y += dt * 3;
       t.mesh.position.y = t.mesh.userData.y0 + Math.sin(t.t * 4) * 0.08;
-      let done = false;
+      let done = false; if (!this.leads) continue;
       for (const b of g.ai.bots) {
-        if (!b.alive || b.remote || Math.hypot(b.pos.x - t.mesh.position.x, b.pos.z - t.mesh.position.z) > 1.7) continue;
+        if (!b.alive || (b.remote && !this.link) || Math.hypot(b.pos.x - t.mesh.position.x, b.pos.z - t.mesh.position.z) > 1.7) continue;
         if (b.team === 'red' && t.friend) { this.kcEnemy++; done = true; break; }
         if (b.team === 'blue' && !t.friend) { this.kcTeam++; done = true; break; }
       }
       if (!done && p.alive && Math.hypot(p.pos.x - t.mesh.position.x, p.pos.z - t.mesh.position.z) < 1.7 && Math.abs(p.pos.y + 0.9 - t.mesh.position.y) < 2) {
-        if (t.friend) { g.hud.medal('Kill Denied', 50); g.awardXp(50); } else { this.kcTeam++; g.hud.medal('Kill Confirmed', 100); g.awardXp(100); g.stats.score += 100; }
-        g.audio.uiClick();
+        if (!t.friend) this.kcTeam++; this.bagged(t.friend);
         done = true;
       } else if (!done && t.t >= t.auto) { if (t.friend) this.kcEnemy++; else this.kcTeam++; done = true; }
       else if (!done && t.life <= 0) done = true;
@@ -174,12 +188,12 @@ export class ModeSystem {
 
   // ---------------------------------------------------------- hooks from Game
   onBotDeath(victim, killer) {
-    if (this.id !== 'kc') return;
+    if (this.id !== 'kc' || !this.leads) return;
     this.dropTag(victim, killer === 'player' || (killer && killer.team === 'blue'));
   }
 
   onPlayerDeath() {
-    if (this.id === 'kc') this.dropTag(this.game.player, false);
+    if (this.id === 'kc' && this.leads) this.dropTag(this.game.player, false);
   }
 
   onPlayerKill() {
@@ -199,6 +213,27 @@ export class ModeSystem {
     g.hud.notify(GUNS[id].name.toUpperCase(), `Weapon ${this.ladder + 1} of ${GUN_LADDER.length}`, 1.6);
   }
 
+  // ---------------------------------------------------------- online
+  // Sides are written down as 0 and 1, because everybody sees their own team as blue.
+  pack() {
+    const g = this.game, my = g.net.mySide(), us = this.id === 'kc' ? this.kcTeam : this.id === 'hardpoint' ? this.hpTeam : g.teamScore, them = this.id === 'kc' ? this.kcEnemy : this.id === 'hardpoint' ? this.hpEnemy : g.enemyScore, o = { s: my ? [them, us] : [us, them] };
+    if (this.zone) o.z = [r1(this.zone.x), r1(this.zone.y), r1(this.zone.z), Math.max(0, Math.ceil(this.zoneTimer))];
+    if (this.id === 'kc') o.g = this.tags.map((t) => [t.n, r1(t.mesh.position.x), r1(t.mesh.userData.y0), r1(t.mesh.position.z), t.friend ? my : 1 - my]);
+    if (this.obj && this.obj.pack) o.f = this.obj.pack(my);
+    return o;
+  }
+  apply(o, first) {
+    const g = this.game, my = g.net.mySide(), us = +o.s[my] || 0, them = +o.s[1 - my] || 0;
+    if (this.id === 'hardpoint') { this.hpTeam = us; this.hpEnemy = them; if (Array.isArray(o.z)) { const [x, y, z, t] = o.z.map(Number); if (Math.hypot(x - this.zone.x, z - this.zone.z) > 0.2) this.setZone(x, y, z, first); this.zoneTimer = t; } }
+    if (this.id === 'kc' && Array.isArray(o.g)) {
+      const p = g.player, up = us > this.kcTeam; this.kcTeam = us; this.kcEnemy = them;
+      for (let i = this.tags.length - 1; i >= 0; i--) { const t = this.tags[i]; if (o.g.some((q) => q[0] === t.n)) continue; const m = t.mesh.position; if (p.alive && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < 2.8 && (t.friend || up)) this.bagged(t.friend); this.group.remove(t.mesh); this.tags.splice(i, 1); }
+      for (const [n, x, y, z, side] of o.g) if (!this.tags.some((t) => t.n === n)) { this.dropTag({ pos: { x: +x, y: y - 0.9, z: +z }, team: side === my ? 'blue' : 'red' }, true); this.tags[this.tags.length - 1].n = n; }
+    }
+    if (this.obj && this.obj.apply && Array.isArray(o.f)) this.obj.apply(o.f, my, us, them, first);
+    if (this.obj) { g.teamScore = us; g.enemyScore = them; g.hud.setScore(us, them, g.limit); if ((us >= g.limit || them >= g.limit) && g.endTimer <= 0) g.endTimer = 1.4; }
+  }
+
   // Once everyone is in place: what the mode puts on the map.
   begin() { if (this.def.obj) this.obj = new this.def.obj(this.game, this.group); }
   get prompt() { return this.obj ? this.obj.prompt : this.hint || ''; }
@@ -206,10 +241,11 @@ export class ModeSystem {
   job(bot) { return this.obj && this.obj.job ? this.obj.job(bot) : null; }
 
   update(dt) {
+    if (this.link) this.link.frame(dt);
     if (this.obj) this.obj.update(dt);
     if (this.id === 'hardpoint' && this.zone) this.updateHardpoint(dt);
     else if (this.id === 'kc') this.updateTags(dt);
-    else if (this.id === 'gungame') {
+    else if (this.id === 'gungame' && !this.game.online) {
       const g = this.game;
       g.teamScore = this.ladder;
       g.hud.setScore(g.teamScore, g.enemyScore, GUN_LADDER.length);

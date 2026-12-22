@@ -2,6 +2,7 @@
 // inside the artifact host (friends who have the page open), otherwise a
 // same-device BroadcastChannel room (two tabs). All state travels as presence.
 import { GUNS } from './weapondata.js';
+import { isZm } from './mapinfo.js';
 
 const SEND_HZ = 12;
 const TOPICS = ['start', 'hit', 'kill'];
@@ -207,9 +208,9 @@ export class Net {
   // ----- lobby helpers
   setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '') { if (this.isHost) this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx, gm }); }
   // Zombies with friends: everyone on one side against the horde
-  get undead() { const h = this.host(); return !!(h && h.presence.gm === 'zm'); }
+  get undead() { const h = this.host(); return !!(h && isZm(h.presence.gm)); }
   // with bots in the room everybody plays on one team against them
-  get botsOn() { const h = this.host(); return !!(h && (h.presence.bots > 0 || h.presence.gm === 'zm')); }
+  get botsOn() { const h = this.host(); return !!(h && (h.presence.bots > 0 || isZm(h.presence.gm))); }
   toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
   // Things others should see happen: thrown grenades and smashed crates.
   sendFx(d) { if (!this.room || !this.inMatch) return; try { this.room.emit('fx', { f: this.myId, ...d }); } catch (e) { /* optional */ } }
@@ -248,7 +249,7 @@ export class Net {
   beginMatch(cfg) {
     this.inMatch = true;
     this.cfg = cfg;
-    this.coop = (cfg.bots | 0) > 0; this.zm = cfg.gm === 'zm';
+    this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm);
     this.myK = 0; this.myD = 0;
     this.shots = 0;
     this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1 });
@@ -259,7 +260,7 @@ export class Net {
     this.lobbyOpen = false; // whoever quits stays out until they ask to rejoin or the next match starts
     this.clearRemotes();
     if (this.isHost) this.setPresence({ live: 0 });
-    this.setPresence({ a: 0, im: 0 });
+    this.setPresence({ a: 0, im: 0, ob: '' });
   }
 
   mySide() { const me = this.me(); return me ? this.sideOf(me) : 0; }
@@ -292,9 +293,10 @@ export class Net {
     const me = this.me();
     if (!me) return [0, 0];
     const side = this.sideOf(me);
-    let mine = 0, theirs = 0;
+    let mine = 0, theirs = 0; const race = this.game.modeId === 'gungame';
     for (const p of this.peers) {
       const k = p.isMe ? this.myK : (p.presence && p.presence.k) | 0;
+      if (race) { if (this.sideOf(p) === side) mine = Math.max(mine, k); else theirs = Math.max(theirs, k); continue; } // everybody climbs their own ladder
       if (this.sideOf(p) === side) mine += k; else theirs += k;
     }
     return [mine, theirs];
@@ -310,7 +312,7 @@ export class Net {
       this.room.presence({
         x: r1(p.pos.x), y: r1(p.pos.y), z: r1(p.pos.z), yw: Math.round(p.yaw * 100) / 100, p: Math.round(p.pitch * 100) / 100,
         g: g.weapons.def.id, a: p.alive ? 1 : 0, sc: this.shots, k: this.myK, d: this.myD,
-        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : null)
+        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : g.modes.link ? g.modes.link.fields() : null)
       });
     }
     this.hitT -= dt;
@@ -319,13 +321,13 @@ export class Net {
       for (const [to, h] of this.pendingHits) this.room.emit('hit', { to, f: this.myId, dmg: Math.round(h.dmg), hs: h.hs, w: h.w, n: this.name });
       this.pendingHits.clear();
     }
-    if (this.zm) return;
+    if (this.zm || g.modes.link) return; // these keep their own score
     // remote bots follow presence between peer updates
     const [a, b] = this.totals();
     g.teamScore = a;
     if (!this.coop) g.enemyScore = b; // against bots the enemy score is counted on this device
-    g.hud.setScore(a, g.enemyScore, this.cfg.limit);
-    if ((a >= this.cfg.limit || g.enemyScore >= this.cfg.limit) && g.endTimer <= 0) g.endTimer = 1.4;
+    g.hud.setScore(a, g.enemyScore, g.limit);
+    if ((a >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 1.4;
   }
 
   onShot() { this.shots = (this.shots + 1) % 100000; }
@@ -367,6 +369,7 @@ export class Net {
       if (victim) g.onBotKilled(victim, { headshot: !!d.hs, weapon: gunName, distance: g.player.pos.distanceTo(victim.pos) });
     } else if (d.v !== this.myId) {
       const killer = this.remotes.get(d.k);
+      if (victim) g.modes.onBotDeath(victim, killer);
       const cls = killer && killer.team === 'blue' ? 'ally' : 'enemy';
       g.hud.feed(d.kn || '?', d.vn || '?', gunName, !!d.hs, cls);
     }

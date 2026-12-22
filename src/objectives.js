@@ -1,5 +1,6 @@
 // Capture the Flag and Search and Destroy.
 import * as THREE from 'three';
+import { r1 } from './modes_net.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const BLUE = '#5ab8ff', RED = '#ff5a4a', GOLD = '#ffd34d', other = (t) => (t === 'blue' ? 'red' : 'blue');
@@ -15,7 +16,7 @@ export function openSpot(g, x, z, reach = 9, room = 2.2) {
   return best || nav.pos(nav.nearest(x, z), V());
 }
 // Spots at a team's end of the map; blue starts at +z.
-const homeZ = (g, team) => g.map.bounds.maxZ * 0.72 * (team === 'blue' ? 1 : -1);
+const homeZ = (g, team) => g.map.bounds.maxZ * 0.72 * ((team === 'blue') !== (g.online && g.net.mySide() === 1) ? 1 : -1);
 const nameOf = (o) => (o.isPlayer ? 'You' : o.name);
 
 class Objective {
@@ -41,7 +42,7 @@ export class CaptureFlag extends Objective {
       const home = openSpot(game, 0, homeZ(game, team), 14), mesh = this.build(team);
       mesh.position.copy(home);
       this.flags[team] = { team, home, mesh, pos: home.clone(), state: 'home', by: null, t: 0 };
-      const pad = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.55, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: team === 'blue' ? BLUE : RED, transparent: true, opacity: 0.75, depthWrite: false })); pad.position.copy(home); pad.position.y += 0.05; this.group.add(pad);
+      const pad = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.55, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: team === 'blue' ? BLUE : RED, transparent: true, opacity: 0.75, depthWrite: false })); pad.position.copy(home); pad.position.y += 0.05; this.group.add(pad); this.flags[team].pad = pad;
     }
   }
   build(team) {
@@ -55,27 +56,30 @@ export class CaptureFlag extends Objective {
     for (let i = 0; i < P.count; i++) { const x = R[i * 3]; P.setZ(i, Math.sin(x * 5 - t * 6) * 0.09 * x); P.setY(i, R[i * 3 + 1] - x * x * 0.07 + Math.sin(x * 4 - t * 5) * 0.02 * x); } P.needsUpdate = true;
   }
   drop(f) { const by = f.by, g = this.game; f.state = 'dropped'; f.t = FLAG_BACK; f.pos.set(by.pos.x, g.physics.groundHeight(by.pos.x, by.pos.z, 0.3, by.pos.y + 1), by.pos.z); f.by = null; f.mesh.rotation.set(0, 0, 0.35); if (f.team === 'red' && by.isPlayer) g.hud.notify('FLAG DROPPED', 'It goes back in 25 seconds', 2); }
+  // Everything that can happen to a flag; the leader's rules and the news from a leader both end up here.
+  take(f, o) {
+    const g = this.game, team = other(f.team); f.state = 'taken'; f.by = o; g.audio.radio(); g.hud.feed(nameOf(o), 'took the flag', '⚑', false, team === 'blue' ? 'ally' : 'enemy');
+    if (o.isPlayer) { g.hud.notify('YOU HAVE THE FLAG', 'Bring it to your base', 2.4, 'streak'); this.reward('Flag Taken', 50); } else g.hud.notify(team === 'blue' ? 'WE HAVE THEIR FLAG' : 'THEY TOOK YOUR FLAG', team === 'blue' ? `Protect ${o.name}` : 'Stop the runner!', 2.2);
+  }
+  back(f, o) { const g = this.game; this.reset(f); if (o) g.audio.uiClick(); g.hud.notify(f.team === 'blue' ? (o ? 'YOUR FLAG IS SAFE' : 'YOUR FLAG IS BACK') : 'ENEMY FLAG IS BACK', '', 1.8); if (o && o.isPlayer) this.reward('Flag Returned', 100); }
+  scored(f, o) { const g = this.game, us = f.team === 'red'; this.reset(f); g.audio.killConfirm(); g.hud.notify(us ? 'FLAG CAPTURED!' : 'THEY SCORED', o ? (o.isPlayer ? 'You did it!' : `by ${o.name}`) : '', 2.6, 'streak'); if (o && o.isPlayer) { this.reward('Flag Capture', 400); g.stats.captures = (g.stats.captures || 0) + 1; } }
+  // online: [state, carrier, x, y, z] for side 0 and side 1
+  pack(my) { const id = (o) => (!o ? '' : o.isPlayer ? this.game.net.myId : o.peerId || ''); return [0, 1].map((s) => { const f = this.flags[s === my ? 'blue' : 'red'], p = f.state === 'home' ? f.home : f.pos; return [['home', 'taken', 'dropped'].indexOf(f.state), id(f.by), ...(f.state === 'taken' ? [0, 0, 0] : [r1(p.x), r1(p.y), r1(p.z)])]; }); }
+  apply(list, my, us, them, first) {
+    const g = this.game;
+    list.forEach((q, s) => {
+      const f = this.flags[s === my ? 'blue' : 'red'], st = ['home', 'taken', 'dropped'][q[0]], was = f.state, by = f.by; if (!st) return;
+      if (st === 'taken') { const o = q[1] === g.net.myId ? g.player : g.net.remotes.get(q[1]); if (!o || (was === 'taken' && by === o)) return; if (first) { f.state = 'taken'; f.by = o; } else this.take(f, o); }
+      else if (st === 'dropped') { if (was === 'taken' && by) this.drop(f); f.state = 'dropped'; f.t = FLAG_BACK; f.by = null; f.pos.set(+q[2], +q[3], +q[4]); f.mesh.rotation.set(0, 0, 0.35); }
+      else if (was !== 'home') { if (first) this.reset(f); else if (was === 'taken' && (f.team === 'red' ? us > g.teamScore : them > g.enemyScore)) this.scored(f, by); else this.back(f, was === 'dropped' && g.player.alive && f.team === 'blue' && flat(g.player.pos, f.pos) < 2.4 ? g.player : null); }
+      if (st === 'home' && Math.hypot(f.home.x - q[2], f.home.z - q[4]) > 0.2) { f.home.set(+q[2], +q[3], +q[4]); f.pos.copy(f.home); f.pad.position.set(f.home.x, f.home.y + 0.05, f.home.z); }
+    });
+  }
   reset(f) { f.state = 'home'; f.by = null; f.pos.copy(f.home); f.mesh.rotation.set(0, 0, 0); }
   update(dt) {
     const g = this.game;
     for (const f of Object.values(this.flags)) {
-      if (f.state === 'taken' && !f.by.alive) this.drop(f);
-      if (f.state === 'dropped') { f.t -= dt; if (f.t <= 0) { this.reset(f); g.hud.notify(f.team === 'blue' ? 'YOUR FLAG IS BACK' : 'ENEMY FLAG IS BACK', '', 1.8); } }
-      if (f.state !== 'taken' && g.endTimer <= 0) for (const o of this.people) {
-        if (!o.alive || flat(o.pos, f.pos) > 1.7 || Math.abs(o.pos.y - f.pos.y) > 2) continue;
-        const team = o.isPlayer ? 'blue' : o.team;
-        if (team !== f.team) {
-          f.state = 'taken'; f.by = o; g.audio.radio(); g.hud.feed(nameOf(o), 'took the flag', '⚑', false, team === 'blue' ? 'ally' : 'enemy');
-          if (o.isPlayer) { g.hud.notify('YOU HAVE THE FLAG', 'Bring it to your base', 2.4, 'streak'); this.reward('Flag Taken', 50); } else g.hud.notify(team === 'blue' ? 'WE HAVE THEIR FLAG' : 'THEY TOOK YOUR FLAG', team === 'blue' ? `Protect ${o.name}` : 'Stop the runner!', 2.2); break;
-        }
-        if (f.state === 'dropped') { this.reset(f); g.audio.uiClick(); g.hud.notify(team === 'blue' ? 'YOUR FLAG IS SAFE' : 'ENEMY FLAG IS BACK', '', 1.8); if (o.isPlayer) this.reward('Flag Returned', 100); break; }
-      }
-      if (f.state === 'taken') {
-        const o = f.by, team = other(f.team), home = this.flags[team];
-        if (home.state === 'home' && flat(o.pos, home.home) < 2.2 && g.endTimer <= 0) {
-          this.reset(f); g.audio.killConfirm(); g.hud.notify(team === 'blue' ? 'FLAG CAPTURED!' : 'THEY SCORED', nameOf(o) === 'You' ? 'You did it!' : `by ${o.name}`, 2.6, 'streak'); if (o.isPlayer) { this.reward('Flag Capture', 400); g.stats.captures = (g.stats.captures || 0) + 1; } this.score(team);
-        }
-      }
+      if (g.modes.leads) this.rules(f, dt);
       const o = f.by; f.mesh.visible = !(o && o.isPlayer);
       if (o) { const yaw = o.yaw || 0; f.pos.copy(o.pos); f.mesh.position.set(o.pos.x + Math.sin(yaw) * 0.32, o.pos.y + (o.prone ? 0 : 0.35), o.pos.z + Math.cos(yaw) * 0.32); f.mesh.rotation.set(0.12, yaw + Math.PI, 0); } else f.mesh.position.copy(f.pos);
       this.wave(f, g.time);
@@ -83,6 +87,25 @@ export class CaptureFlag extends Objective {
     const mine = this.flags.blue, theirs = this.flags.red;
     this.prompt = theirs.by === g.player ? (mine.state === 'home' ? 'BRING THE FLAG HOME' : 'YOUR FLAG IS GONE. GET IT BACK FIRST') : '';
     this.jobT -= dt; if (this.jobT <= 0) { this.jobT = 0.5; this.plan(); }
+  }
+  rules(f, dt) {
+    const g = this.game;
+      if (f.state === 'taken' && (!f.by.alive || !this.people.includes(f.by))) this.drop(f);
+      if (f.state === 'dropped') { f.t -= dt; if (f.t <= 0) this.back(f, null); }
+      if (f.state !== 'taken' && g.endTimer <= 0) for (const o of this.people) {
+        if (!o.alive || flat(o.pos, f.pos) > 1.7 || Math.abs(o.pos.y - f.pos.y) > 2) continue;
+        const team = o.isPlayer ? 'blue' : o.team;
+        if (team !== f.team) {
+          this.take(f, o); break;
+        }
+        if (f.state === 'dropped') { this.back(f, o); break; }
+      }
+      if (f.state === 'taken') {
+        const o = f.by, team = other(f.team), home = this.flags[team];
+        if (home.state === 'home' && flat(o.pos, home.home) < 2.2 && g.endTimer <= 0) {
+          this.scored(f, o); this.score(team);
+        }
+      }
   }
   plan() {
     this.jobs.clear();

@@ -835,7 +835,8 @@ export function wedgeGeometry(minX, maxX, minZ, maxZ, axis, h0, h1) {
 }
 
 // ---------------------------------------------------------------- weather & air
-function makeWeather(kind, quality) {
+// `dry`: roofed areas [x0, z0, x1, z1] with no weather in them
+function makeWeather(kind, quality, dry = []) {
   const count = quality.low ? 800 : 2400;
   const B = 40;
   const pos = new Float32Array(count * 3);
@@ -860,9 +861,10 @@ function makeWeather(kind, quality) {
       size: { value: snow ? 0.12 : 0.055 },
       scale: { value: 600 },
       color: { value: new THREE.Color(snow ? 0xf4f8ff : 0xffe0b0) },
-      alpha: { value: snow ? 0.9 : 0.3 }
+      alpha: { value: snow ? 0.9 : 0.3 },
+      dry: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(dry[i] || [1, 1, 0, 0]))) }
     },
-    vertexShader: `uniform float time; uniform vec3 cam; uniform float box; uniform vec3 vel; uniform float size; uniform float scale;
+    vertexShader: `uniform float time; uniform vec3 cam; uniform float box; uniform vec3 vel; uniform float size; uniform float scale; uniform vec4 dry[4];
       attribute float seed; varying float vA;
       void main(){
         vec3 p = position + vel * time * (0.7 + seed * 0.6);
@@ -872,6 +874,7 @@ function makeWeather(kind, quality) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float d = -mv.z;
         vA = clamp(1.0 - d / (box * 0.5), 0.0, 1.0) * clamp(d * 0.6, 0.0, 1.0);
+        for (int i = 0; i < 4; i++) if (p.y < 6.3 && p.x > dry[i].x && p.x < dry[i].z && p.z > dry[i].y && p.z < dry[i].w) vA = 0.0;
         gl_PointSize = size * scale / max(d, 0.1) * (0.65 + seed * 0.7);
         gl_Position = projectionMatrix * mv;
       }`,
@@ -1689,7 +1692,7 @@ export class MapBuilder {
 
     let weather = null, motes = null;
     if (this.theme.weather) {
-      weather = makeWeather(this.theme.weather, this.quality);
+      weather = makeWeather(this.theme.weather, this.quality, this.theme.dry);
       group.add(weather.object);
     }
     if (this.theme.motes !== false) {

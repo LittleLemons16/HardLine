@@ -11,8 +11,13 @@ export const MAP_INFO = {
   foundry: { name: 'Foundry', max: 12 },
   railyard: { name: 'Railyard', max: 16 },
   airbase: { name: 'Airbase', max: 16 },
-  ravenmoor: { name: 'Ravenmoor', max: 4 }
+  ravenmoor: { name: 'Ravenmoor', max: 4 },
+  frostholt: { name: 'Frostholt', max: 4 }
 };
+// Zombies maps, with the word a room uses for each
+export const ZMAPS = { ravenmoor: 'zm', frostholt: 'zm2' };
+export const isZm = (gm) => Object.values(ZMAPS).includes(gm);
+export const zmMap = (gm) => Object.keys(ZMAPS).find((k) => ZMAPS[k] === gm) || 'ravenmoor';
 export const MAP_NAMES = Object.fromEntries(Object.entries(MAP_INFO).map(([id, m]) => [id, m.name]));
 export const TEAM_SIZES = [1, 2, 3, 4, 6, 8, 10, 12, 16];
 export const sizesFor = (map) => TEAM_SIZES.filter((n) => n <= (MAP_INFO[map] || MAP_INFO.dock).max);

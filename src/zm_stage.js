@@ -42,7 +42,7 @@ export class Stage {
   openDoor(d) {
     if (!d.shut) return; d.shut = false; d.t = 0; d.box.active = false; const nav = this.game.ai.nav; for (const [k, l] of d.cut) nav.neighbors[k] = nav.neighbors[k].concat(l); d.cut = []; this.game.audio.crate(d.pos); this.flowT = 0; this.reach();
   }
-  reach() { const o = new Set(['lobby']); for (let n = 0; n < 8; n++) for (const d of this.doors) if (!d.shut && (o.has(d.a) || o.has(d.b))) { o.add(d.a); o.add(d.b); } const fresh = [...o].filter((r) => !this.open.has(r)); this.open = o; if (fresh.length && this.round && this.bodies.length) this.game.hud.notify(SITE.names[fresh[0]].toUpperCase(), 'New area open', 2); }
+  reach() { const o = new Set([SITE.first]); for (let n = 0; n < 8; n++) for (const d of this.doors) if (!d.shut && (o.has(d.a) || o.has(d.b))) { o.add(d.a); o.add(d.b); } const fresh = [...o].filter((r) => !this.open.has(r)); this.open = o; if (fresh.length && this.round && this.bodies.length) this.game.hud.notify(SITE.names[fresh[0]].toUpperCase(), 'New area open', 2); }
   makeWall() {
     this.buys = SITE.guns.map((s) => {
       const gr = new THREE.Group(); gr.position.set(s.x, 1.45, s.z); gr.rotation.y = (s.r * Math.PI) / 2; this.root.add(gr);
@@ -58,7 +58,7 @@ export class Stage {
   // the gun turning over the open crate, or the raven that flies off with it
   showGun(id) {
     if (this.shownId === id) return; this.shownId = id; this.shown.clear(); if (!id) return; if (id === 'raven') { const r = this.kit.raven(); r.gr.scale.setScalar(2.4); r.gr.rotation.y = Math.PI; this.shown.add(r.gr); return; }
-    if (id === 'lure') { const m = gearMesh('lure'); m.scale.setScalar(4); this.shown.add(m); return; } const W = WONDERS[id], m = this.kit.gun(W ? W.base : id, W ? camoMat(W.camo) : null); this.shown.add(m); if (W) this.kit.sprite(W.tune(1).beam, 1.6, this.shown, 0, 0, 0, 0.5);
+    if (id === 'lure') { const m = gearMesh('lure'); m.scale.setScalar(4); this.shown.add(m); return; } const W = WONDERS[id], m = this.kit.gun(W ? W.base : id, W ? camoMat(W.camo) : null); this.shown.add(m); if (W) this.kit.sprite(W.tune(1).beam, 1.1, this.shown, 0, 0, -0.1, 0.16);
   }
   makeForge() {
     const s = SITE.forge, w = SITE.power; this.forge = { kind: 'forge', pos: V(s.x, 0, s.z + 0.5), state: 'idle', t: 0, ...this.stand(this.kit.forge(), s) };
@@ -68,8 +68,8 @@ export class Stage {
   }
   makeTrap() {
     const s = SITE.trap, n = 7 * 9, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); this.sparks = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.9, 2.2, 3.4), transparent: true })); this.sparks.frustumCulled = false; this.sparks.visible = false; this.root.add(this.sparks); this.trapHalo = this.kit.sprite(0x7fd8ff, 4.4, this.root, s.x, 1.5, s.z, 0); this.trapPool = this.kit.pool(0x7fd8ff, 5, 4, this.root, s.x, s.z, 0); const coils = [];
-    for (const q of [-1.2, 1.2]) for (let i = 0; i < 7; i++) coils.push(cy(0.075, 0.075, 0.05, s.x + q, 0.35 + i * 0.32, s.z, 12)); this.mesh(coils, this.kit.m.brass); this.mesh([-1.2, 1.2].map((q) => cy(0.035, 0.035, 2.5, s.x + q, 1.25, s.z, 10)), this.kit.m.dark);
-    const gr = new THREE.Group(); gr.position.set(s.sx, 1.35, s.sz); this.root.add(gr); this.mesh([bx(0.36, 0.52, 0.1), bx(0.4, 0.05, 0.14, 0, 0.27, 0)], this.kit.m.iron, gr); this.mesh([bx(0.05, 0.2, 0.05, 0, -0.08, 0.09)], this.kit.m.brass, gr); this.trapLamp = this.mesh([cy(0.045, 0.045, 0.05, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 0.14, 0.06)], new THREE.MeshBasicMaterial({ color: 0x441111 }), gr); this.trap = { kind: 'trap', pos: V(s.sx, 0, s.sz), on: 0, cool: 0 };
+    if (!s.train) for (const q of [-1.2, 1.2]) for (let i = 0; i < 7; i++) coils.push(cy(0.075, 0.075, 0.05, s.x + q, 0.35 + i * 0.32, s.z, 12)); if (!s.train) this.mesh(coils, this.kit.m.brass); if (!s.train) this.mesh([-1.2, 1.2].map((q) => cy(0.035, 0.035, 2.5, s.x + q, 1.25, s.z, 10)), this.kit.m.dark);
+    const gr = new THREE.Group(); gr.position.set(s.sx, 1.35, s.sz); this.root.add(gr); this.mesh([bx(0.36, 0.52, 0.1), bx(0.4, 0.05, 0.14, 0, 0.27, 0)], this.kit.m.iron, gr); this.mesh([bx(0.05, 0.2, 0.05, 0, -0.08, 0.09)], this.kit.m.brass, gr); this.trapLamp = this.mesh([cy(0.045, 0.045, 0.05, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 0.14, 0.06)], new THREE.MeshBasicMaterial({ color: 0x441111 }), gr); this.trap = { kind: 'trap', pos: V(s.sx, 0, s.sz), on: 0, cool: 0 }; this.trapHalo.visible = this.trapPool.visible = !s.train;
   }
   makeStorm() { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 8 * 6), 3)); this.bolt = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.8, 2.4, 3.6), transparent: true })); this.bolt.frustumCulled = false; this.bolt.visible = false; this.root.add(this.bolt); this.boltT = 0; }
   zigzag(attr, at, a, b, n, amp) { const P = V().copy(a), Q = V(); for (let i = 1; i <= n; i++) { Q.lerpVectors(a, b, i / n); if (i < n) { Q.x += rnd(-amp, amp); Q.y += rnd(-amp, amp); Q.z += rnd(-amp, amp); } attr.setXYZ(at++, P.x, P.y, P.z); attr.setXYZ(at++, Q.x, Q.y, Q.z); P.copy(Q); } return at; }
@@ -108,7 +108,20 @@ export class Stage {
     else if (b.state === 'close') { this.showGun(null); if (b.t > 1 && this.lead) this.boxTo('idle'); }
   }
   boxTo(state) { const b = this.box, g = this.game; if (b.state === state) return; b.state = state; b.t = 0; b.n = -1; if (state === 'roll') g.audio.chime(this.crate.gr.position); if (state === 'ready') { this.showGun(b.gun); g.audio.sparkle(this.crate.gr.position); } if (state === 'raven') { this.showGun('raven'); g.audio.sting('lose'); g.hud.notify('THE CRATE IS MOVING', 'Points returned. Follow the blue light.', 2.8); } if (state === 'close' || state === 'idle') this.showGun(null); }
+  // the night train: three runs through the shed, and nothing on the rails survives one
+  tickTrain(dt) {
+    const t = this.trap, s = SITE.trap, g = this.game, cars = s.train.cars, p = g.player; this.trapLamp.material.color.set(!this.power ? 0x331111 : t.on > 0 ? 0xffcc44 : t.cool > 0 ? 0xaa3322 : 0x33ff66);
+    if (t.on <= 0) { if (t.ran) { t.ran = false; for (const c of cars) c.gr.visible = false; } return; }
+    const was = 25 - t.on; t.on -= dt; if (t.on <= 0) t.cool = 45; const e = 25 - t.on; if (!t.ran) { t.ran = true; g.audio.toll(); g.hud.notify('THE NIGHT TRAIN IS COMING', 'Stay off the rails', 2.6, 'bad'); }
+    let run = -1; [2.6, 10.2, 17.8].forEach((at, i) => { if (was < at - 1.4 && e >= at - 1.4) g.audio.trainHorn(this._a.set(i % 2 ? 24 : -24, 2, s.z)); if (e >= at && e < at + 6) run = i; if (was < at && e >= at) g.audio.trainPass(this._a.set(0, 1, s.z)); });
+    const dir = run % 2 ? -1 : 1, head = run < 0 ? 0 : dir * (-34 + (e - [2.6, 10.2, 17.8][run]) * 19), hits = [];
+    cars.forEach((c) => { const x = head - dir * c.off; c.gr.visible = run >= 0 && Math.abs(x) < 27; if (!c.gr.visible) return; c.gr.position.set(x, 0, s.z); c.gr.rotation.y = dir > 0 ? 0 : Math.PI; hits.push([x - c.len / 2 - 0.3, x + c.len / 2 + 0.3]); });
+    if (run < 0) return; const on = (q) => Math.abs(q.z - s.z) < 1.75 && hits.some(([a, b]) => q.x > a && q.x < b), far = Math.abs(p.pos.z - s.z) + Math.max(0, Math.abs(p.pos.x) - 21); if (far < 14) p.addShake(dt * (1.6 - far * 0.1));
+    if (this.lead) { for (const b of this.bodies) if (b.alive && on(b.pos)) { if (b.big) b.hp -= 5200 * dt; else b.hp = 0; g.effects.blood && g.effects.blood(b.chestPosition(V()), V(dir, 0.3, 0)); if (b.hp <= 0) b.die(false, null); } for (const b of g.ai.allies) if (!b.remote && b.alive && on(b.pos)) { b.pos.z = s.z + (b.pos.z > s.z ? 1.95 : -1.95); } }
+    if (p.alive && !p.down && on(p.pos)) { const side = p.pos.z > s.z ? 1 : -1; p.vel.z = side * 9; p.vel.x += dir * 4; p.pos.z = s.z + side * 1.8; if (this.time > (t.bite || 0)) { t.bite = this.time + 0.8; p.takeDamage(60, V(p.pos.x - dir * 3, 1, s.z), 'The night train'); p.addShake(1.2); } }
+  }
   tickTrap(dt) {
+    if (SITE.trap.train) { if (this.trap.cool > 0) this.trap.cool -= dt; this.tickTrain(dt); return; }
     const t = this.trap, s = SITE.trap; if (t.cool > 0) t.cool -= dt; this.trapLamp.material.color.set(!this.power ? 0x331111 : t.on > 0 ? 0x66ddff : t.cool > 0 ? 0xaa3322 : 0x33ff66); const f = t.on > 0 ? rnd(0.4, 0.8) : 0; this.trapHalo.material.opacity = f; this.trapPool.material.opacity = f; if (t.on <= 0) { this.sparks.visible = false; return; }
     t.on -= dt; if (t.on <= 0) t.cool = 45; this.sparks.visible = true; const A = this.sparks.geometry.attributes.position; let i = 0; for (let j = 0; j < 7; j++) i = this.zigzag(A, i, this._a.set(s.x - 1.05, rnd(0.2, 2.4), s.z + rnd(-0.2, 0.2)).clone(), this._b.set(s.x + 1.05, rnd(0.2, 2.4), s.z + rnd(-0.2, 0.2)).clone(), 9, 0.14); A.needsUpdate = true; if (Math.random() < dt * 9) this.game.audio.zap(t.pos, 0.35);
     const inTrap = (q) => Math.abs(q.x - s.x) < 1.15 && Math.abs(q.z - s.z) < 0.55; if (this.lead) for (const b of this.bodies) if (b.alive && inTrap(b.pos)) { if (b.big) b.hp -= 1200 * dt; else b.hp = 0; if (b.hp <= 0) b.die(Math.random() < 0.4, null); } const p = this.game.player; if (p.alive && !p.down && inTrap(p.pos) && this.time > (t.bite || 0)) { t.bite = this.time + 0.5; p.takeDamage(30, V(s.x, 1, s.z), 'Shock Trap'); }

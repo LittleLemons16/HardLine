@@ -8,12 +8,13 @@ import * as P from './props.js';
 
 const H = 3.5, WIN = 1.9, DOOR = 2.2;
 // Rooms: x0, z0, x1, z1. South (+z) is the front.
-export const ROOMS = {
+const RAVEN_ROOMS = {
   lobby: [-8, 4, 8, 14], workshop: [8, 4, 22, 14], dorm: [-22, 4, -8, 14], hall: [-8, -14, 8, 4], power: [8, -14, 22, 4], archive: [-22, -14, -8, 4], yard: [-22, -32, 22, -14]
 };
 const NAMES = { lobby: 'Lobby', workshop: 'Workshop', dorm: 'Dormitory', hall: 'Main Hall', power: 'Generator Room', archive: 'Archive', yard: 'Courtyard' };
-export const SITE = {
-  names: NAMES,
+const RAVEN_SITE = {
+  names: NAMES, first: 'lobby', title: 'Ravenmoor', yardZ: -14.6,
+  boss: 'The Warden', bossTitle: 'THE WARDEN OF RAVENMOOR', watcher: ['THE STATUE IS WATCHING', 'Go to the Main Hall'], touch: 'TOUCH THE STATUE', free: 'RAVENMOOR IS FREE', plaque: 'THE PLAQUE',
   // boarded windows; nx, nz point outside
   windows: [
     { x: -4.6, z: 14, nx: 0, nz: 1, room: 'lobby' }, { x: 4.6, z: 14, nx: 0, nz: 1, room: 'lobby' }, { x: 15, z: 14, nx: 0, nz: 1, room: 'workshop' }, { x: 22, z: 8.6, nx: 1, nz: 0, room: 'workshop' },
@@ -41,7 +42,10 @@ export const SITE = {
   urns: [{ x: 20.9, z: 2.9 }, { x: -9.0, z: -2.0 }, { x: -13.5, z: -16.2 }], statue: { x: 0, y: 2.52, z: -4.9 },
   start: [[0, 9.5], [-2.6, 10.6], [2.6, 10.6], [0, 12]]
 };
-SITE.boxes[0].x = 2.6;
+RAVEN_SITE.boxes[0].x = 2.6;
+// The Zombies map in use. Every module that imports these sees the change.
+export let SITE = RAVEN_SITE, ROOMS = RAVEN_ROOMS;
+export const useSite = (site, rooms) => { SITE = site; ROOMS = rooms; };
 
 function openings(room, side) {
   const [x0, z0, x1, z1] = ROOMS[room], at = { n: z0, s: z1, w: x0, e: x1 }[side], ax = side === 'n' || side === 's', out = [];
@@ -51,6 +55,7 @@ function openings(room, side) {
 }
 
 export function buildRavenmoor(k) {
+  useSite(RAVEN_SITE, RAVEN_ROOMS);
   basics(k); k.mat('dirtMound', new THREE.MeshStandardMaterial({ color: 0x2b241c, roughness: 1, envMapIntensity: 0.2 })); for (const c of ['plankDark', 'plank', 'brickDark', 'brickGrey', 'stuccoGreen', 'stuccoGrey', 'floorTile', 'floorWood', 'tileGrey', 'limestone', 'stuccoWhite']) paint(k, c);
   const r = mulberry(1917), wall = (x0, z0, x1, z1, key, gaps, h = H) => k.wall(x0, z0, x1, z1, { h, thick: 0.3, key, gaps, lintel: 2.6 });
   // outer walls, then the ones between rooms; every opening is asked for once
@@ -147,7 +152,7 @@ function dressing(k, r) {
   gurney(k, -6.7, -0.9, 0, r); gurney(k, 6.6, -3.4, 0.35, r); gurney(k, -4.4, 5.05, 1, r); wheelchair(k, 5.6, 5.2, 2.4); wheelchair(k, -12.4, 9.4, 0.8); wheelchair(k, -6.9, -6.3, -0.7);
   for (const [x, z] of [[-18.7, 10.6], [-13.1, 6.4], [-7.0, -2.5]]) drip(k, x, z); for (const [x, z, a] of [[-18.0, 11.4, 0.2], [-13.9, 7.0, -0.25]]) screen(k, x, z, a);
 }
-function gurney(k, x, z, a, r) { const p = P.at(k, x, z, a); for (const s of [-1, 1]) for (const q of [-0.7, 0.7]) { p.cyl(0.014, 0.014, 0.62, 'steel', s * 0.24, 0.42, q); p.cyl(0.055, 0.055, 0.03, 'gun', s * 0.24, 0.1, q, 0, Math.PI / 2, 14); } p.box(0.6, 0.04, 1.85, 'steel', 0, 0.74, 0); p.box(0.56, 0.09, 1.8, 'cloth3', 0, 0.8, 0); p.box(0.42, 0.08, 0.28, 'chalk', 0, 0.88, -0.68); for (const s of [-1, 1]) { p.cyl(0.012, 0.012, 0.9, 'steel', s * 0.31, 0.98, 0.1, Math.PI / 2); for (const q of [-0.3, 0.5]) p.cyl(0.01, 0.01, 0.24, 'steel', s * 0.31, 0.87, q); } p.box(0.62, 0.3, 0.7, 'cloth3', 0, 0.72, 0.42); p.hit(0.7, 0.9, 1.9, 'prop'); }
+export function gurney(k, x, z, a, r) { const p = P.at(k, x, z, a); for (const s of [-1, 1]) for (const q of [-0.7, 0.7]) { p.cyl(0.014, 0.014, 0.62, 'steel', s * 0.24, 0.42, q); p.cyl(0.055, 0.055, 0.03, 'gun', s * 0.24, 0.1, q, 0, Math.PI / 2, 14); } p.box(0.6, 0.04, 1.85, 'steel', 0, 0.74, 0); p.box(0.56, 0.09, 1.8, 'cloth3', 0, 0.8, 0); p.box(0.42, 0.08, 0.28, 'chalk', 0, 0.88, -0.68); for (const s of [-1, 1]) { p.cyl(0.012, 0.012, 0.9, 'steel', s * 0.31, 0.98, 0.1, Math.PI / 2); for (const q of [-0.3, 0.5]) p.cyl(0.01, 0.01, 0.24, 'steel', s * 0.31, 0.87, q); } p.box(0.62, 0.3, 0.7, 'cloth3', 0, 0.72, 0.42); p.hit(0.7, 0.9, 1.9, 'prop'); }
 function wheelchair(k, x, z, a) { const p = P.at(k, x, z, a), T = (r, t) => new THREE.TorusGeometry(r, t, 6, 26); for (const s of [-1, 1]) { p.geo(T(0.29, 0.014).rotateY(Math.PI / 2), 'gun', s * 0.29, 0.3, 0.06); p.geo(T(0.25, 0.007).rotateY(Math.PI / 2), 'steel', s * 0.32, 0.3, 0.06); for (let i = 0; i < 4; i++) p.cyl(0.004, 0.004, 0.56, 'steel', s * 0.29, 0.3, 0.06, (i * Math.PI) / 4, 0, 5); p.geo(T(0.07, 0.014).rotateY(Math.PI / 2), 'gun', s * 0.22, 0.08, -0.36); p.cyl(0.012, 0.012, 0.95, 'steel', s * 0.24, 0.62, 0.22); p.cyl(0.012, 0.012, 0.44, 'steel', s * 0.24, 0.7, 0.0, Math.PI / 2); p.cyl(0.012, 0.012, 0.5, 'steel', s * 0.22, 0.28, -0.32, -0.5); } p.box(0.46, 0.035, 0.44, 'cloth0', 0, 0.48, 0); p.box(0.46, 0.46, 0.03, 'cloth0', 0, 0.8, 0.22); p.box(0.4, 0.02, 0.16, 'steel', 0, 0.12, -0.5); p.hit(0.66, 0.9, 0.9, 'prop'); }
 function drip(k, x, z) { const p = P.at(k, x, z, 0); p.cyl(0.012, 0.012, 1.75, 'steel', 0, 0.9, 0); for (let i = 0; i < 5; i++) { const a = i * 1.257; p.geo(new THREE.CylinderGeometry(0.009, 0.009, 0.3, 8).rotateZ(Math.PI / 2).rotateY(-a), 'steel', Math.cos(a) * 0.14, 0.06, Math.sin(a) * 0.14); } p.cyl(0.008, 0.008, 0.3, 'steel', 0, 1.75, 0, 0, Math.PI / 2); p.box(0.11, 0.2, 0.03, 'chalk', 0.13, 1.62, 0); }
 function screen(k, x, z, a) { const p = P.at(k, x, z, a); for (let i = -1; i <= 1; i++) { p.box(0.02, 1.5, 0.62, 'cloth3', Math.abs(i) * 0.06, 0.95, i * 0.66, 0, i * 0.18); for (const s of [-0.32, 0.32]) p.cyl(0.012, 0.012, 1.75, 'steel', Math.abs(i) * 0.06, 0.88, i * 0.66 + s); } p.hit(0.2, 1.7, 1.9, 'prop'); }
@@ -161,11 +166,11 @@ function statue(k, x, z) {
   for (const s of [-1, 1]) { const w = new THREE.Shape(); w.moveTo(0, 0); w.bezierCurveTo(0.2, 0.34, 0.5, 0.44, 0.56, 0.2); w.bezierCurveTo(0.56, -0.24, 0.42, -0.72, 0.2, -1.12); w.bezierCurveTo(0.2, -0.72, 0.08, -0.34, 0, 0); const g = new THREE.ExtrudeGeometry(w, { depth: 0.045, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 16 }); if (s < 0) g.rotateY(Math.PI).translate(0, 0, 0.05); g.rotateY(s * 0.55); p.geo(g, M, s * 0.06, 1.24, -0.2); for (let i = 0; i < 5; i++) { const f = new THREE.CapsuleGeometry(0.026, 0.42 - i * 0.04, 4, 8); f.scale(1, 1, 0.45); p.geo(f, M, s * (0.2 + i * 0.062), 0.62 + i * 0.12, -0.3 - i * 0.03, 0.05, s * 0.55, s * (0.16 + i * 0.05)); } }
   for (const s of [-1, 1]) { const g = new THREE.CapsuleGeometry(0.056, 0.36, 5, 12); p.geo(g, M, s * 0.185, 1.12, 0.12, -0.95, 0, s * 0.42); } p.geo(new THREE.SphereGeometry(0.062, 14, 10), M, 0, 1.03, 0.27); box(k, 0.9, 0.3, 0.03, x, 0.52, z + 0.62, 'brassPlate');
   k.physics.addBox(x - 0.4, 0.86, z - 0.4, x + 0.4, 2.6, z + 0.4, { type: 'prop' }); }
-function deadTree(k, x, z, s, r) {
+export function deadTree(k, x, z, s, r) {
   const grow = (a, d, len, rad, n) => { const b = [a[0] + d[0] * len, a[1] + d[1] * len, a[2] + d[2] * len]; const g = new THREE.CylinderGeometry(rad * 0.62, rad, len, n > 2 ? 9 : 6); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...d))); g.translate(...a); k.deco(g, 'bark'); if (n <= 0) return; const m = n > 2 ? 2 : 2 + (r() < 0.5 ? 1 : 0); for (let i = 0; i < m; i++) { const v = new THREE.Vector3(d[0] + (r() - 0.5) * 1.35, d[1] + (r() - 0.25) * 0.55, d[2] + (r() - 0.5) * 1.35).normalize(); grow(b, v.toArray(), len * (0.62 + r() * 0.2), rad * 0.6, n - 1); } };
   grow([x, 0, z], new THREE.Vector3((r() - 0.5) * 0.2, 1, (r() - 0.5) * 0.2).normalize().toArray(), 1.9 * s, 0.17 * s, k.quality.low ? 3 : 4); k.physics.addBox(x - 0.2 * s, 0, z - 0.2 * s, x + 0.2 * s, 3, z + 0.2 * s, { type: 'tree' });
 }
-function grave(k, x, z, r) { const p = P.at(k, x, z, 0), a = (r() - 0.5) * 0.25; if (r() < 0.35) { p.box(0.14, 1.1, 0.12, 'limestone', 0, 0.55, 0, 0, 0, a); p.box(0.62, 0.14, 0.12, 'limestone', -a * 0.75, 0.8, 0, 0, 0, a); } else { p.box(0.62, 0.72, 0.14, 'limestone', 0, 0.36, 0, a * 0.6, 0, a * 0.5); p.cyl(0.31, 0.31, 0.14, 'limestone', 0, 0.72, 0, Math.PI / 2, 0, 18); } p.box(0.8, 0.1, 1.7, 'dirtMound', 0, 0.05, 1.0); }
+export function grave(k, x, z, r) { const p = P.at(k, x, z, 0), a = (r() - 0.5) * 0.25; if (r() < 0.35) { p.box(0.14, 1.1, 0.12, 'limestone', 0, 0.55, 0, 0, 0, a); p.box(0.62, 0.14, 0.12, 'limestone', -a * 0.75, 0.8, 0, 0, 0, a); } else { p.box(0.62, 0.72, 0.14, 'limestone', 0, 0.36, 0, a * 0.6, 0, a * 0.5); p.cyl(0.31, 0.31, 0.14, 'limestone', 0, 0.72, 0, Math.PI / 2, 0, 18); } p.box(0.8, 0.1, 1.7, 'dirtMound', 0, 0.05, 1.0); }
 
 export const RAVENMOOR = {
   id: 'ravenmoor', name: 'Ravenmoor', desc: 'Zombies · an old infirmary at night', halfW: 32, halfD: 36, navCell: 1,

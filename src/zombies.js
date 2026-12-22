@@ -9,19 +9,19 @@ import { Shop, V, flat, rnd, pick, cl, SITE } from './zm_shop.js';
 import { START_POINTS, KILL, HEAD, KNIFE, BOARDS, BLEED, POWERUPS, ZPERKS, TONICS, COLORS, countFor, healthFor } from './zm_data.js';
 export { ZPERKS, healthFor };
 
-const RIDDLES = ['THE PLAQUE: "WAKE THE LIGHTS AND MY WITNESSES WILL LOOK AT YOU"', 'THE PLAQUE: "FIVE RAVENS SAW IT HAPPEN. SILENCE THEM"', 'THE PLAQUE: "THREE URNS ARE THIRSTY. LET THEM DIE CLOSE BY"'];
+const RIDDLES = ['"WAKE THE LIGHTS AND MY WITNESSES WILL LOOK AT YOU"', '"FIVE RAVENS SAW IT HAPPEN. SILENCE THEM"', '"THREE URNS ARE THIRSTY. LET THEM DIE CLOSE BY"'];
 const el = (id) => document.getElementById(id);
 export class Zombies extends Shop {
   constructor(game, group) {
     super(); this.game = game; const g = game; this.root = new THREE.Group(); group.add(this.root); this._a = V(); this._b = V();
-    Object.assign(this, { noKillScore: true, noRespawn: true, clock: undefined, prompt: '', canUse: false, over: 0, round: 0, points: START_POINTS, left: 0, spawnT: 0, breakT: 4, timers: { touch: 0, double: 0, sale: 0 }, perks: new Set(), power: false, drops: [], bits: [], lures: [], grabbed: new Set(), nextN: 1, open: new Set(['lobby']), knifeDamage: 150, knifePoints: KNIFE, useT: 0, using: null, flowT: 0, blasting: false, dropsMade: 0, kills: 0, noKillStreak: true, bodies: [], time: 0, killsSinceXp: 0, voiceT: 0, crowd: 1, lead: true, tonic: '', tactical: 'lure', helping: '', hidden: 0, steel: 0, saw: 0, warp: 0, out: false, gains: [] });
+    Object.assign(this, { noKillScore: true, noRespawn: true, clock: undefined, prompt: '', canUse: false, over: 0, round: 0, points: START_POINTS, left: 0, spawnT: 0, breakT: 4, timers: { touch: 0, double: 0, sale: 0 }, perks: new Set(), power: false, drops: [], bits: [], lures: [], grabbed: new Set(), nextN: 1, open: new Set([SITE.first]), knifeDamage: 150, knifePoints: KNIFE, useT: 0, using: null, flowT: 0, blasting: false, dropsMade: 0, kills: 0, noKillStreak: true, bodies: [], time: 0, killsSinceXp: 0, voiceT: 0, crowd: 1, lead: true, tonic: '', tactical: 'lure', helping: '', hidden: 0, steel: 0, saw: 0, warp: 0, out: false, gains: [] });
     g.modes.noBotGrenades = true; g.teamScore = g.enemyScore = 0; g.matchTime = 9999; g.noXp = false; warmUndead(g.quality.mobile || g.quality.low); this.link = new Link(this); if (!this.link.on) this.crowd = 1 + g.ai.allies.length;
     this.max = this.link.on ? 18 : g.quality.mobile || g.quality.low ? 14 : 22; for (let i = 0; i < this.max; i++) { const b = new Zombie(this); this.bodies.push(b); g.ai.bots.push(b); g.ai.enemies.push(b); }
     this.build3d(); this.flow = { dist: new Float32Array(g.ai.nav.valid.length), next: new Int32Array(g.ai.nav.valid.length) }; this.field();
     // everyone starts together in the lobby with a sidearm
     const p = g.player, st = SITE.start, mine = this.link.on ? this.seat() : 0; p.reset({ x: st[mine][0], z: st[mine][1], yaw: 0 }); p.down = false; g.ai.allies.forEach((b, i) => { if (b.remote) return; const s = st[(i + 1) % st.length]; b.spawn({ x: s[0], z: s[1], yaw: 0 }); this.home(b); }); if (p.body) p.buildBody();
     g.weapons.tune = (d, s) => this.tune(d, s); g.weapons.setLoadout(this.build('m1911')); g.gear.refill(); g.gear.tacs = 0;
-    this.el = el('zm'); this.el.classList.remove('hidden'); el('hud').classList.add('zmode'); this.bossEl = el('zboss'); this.tap = (e) => { e.preventDefault(); e.stopPropagation(); this.useTonic(); }; el('zt').addEventListener('pointerdown', this.tap); this.paint(true); this.link.tick = ''; this.link.peers();
+    this.el = el('zm'); this.el.classList.remove('hidden'); el('hud').classList.add('zmode'); this.bossEl = el('zboss'); el('zboss-name').textContent = SITE.boss; this.tap = (e) => { e.preventDefault(); e.stopPropagation(); this.useTonic(); }; el('zt').addEventListener('pointerdown', this.tap); this.paint(true); this.link.tick = ''; this.link.peers();
   }
   seat() { const ids = this.link.net.peers.filter((p) => p.presence && p.presence.n).map((p) => p.peer).sort(); return Math.max(0, ids.indexOf(this.link.net.myId)) % SITE.start.length; }
   people() { return (this._people ||= [this.game.player, ...this.game.ai.allies.filter((b) => !b.away)]); }
@@ -61,7 +61,7 @@ export class Zombies extends Shop {
     else if (k === 'wind') { this.ringAt(P, 1); g.audio.undead(V(e.x, 2, e.z), 'scream', 0.45); }
     else if (k === 'slam') { const at = V(e.x, 0.2, e.z); this.ringAt(P, 0); g.audio.slam(at); g.effects.flashAt(V(e.x, 1, e.z), 12, 0.25, 0xa060ff, 14); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; g.effects.impact(V(e.x + Math.cos(a) * 2.4, 0.05, e.z + Math.sin(a) * 2.4), V(Math.cos(a), 0.6, Math.sin(a)), 'dirt'); } p.addShake(Math.max(0, 1.3 - far * 0.1)); if (far < 5.4 && p.grounded !== false) { p.takeDamage(70 * (1 - far / 9), at, 'Slam'); p.vel.x += (p.pos.x - e.x) / (far || 1) * 9; p.vel.z += (p.pos.z - e.z) / (far || 1) * 9; } if (this.lead) for (const b of g.ai.allies) if (!b.remote && b.alive && flat(b.pos, P) < 4.6 && b.takeDamage(40, false, null, at, this.bodies[0])) this.allyDown(b); }
     else if (k === 'soul') { const u = this.urns[e.u]; if (u) this.soul(P, u.pos); }
-    else if (k === 'bossd') { this.earn(1000); g.hud.medal('Warden Down', 1000); g.awardXp(600); g.audio.power(); }
+    else if (k === 'bossd') { this.earn(1000); g.hud.medal(`${SITE.boss} Falls`, 1000); g.awardXp(600); g.audio.power(); }
     else if (k === 'won') this.reward(); else if (k === 'rift') { this.whirl(P); const q = this.pads[e.i]; if (q) { this.whirl(q.pos); for (const o of this.pads) o.cool = 25; } }
   }
   // the ground lights up where a stamp is about to land
@@ -71,11 +71,11 @@ export class Zombies extends Shop {
   // ------------------------------------------------------------ the secret
   questTo(step, mask, urn, quiet) {
     const q = this.quest, was = q.step, old = q.mask, g = this.game; q.step = step; q.mask = mask; q.urn = urn; if (quiet) { for (const r of this.ravens) if (mask & (1 << r.i)) { r.gone = 2; r.gr.visible = false; } return; } if (mask !== old) for (const r of this.ravens) if ((mask & ~old) & (1 << r.i)) { g.audio.caw(r.at); this.burstOf(r.at, 0xff5a3a, 18, 4); g.hud.notify('A RAVEN FALLS SILENT', `${[...mask.toString(2)].filter((c) => c === '1').length} of 5`, 2, ''); }
-    if (step === was) return; if (step === 2) g.hud.notify('THREE URNS WAKE UP', 'They hunger for souls. Fight close to them.', 4, 'streak'); if (step === 3) { g.audio.toll(); g.hud.notify('THE STATUE IS WATCHING', 'Go to the Main Hall', 4, 'streak'); } if (step === 4) { g.audio.toll(); g.hud.notify('THE WARDEN OF RAVENMOOR', 'It remembers you', 4, 'bad'); }
+    if (step === was) return; if (step === 2) g.hud.notify('THREE URNS WAKE UP', 'They hunger for souls. Fight close to them.', 4, 'streak'); if (step === 3) { g.audio.toll(); g.hud.notify(...SITE.watcher, 4, 'streak'); } if (step === 4) { g.audio.toll(); g.hud.notify(SITE.bossTitle, 'It remembers you', 4, 'bad'); }
   }
-  riddle() { const s = this.quest.step; if (s < 3) return { label: RIDDLES[s] }; if (s === 3) return { label: 'TOUCH THE STATUE', hold: 1.6, act: () => this.ask('rit', {}) }; return s === 5 ? { label: 'THE PLAQUE: "AT LAST, REST"' } : null; }
+  riddle() { const s = this.quest.step; if (s < 3) return { label: `${SITE.plaque}: ${RIDDLES[s]}` }; if (s === 3) return { label: SITE.touch, hold: 1.6, act: () => this.ask('rit', {}) }; return s === 5 ? { label: `${SITE.plaque}: "AT LAST, REST"` } : null; }
   onBullet(from, dir, end) { if (this.quest.step !== 1) return; const reach = from.distanceTo(end) + 0.5; for (const r of this.ravens) { if (this.quest.mask & (1 << r.i)) continue; const d = this._a.subVectors(r.at, from), k = d.dot(dir); if (k > 0 && k < reach && d.lengthSq() - k * k < 0.05) { this.ask('rav', { i: r.i }); return; } } }
-  reward() { const g = this.game; this.questTo(5, 31, [1, 1, 1], false); this.blessed = true; for (const id of Object.keys(ZPERKS)) this.perks.add(id); g.weapons.retune(); this.earn(5000); this.fill(); g.awardXp(5000); const d = g.profile.data; d.zmSecret = (d.zmSecret || 0) + 1; g.audio.power(); g.audio.toll(); g.hud.notify('RAVENMOOR IS FREE', 'Every perk is yours to keep, and 5,000 points', 6, 'streak'); g.hud.medal('The Warden Rests', 5000); }
+  reward() { const g = this.game; this.questTo(5, 31, [1, 1, 1], false); this.blessed = true; for (const id of Object.keys(ZPERKS)) this.perks.add(id); g.weapons.retune(); this.earn(5000); this.fill(); g.awardXp(5000); const d = g.profile.data; d.zmSecret = (d.zmSecret || 0) + 1; g.audio.power(); g.audio.toll(); g.hud.notify(SITE.free, 'Every perk is yours to keep, and 5,000 points', 6, 'streak'); g.hud.medal(`${SITE.boss} Rests`, 5000); }
 
   // ------------------------------------------------------------ money, kills, drops
   earn(n) { if (!n) return; n *= this.timers.double > 0 ? 2 : 1; this.points += n; this.total = (this.total || 0) + n; this.game.stats.score += n; const l = this.gains, q = l[l.length - 1]; if (q && this.time - q.at < 0.09) q.n += n; else l.push({ n, at: this.time }); }
@@ -96,7 +96,7 @@ export class Zombies extends Shop {
     const last = this.left <= 0 && !this.bossDue && !this.bodies.some((z) => z.alive), here = b.inside || b.phase === 'chase', q = this.quest;
     if (q.step === 2 && here !== false) { let u = null, bd = 6.5; for (const o of this.urns) if (q.urn[o.i] < 1) { const d = flat(o.pos, b.pos); if (d < bd) { bd = d; u = o; } } if (u) { this.tell('soul', { x: +b.pos.x.toFixed(1), z: +b.pos.z.toFixed(1), u: u.i }); const urn = q.urn.slice(); urn[u.i] = Math.min(1, urn[u.i] + 1 / (9 + this.crowd * 3)); if (urn[u.i] > 0.985) urn[u.i] = 1; this.questTo(urn.every((k) => k >= 1) ? 3 : 2, q.mask, urn); } }
     if (b.kind === 'boss') { this.drop(b.pos, 'ammo'); this.drop({ x: b.pos.x + 1.2, z: b.pos.z }, 'sip'); this.tell('bossd', {}); if (q.step === 4) this.tell('won', {}); return; }
-    if (this.burners) { if (last) this.drop(here ? b.pos : V(0, 0, 9), 'ammo'); return; }
+    if (this.burners) { if (last) this.drop(here ? b.pos : V(SITE.start[0][0], 0, SITE.start[0][1]), 'ammo'); return; }
     if (this.dropsMade < 4 && here && this.drops.length < 4 && (Math.random() < 0.03 || (this.total || 0) * this.crowd > (this.nextDrop ||= 2200))) { if (this.total * this.crowd > this.nextDrop) this.nextDrop = this.total * this.crowd + 2400 + this.round * 350; this.dropsMade++; if (!this.bag || !this.bag.length) this.bag = Object.keys(POWERUPS).filter((k) => !POWERUPS[k].rare || (this.round > 4 && Math.random() < 0.4)).sort(() => Math.random() - 0.5); this.drop(b.pos, this.bag.pop()); }
   }
   drop(at, id) { this.putDrop(this.nextN++, id, +at.x.toFixed(1), +at.z.toFixed(1)); }
@@ -132,7 +132,7 @@ export class Zombies extends Shop {
     for (const b of this.game.ai.allies) if (!b.remote && !b.alive && !(b.downT > 0)) { const s = SITE.start[1 + (this.game.ai.allies.indexOf(b) % 3)]; b.spawn({ x: s[0], z: s[1], yaw: 0 }); this.home(b); }
   }
   enterRound(r, first) {
-    const g = this.game, was = this.round; this.round = r; this.drinks = 0; this.boardPay = 0; g.gear.frags = Math.min(g.gear.fragMax = 4, g.gear.frags + 2); const boss = r % 10 === 0; if (r) g.hud.notify(this.burners ? 'BURNER ROUND' : boss ? `ROUND ${r}: THE WARDEN` : `ROUND ${r}`, this.burners ? 'They are fast and they explode' : boss ? 'Get out of the red ring when it stamps' : r === 1 ? 'Hold the windows. Earn points. Survive.' : first ? 'You joined a game in progress' : '', 3, this.burners || boss ? 'bad' : 'round'); g.audio.sting(this.burners || boss ? 'burner' : 'round');
+    const g = this.game, was = this.round; this.round = r; this.drinks = 0; this.boardPay = 0; g.gear.frags = Math.min(g.gear.fragMax = 4, g.gear.frags + 2); const boss = r % 10 === 0; if (r) g.hud.notify(this.burners ? 'BURNER ROUND' : boss ? `ROUND ${r}: ${SITE.boss.toUpperCase()}` : `ROUND ${r}`, this.burners ? 'They are fast and they explode' : boss ? 'Get out of the red ring when it stamps' : r === 1 ? 'Hold the windows. Earn points. Survive.' : first ? 'You joined a game in progress' : '', 3, this.burners || boss ? 'bad' : 'round'); g.audio.sting(this.burners || boss ? 'burner' : 'round');
     if (first && !was) { this.joined = r; this.points = Math.max(this.points, 500 + (r - 1) * 400); return; } if (r > 1) { g.awardXp(Math.min(1500, 120 * (r - 1))); if (g.challenges) g.challenges.note('zround', r - 1); } if (this.out) this.comeBack();
   }
   spots() {
@@ -144,7 +144,7 @@ export class Zombies extends Shop {
   place(b, kind) {
     const s = this.spots(); if (!s.queue) { b.wake({ x: s.x + rnd(-1, 1), z: s.z + rnd(-0.6, 0.6), rise: true }, kind, this.round); return; }
     if (s.yard) { b.wake({ x: s.x + rnd(-1.6, 1.6), z: s.z - rnd(3.6, 5.2), rise: true, win: s }, kind, this.round); return; }
-    const d = rnd(6.5, 8.6), a = rnd(-3, 3); b.wake({ x: cl(s.x + s.nx * d + (s.nx ? 0 : a), -30, 30), z: s.z + s.nz * d + (s.nz ? 0 : a), win: s }, kind, this.round);
+    const d = rnd(6.5, 8.6), a = rnd(-3, 3); b.wake({ x: cl(s.x + s.nx * d + (s.nx ? 0 : a), -38.5, 38.5), z: s.z + s.nz * d + (s.nz ? 0 : a), win: s }, kind, this.round);
   }
   // somewhere open on the floor, out of reach but close by, for the ones too big for a window
   clearing() { const g = this.game, nav = g.ai.nav, live = this.live(), p = live.length ? pick(live) : g.player; let best = null, score = 1e9; for (let i = 0; i < 80; i++) { const k = nav.validList[(Math.random() * nav.validList.length) | 0], a = nav.pos(k, this._a); if (a.y > 0.4 || this.flow.dist[k] > 60 || (nav.neighbors[k] || []).length < 12) continue; const s = Math.abs(flat(a, p.pos) - 9); if (s < score) { score = s; best = { x: a.x, z: a.z, rise: true }; } } return best || { x: p.pos.x, z: p.pos.z, rise: true }; }

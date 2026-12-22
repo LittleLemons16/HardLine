@@ -1,7 +1,7 @@
 // Menus: title, first-play login, top bar tabs, lobby, settings, pause and results.
 import { TACTICALS } from './gear.js';
 import { Net } from './net.js';
-import { MODES, MODE_ORDER } from './modes.js';
+import { MODES, MODE_ORDER, ONLINE_MODES } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
 import { DEFAULT_SETTINGS } from './main.js';
@@ -12,7 +12,7 @@ import { Gunsmith } from './gunsmith.js';
 import { usePreset, isGfx } from './graphics.js';
 import { PARTS, PRESETS, SLOTS as HUD_SLOTS, slotName, resolveLayout, layoutPreview } from './hudlayout.js';
 import { SKILLS, PLACEMENT, skillLabel, tooEasy } from './skill.js';
-import { MAP_INFO, sizesFor } from './mapinfo.js';
+import { MAP_INFO, sizesFor, ZMAPS, isZm, zmMap } from './mapinfo.js';
 import { prestigeBadge, PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +21,7 @@ const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
 };
+const ZNOTES = { ravenmoor: 'Infirmary', frostholt: 'Railway station' };
 const START_KEY = 'hardline-start'; // how this device first chose to play: 'guest' or 'login'
 // Only touches the page when something changed, so a button is never swapped out mid-click.
 function setHTML(el, html) {
@@ -30,6 +31,10 @@ function setHTML(el, html) {
   return true;
 }
 const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><small>${note}</small></span></button>`;
+
+// What the score in a mode is made of, and how much of it wins.
+const goals = (modes, id) => (id === 'gungame' ? [] : [...new Set((MODES[id].limits ? [20, 30, 50] : [10, 20, 30, 50]))].map((n) => [n, goalText(modes, id, n)]));
+const goalText = (modes, id, n) => `${modes.limitFor(id, n)} ${MODES[id].of || (id === 'hardpoint' ? 'points' : id === 'kc' ? 'tags' : 'kills')}`;
 
 const pct = (v) => Math.round(v * 100) + '%';
 const num1 = (v) => v.toFixed(1);
@@ -241,7 +246,8 @@ export class UI {
   zombieOptions(m, pick) {
     const s = this.game.settings, n = Math.min(4, s.teamSize), best = this.game.profile.data.zmBest || 0; $('mode-desc').textContent = m.desc; $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot teammate${n > 2 ? 's' : ''}` : 'on your own';
     this.seg($('opt-team'), [1, 2, 3, 4].map((k) => [k, k === 1 ? 'Solo' : `${k} players`]), n, pick('teamSize', true)); $('opt-team').classList.remove('many');
-    $('play-sum').innerHTML = `<b>Ravenmoor</b> · Zombies · ${n > 1 ? `you + ${n - 1}` : 'solo'}${best ? ` · best: round ${best}` : ''}`;
+    setHTML($('zm-map'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('zm-map'), ZMAPS[s.zmap] ? s.zmap : 'ravenmoor', pick('zmap'));
+    $('play-sum').innerHTML = `<b>${MAPS[ZMAPS[s.zmap] ? s.zmap : 'ravenmoor'].name}</b> · Zombies · ${n > 1 ? `you + ${n - 1}` : 'solo'}${best ? ` · best: round ${best}` : ''}`;
   }
 
   // ---------------- loadout ----------------
@@ -844,7 +850,7 @@ export class UI {
     $('on-room').textContent = net.code.toUpperCase();
     const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
     const people = net.roster();
-    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = hp.gm === 'zm', kind = zm ? 'zm' : bots ? 'co' : 'vs';
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = kind === 'vs' && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
 
     // players
     const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
@@ -865,18 +871,20 @@ export class UI {
     if (net.isHost) {
       const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', ...c }));
       setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
-      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: 'zm', bots: 0 } : { gm: '', bots: v === 'co' ? bots || 6 : 0 }); }; });
+      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0 } : { gm: '', bots: v === 'co' ? bots || 6 : 0 }); }; });
+      $('on-gm-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, MODES[id].name]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
+      setHTML($('on-zmap'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('on-zmap'), zmId, (v) => set({ gm: ZMAPS[v] }));
       $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co');
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
-      this.seg($('on-limit'), [10, 20, 30, 50].map((n) => [n, n + ' kills']), limit, (v) => set({ limit: +v }));
+      const aims = goals(this.game.modes, gm); $('on-limit-box').classList.toggle('gone', !aims.length); this.seg($('on-limit'), aims, aims.some(([n]) => n === limit) ? limit : 20, (v) => set({ limit: +v }));
       this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
       this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
       this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
-      setHTML($('on-cfg-view'), zm ? '<div class="map-card" style="background-image:url(maps/ravenmoor.jpg)"><span><b>Ravenmoor</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>' : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p>${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>First team to <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar

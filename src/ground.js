@@ -341,7 +341,7 @@ export class Ground {
     for (const [x, z] of open) {
       if (used.length >= want) break; let q = r() * total, k = 0; while (k < list.length - 1 && (q -= list[k][2]) > 0) k++;
       const size = list[k][1] * (0.85 + r() * 0.35), R = size * 0.5; if (!free(x, z, R * 0.75) || used.some((u) => Math.hypot(u[0] - x, u[1] - z) < (u[2] + R) * 0.8)) continue; used.push([x, z, R]);
-      let y = 0.008; for (const s of slabs) if (x > s.minX - R && x < s.maxX + R && z > s.minZ - R && z < s.maxZ + R) { if (x > s.minX + R && x < s.maxX - R && z > s.minZ + R && z < s.maxZ - R) y = Math.max(y, s.maxY + 0.006); else if (s.maxY > 0) { y = -1; break; } } if (y < 0) continue;
+      let y = 0.008; for (const s of slabs) if (x > s.minX - R && x < s.maxX + R && z > s.minZ - R && z < s.maxZ + R) { if (s.bare) { y = -1; break; } if (x > s.minX + R && x < s.maxX - R && z > s.minZ + R && z < s.maxZ - R) y = Math.max(y, s.maxY + 0.006); else if (s.maxY > 0) { y = -1; break; } } if (y < 0) continue;
       const a = ['manhole', 'grate', 'patch'].includes(list[k][0]) ? ((r() * 4) | 0) * Math.PI / 2 : r() * TAU, c = Math.cos(a) * R, s = Math.sin(a) * R, b = P.length / 3, u = (k % 4) / 4, v = 1 - ((k / 4) | 0) / 4;
       P.push(x - c + s, y, z - s - c, x + c + s, y, z + s - c, x + c - s, y, z + s + c, x - c - s, y, z - s + c); U.push(u, v, u + 0.25, v, u + 0.25, v - 0.25, u, v - 0.25); I.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }

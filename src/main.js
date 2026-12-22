@@ -5,11 +5,11 @@ import { Net } from './net.js';
 import { Account } from './account.js';
 import { Fit } from './fit.js';
 import { resolveLayout, placeHud } from './hudlayout.js';
-import { MAP_INFO } from './mapinfo.js';
+import { MAP_INFO, ZMAPS, isZm, zmMap } from './mapinfo.js';
 import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
 import { Gear } from './gear.js';
 import { Breakables } from './breakables.js';
-import { ModeSystem, MODES, GUN_LADDER } from './modes.js';
+import { ModeSystem, MODES, GUN_LADDER, ONLINE_MODES } from './modes.js';
 import * as THREE from 'three';
 import { Physics } from './physics.js';
 import { buildMap, MAPS } from './maps.js';
@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS = {
   autoFullscreen: true,
   scoreLimit: 30,
   mode: 'tdm',
+  zmap: 'ravenmoor', // which Zombies map
   time: 'map',
   sky: 'map',
   killCam: true,
@@ -309,10 +310,10 @@ class Game {
       if (p && (!PERKS[p] || PERKS[p].tier !== i || !this.profile.isUnlocked('perk', p))) s.perks[i] = null;
     }
     let primary = s.primary;
-    if (this.modes && !this.online && !this.modes.allowedPrimary(primary)) {
-      const lock = MODES[s.mode].lockCats;
+    if (this.modes && !this.modes.allowedPrimary(primary)) {
+      const lock = this.modes.def.lockCats;
       const pick = Object.values(GUNS).filter((g) => lock.includes(g.cat) && this.profile.isUnlocked('gun', g.id)).map((g) => g.id);
-      primary = pick.includes(s.primary) ? s.primary : (pick[0] || s.primary);
+      primary = pick.includes(s.primary) ? s.primary : (pick[0] || Object.values(GUNS).find((g) => lock.includes(g.cat)).id);
     }
     return [this.getBuild(primary), this.getBuild(s.secondary)];
   }
@@ -392,7 +393,7 @@ class Game {
   // Builds (or rebuilds) the arena: geometry, colliders, theme, minimap, nav grid.
   loadMap(id) {
     if (!MAPS[id]) id = 'dock';
-    const look = id === 'ravenmoor' ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky), key = id + look.time + look.sky;
+    const look = ZMAPS[id] ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky), key = id + look.time + look.sky;
     if (this.map && this.mapKey === key && !this.mapStale) return;
     this.mapKey = key; this.look = look; this.sight = sightOf(look); if (this.rain) { this.scene.remove(this.rain.object); this.rain.dispose(); this.rain = null; }
     this.mapStale = false;
@@ -505,12 +506,13 @@ class Game {
     this.time = 0;
     this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
-    const undead = this.online ? this.onlineCfg.gm === 'zm' : s.mode === 'zombies'; this.zmResult = null;
-    this.loadMap(undead ? 'ravenmoor' : s.map);
+    const undead = this.online ? isZm(this.onlineCfg.gm) : s.mode === 'zombies'; this.zmResult = null;
+    const site = !undead ? '' : this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
+    this.loadMap(site || s.map);
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
-    this.modeId = undead ? 'zombies' : this.online ? 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
+    this.modeId = undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.modes.limitFor(this.modeId, s.scoreLimit);
     this.modes.start(this.modeId);
     this.weapons.setLoadout(...this.loadoutBuilds());
@@ -521,7 +523,7 @@ class Game {
     const sp = homeSpawns[(Math.random() * homeSpawns.length) | 0] || this.map.spawnPoints[0];
     this.player.reset(sp);
     // teams are always even: you + (size - 1) teammates vs size enemies
-    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[undead ? 'ravenmoor' : s.map].max));
+    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[site || s.map].max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty);
@@ -542,8 +544,8 @@ class Game {
     this.hud.show(true);
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
-    if (undead) this.hud.notify('RAVENMOOR', this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
-    else this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
+    if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
+    else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio();
     this.last = performance.now();
@@ -555,7 +557,7 @@ class Game {
     this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: cfg.gm === 'zm' ? 'zm' : '' }; if (this.onlineCfg.gm) this.onlineCfg.bots = 0;
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '' }; if (this.onlineCfg.gm) this.onlineCfg.bots = 0;
     this.online = true;
     this.startMatch();
   }
@@ -617,7 +619,7 @@ class Game {
   quitToMenu() {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
     this.state = 'menu'; this.killcam.reset(); this.audio.setRain(false);
-    this.modes.clear();
+    this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
     this.effects.clear();
@@ -636,7 +638,7 @@ class Game {
     if (this.state === 'paused') this.ui.hideAll();
     this.state = 'gameover';
     const board = this.scoreboard();
-    this.modes.clear();
+    this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.controls.resetAll();
     this.controls.setTouchMode(false);
@@ -758,7 +760,7 @@ class Game {
     this.modes.onPlayerKill();
     bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
-    const own = this.modes.obj && this.modes.obj.noKillScore;
+    const own = !this.modes.killScores;
     if (!own) this.teamScore++;
     if (this.online && this.net.coop && !bot.remote) this.net.myK++;
     this.hud.feed(this.myName(), bot.name, info.weapon, info.headshot, 'killer');
@@ -787,7 +789,7 @@ class Game {
     if (victim.zombie) { this.modes.obj?.onBotKill(killer); return; }
     killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
     this.modes.onBotDeath(victim, killer);
-    const own = this.modes.obj && this.modes.obj.noKillScore;
+    const own = !this.modes.killScores;
     if (killer.team === 'blue') {
       if (!own) this.teamScore++;
       this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'ally');
@@ -804,7 +806,7 @@ class Game {
     st.deaths++;
     const byFrag = this.fragKill; this.fragKill = null;
     const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
-    if (!env && !(this.modes.obj && this.modes.obj.noKillScore)) this.enemyScore++;
+    if (!env && this.modes.killScores) this.enemyScore++;
     const lost = this.streak;
     this.streak = 0;
     this.uavEarned = false;
@@ -826,7 +828,7 @@ class Game {
     this.hud.feed(attacker, this.myName(), env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
-    if (this.enemyScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.8;
+    if (this.modes.killScores && this.enemyScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.8;
   }
 
   // ---------------- explosives & killstreaks ----------------

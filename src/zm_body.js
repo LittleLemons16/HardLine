@@ -1,4 +1,5 @@
 // One of the undead. On the host it thinks for itself; on everyone else's screen it is a copy that follows the host.
+import { SITE } from './maps_zombies.js';
 import * as THREE from 'three';
 import { UndeadRig } from './undead.js';
 import { BOARDS, HIT, ENC, healthFor } from './zm_data.js';
@@ -26,7 +27,8 @@ export class Zombie {
   wake(spot, kind, round) {
     this.gen = (this.gen + 1) & 63; this.look(kind, round); this.hp = this.maxHp; const burner = kind === 'burner', brute = kind === 'brute';
     Object.assign(this, { alive: true, win: spot.win || null, slot: 0, cool: 0, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: !spot.win, grow: rnd(2, 9), slamCool: 6, phase: spot.rise ? 'rise' : 'walk' });
-    const r = Math.random() + round * 0.055; this.speed = kind === 'boss' ? 2.5 : burner ? rnd(4.4, 5.1) : brute ? rnd(1.7, 2.3) : r > 1.02 ? rnd(4.0, 4.9) : r > 0.72 ? rnd(2.3, 3.1) : rnd(0.95, 1.45);
+    // slow walkers at first; joggers come in bit by bit, and runners only after round ten
+    const r = Math.random() + (round - 1) * 0.035; this.speed = kind === 'boss' ? 2.1 : burner ? rnd(3.3, 3.9) : brute ? rnd(1.4, 1.8) : r > 1.3 ? rnd(2.9, 3.6) : r > 0.96 ? rnd(1.7, 2.3) : rnd(0.8, 1.2);
     this.pos.set(spot.x, 0, spot.z); this.vel.set(0, 0, 0); this.yaw = Math.random() * 6; this.s.rise = spot.rise ? 0 : -1; this.mesh.visible = true;
   }
   // a hit from this player's own gun, knife or blast; `attacker` is a bot teammate
@@ -70,11 +72,11 @@ export class Zombie {
     const z = this.z, g = this.game, s = this.s; if (!z.lead) { this.copy(dt); return; } if (this.phase === 'gone') return; this.t += dt; this.hurtT -= dt; if (this.blind > 0) this.blind -= dt; if (this.cool > 0) this.cool -= dt; if (this.cold > 0) this.cold -= dt; this.glaze(dt);
     if (this.phase === 'dead') { this.corpse(dt); return; }
     if (this.fire > 0) { this.fire -= dt; if (this.big) this.hp -= this.maxHp * 0.012 * dt; else this.hp -= this.maxHp * 0.3 * dt; if (this.hp <= 0) { const o = this.lit; this.die(false, null); z.credit(o, this); return; } }
-    if ((this.grow -= dt) <= 0) { this.grow = rnd(3, 9); z.voice(this, this.speed > 3.5 ? 'scream' : 'groan'); }
+    if ((this.grow -= dt) <= 0) { this.grow = rnd(3, 9); z.voice(this, this.speed > 2.8 ? 'scream' : 'groan'); }
     s.climb = 0; s.rise = -1; let reach = 0, move = true;
     if (this.phase === 'rise') { s.rise = cl(this.t / 1.9); move = false; this.dirt(dt); if (this.t > 1.9) this.phase = this.win ? 'walk' : 'chase'; this.vel.set(0, 0, 0); }
     else if (this.phase === 'walk') this.toWindow(dt);
-    else if (this.phase === 'climb') { move = false; const w = this.win, k = cl(this.t / (this.speed > 3.5 ? 0.85 : 1.35)); this.overWindow(w, k); if (k >= 1) { this.pos.y = 0; this.leave(); this.phase = 'chase'; this.inside = true; this.vel.set(0, 0, 0); this.best = 1e9; } }
+    else if (this.phase === 'climb') { move = false; const w = this.win, k = cl(this.t / (this.speed > 2.8 ? 1.0 : 1.5)); this.overWindow(w, k); if (k >= 1) { this.pos.y = 0; this.leave(); this.phase = 'chase'; this.inside = true; this.vel.set(0, 0, 0); this.best = 1e9; } }
     else reach = this.chase(dt);
     if (this.kind === 'boss' && this.phase === 'chase') this.rage(dt);
     if (this.swing >= 0) {
@@ -88,13 +90,13 @@ export class Zombie {
   hit(v) { this.swing = 0; this.struck = false; this.victim = v; this.s.hand = Math.random() < 0.5 ? -1 : 1; this.z.voice(this, 'attack'); }
   // the Warden: stamps the ground now and then, and speeds up once badly hurt
   rage(dt) {
-    const z = this.z; this.speed = this.hp < this.maxHp * 0.4 ? 3.9 : 2.7; this.slamCool -= dt;
+    const z = this.z; this.speed = this.hp < this.maxHp * 0.4 ? 3.1 : 2.3; this.slamCool -= dt;
     if (this.slamT > 0) { this.slamT -= dt; this.vel.x *= 0.7; this.vel.z *= 0.7; if (this.slamT <= 0) z.tell('slam', { x: this.pos.x, z: this.pos.z }); return; }
     if (this.slamCool <= 0 && z.live().some((p) => flat(p.pos, this.pos) < 6)) { this.slamCool = this.hp < this.maxHp * 0.4 ? 5 : 8; this.slamT = 1.0; this.swing = 0; this.struck = true; z.tell('wind', { x: this.pos.x, z: this.pos.z }); }
   }
   toWindow(dt) {
     const w = this.win, z = this.z; if (!w.queue.includes(this)) w.queue.push(this);
-    if (w.yard && z.open.has('yard') && z.live().some((p) => p.pos.z < -14.6)) { this.leave(); this.phase = 'chase'; return; }
+    if (w.yard && z.open.has('yard') && z.live().some((p) => p.pos.z < SITE.yardZ)) { this.leave(); this.phase = 'chase'; return; }
     const i = w.queue.indexOf(this), side = [0, -0.62, 0.62][i % 3], far = 0.78 + ((i / 3) | 0) * 0.85, tx = w.x + w.nx * far + (w.nx ? 0 : side), tz = w.z + w.nz * far + (w.nz ? 0 : side), d = Math.hypot(tx - this.pos.x, tz - this.pos.z);
     if (d > 0.4) { this.go(tx, tz, dt); if (d < 1.6 && this.t > 25) this.pos.set(tx, 0, tz); }
     else { this.vel.x *= 0.8; this.vel.z *= 0.8; this.face(w.x, w.z, dt); }
@@ -141,6 +143,6 @@ export class Zombie {
     if (this.swing >= 0) { this.swing += dt / (this.big ? 1.15 : 0.82); if (this.swing >= 1) this.swing = -1; } s.swipe = this.swing; const near = this.z.live().some((p) => flat(p.pos, this.pos) < 9); this.show(dt, this.phase === 'chase' ? (near ? 1 : 0.55) : 0);
   }
   // this screen has just become the host: carry on from what the copy knew
-  adopt() { if (this.phase === 'gone') return; if (this.phase === 'dead') return; Object.assign(this, { cool: 0.3, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: this.phase === 'chase', slamCool: 5, slamT: 0, speed: this.kind === 'boss' ? 2.5 : this.kind === 'burner' ? 4.7 : this.kind === 'brute' ? 2 : cl(Math.hypot(this.vel.x, this.vel.z) || 1.3, 1.1, 4.6) }); if (this.phase === 'walk' || this.phase === 'climb') { let w = null, bd = 1e9; for (const q of this.z.windows) { const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z); if (d < bd) { bd = d; w = q; } } this.win = w; if (this.phase === 'climb') { if (w.climber) this.phase = 'walk'; else w.climber = this; } } if (this.phase === 'rise' && !this.win) this.inside = true; }
+  adopt() { if (this.phase === 'gone') return; if (this.phase === 'dead') return; Object.assign(this, { cool: 0.3, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: this.phase === 'chase', slamCool: 5, slamT: 0, speed: this.kind === 'boss' ? 2.1 : this.kind === 'burner' ? 3.6 : this.kind === 'brute' ? 1.6 : cl(Math.hypot(this.vel.x, this.vel.z) || 1, 0.8, 3.6) }); if (this.phase === 'walk' || this.phase === 'climb') { let w = null, bd = 1e9; for (const q of this.z.windows) { const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z); if (d < bd) { bd = d; w = q; } } this.win = w; if (this.phase === 'climb') { if (w.climber) this.phase = 'walk'; else w.climber = this; } } if (this.phase === 'rise' && !this.win) this.inside = true; }
 }
 export const PACKED = 9, FULL = BOARDS;

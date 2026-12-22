@@ -2,6 +2,7 @@
 // on the +Z end, the red team on the -Z end.
 import { dress } from './weather.js';
 import { RAVENMOOR } from './maps_zombies.js';
+import { FROSTHOLT } from './maps_station.js';
 import * as THREE from 'three';
 import { buildAirbase, buildFoundry } from './maps_big.js';
 import { MapBuilder, CONT_H, CONT_W, CONT_L } from './mapkit.js';
@@ -575,7 +576,7 @@ MAPS.railyard = {
   build: buildRailyard
 };
 
-MAPS.ravenmoor = RAVENMOOR;
+MAPS.ravenmoor = RAVENMOOR; MAPS.frostholt = FROSTHOLT;
 
 export const MAP_ORDER = ['dock', 'outpost', 'killhouse', 'oldtown', 'city', 'whiteout', 'resort', 'foundry', 'railyard', 'airbase'];
 
