@@ -118,7 +118,7 @@ export class Player {
     this.lastDamageTime = this.game.time;
     this.flinchPitch += (Math.random() * 0.6 + 0.4) * 0.02 * Math.min(2, amount / 20);
     this.flinchYaw += (Math.random() - 0.5) * 0.03 * Math.min(2, amount / 20);
-    this.game.hud.damageFrom(fromPos, amount);
+    this.game.hud.damageFrom(fromPos, amount); this.game.pad.rumble(170, Math.min(1, 0.25 + amount / 70), 0.4);
     this.game.audio.hurt();
     if (this.health <= 0 && obj && obj.onDown) return obj.onDown(attackerName) && false;
     if (this.health <= 0) {
@@ -154,8 +154,8 @@ export class Player {
     let lookScale;
     if (input.touchMode) lookScale = 0.0042 * settings.touchSens * adsK;
     else lookScale = 0.0022 * (settings.sens / 5) * adsK;
-    this.yaw -= input.lookDX * lookScale;
-    this.pitch -= input.lookDY * lookScale * (settings.invertY ? -1 : 1);
+    this.yaw -= input.lookDX * lookScale + input.padYaw * adsK;
+    this.pitch -= input.lookDY * lookScale * (settings.invertY ? -1 : 1) + input.padPitch * adsK;
     const lo = this.prone ? -0.42 : -1.5, hi = this.prone ? 0.85 : 1.5;
     if (this.pitch < lo || this.pitch > hi) this.pitch += (Math.max(lo, Math.min(hi, this.pitch)) - this.pitch) * (this.prone ? 1 - Math.exp(-14 * dt) : 1);
 
@@ -367,7 +367,7 @@ export class Player {
   }
   updateClimb(dt, input) {
     const c = this.climb, game = this.game, s = game.settings, k = input.touchMode ? 0.0042 * s.touchSens : 0.0022 * (s.sens / 5);
-    this.yaw -= input.lookDX * k * 0.6; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch - input.lookDY * k * 0.6 * (s.invertY ? -1 : 1)));
+    this.yaw -= (input.lookDX * k + input.padYaw) * 0.6; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch - (input.lookDY * k * (s.invertY ? -1 : 1) + input.padPitch) * 0.6));
     c.t = Math.min(1, c.t + dt / c.dur); const t = c.t, ease = (a, b) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
     // pull up, swing the legs across, drop down
     const up = ease(0, 0.52), across = ease(0.3, 0.98), down = ease(0.62, 1), px = this.pos.x, pz = this.pos.z;

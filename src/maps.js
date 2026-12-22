@@ -4,6 +4,7 @@ import { dress } from './weather.js';
 import { RAVENMOOR } from './maps_zombies.js';
 import { FROSTHOLT } from './maps_station.js';
 import * as THREE from 'three';
+import { buildTraining } from './training.js';
 import { buildAirbase, buildFoundry } from './maps_big.js';
 import { MapBuilder, CONT_H, CONT_W, CONT_L } from './mapkit.js';
 import { weatherAll, paint } from './surfaces.js';
@@ -479,6 +480,7 @@ export const MAPS = {
   }
 };
 
+MAPS.training = { id: 'training', name: 'Training Ground', desc: 'Learn the controls', halfW: 12, halfD: 40, theme: { ...MAPS.killhouse.theme, cloud: 0.4, sunInt: 3.1, sunColor: 0xfff0d8, fog: 0xc4d4e0 }, build: buildTraining };
 MAPS.city = {
   id: 'city', name: 'Midtown', desc: 'Large · city blocks, plaza and rooftops', halfW: 70, halfD: 90, large: true,
   theme: {

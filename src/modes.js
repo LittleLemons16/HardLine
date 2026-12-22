@@ -1,5 +1,6 @@
 // Game modes layered on the team-deathmatch core. Each mode decides what the
 // score means, which weapons are allowed and what extra objects exist.
+import { Training } from './training.js';
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
@@ -17,6 +18,8 @@ export const MODES = {
   snipers: { name: 'Snipers Only', short: 'SNP', desc: 'Bolt-action and marksman rifles only.', lockCats: ['sniper'], botKey: 'marksman' },
   shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
 };
+// the tutorial, started from the main menu
+MODES.training = { name: 'Training', short: 'TR', desc: 'Learn the controls step by step.', obj: Training };
 export const MODE_ORDER = ['zombies', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 // what friends can play against each other online, and what has a leader to keep everyone in step

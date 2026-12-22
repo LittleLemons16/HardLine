@@ -20,6 +20,7 @@ import { Effects } from './effects.js';
 import { AudioSys } from './audio.js';
 import { HUD } from './hud.js';
 import { Controls } from './controls.js';
+import { Gamepads } from './gamepad.js';
 import { Player } from './player.js';
 import { WeaponManager, WEAPONS } from './weapons.js';
 import { GUNS, defaultBuild, sanitizeBuild } from './weapondata.js';
@@ -54,6 +55,10 @@ export const DEFAULT_SETTINGS = {
   killCam: true,
   musicVol: 0.5,
   sens: 5,
+  padSens: 5,
+  padInvert: false,
+  padAssist: true,
+  padRumble: true,
   adsSens: 0.85,
   touchSens: 1,
   fov: 80,
@@ -188,7 +193,7 @@ class Game {
     this.online = false;
     this.map = null;
     this.loadMap(this.settings.map);
-    this.controls = new Controls(this);
+    this.pad = new Gamepads(this); this.controls = new Controls(this);
     this.ui = new UI(this);
     this.account = new Account(this);
     this.account.onChange = () => this.ui.renderSocial();
@@ -355,6 +360,11 @@ class Game {
     return m === 'mobile' || (m === 'auto' && this.isMobileDevice);
   }
 
+  // touch buttons are in use right now: not while a controller is
+  get touching() { return this.isTouchUI() && !this.pad.on; }
+  // the name of a button on the keyboard or controller you are using
+  key(what) { return this.pad.key(what); }
+
   // Puts the touch buttons and HUD pieces where the chosen layout wants them on this screen.
   applyHudLayout(layout = null) {
     placeHud(layout || resolveLayout(this.settings, this.fit), this.fit, this.isTouchUI());
@@ -385,7 +395,7 @@ class Game {
     const touch = this.isTouchUI();
     document.body.classList.toggle('touch-mode', touch);
     this.applyHudLayout();
-    if (this.state === 'playing' || this.state === 'paused') this.controls.setTouchMode(touch);
+    if (this.state === 'playing' || this.state === 'paused') this.controls.setTouchMode(this.touching);
     else this.controls.touchMode = touch;
     this.saveSettings(quiet);
   }
@@ -483,6 +493,7 @@ class Game {
 
   // ---------------- match flow ----------------
   startMatch() {
+    if (this.online) this.training = false;
     this.audio.init();
     const s = this.settings;
     this.stats = this.freshStats();
@@ -506,13 +517,13 @@ class Game {
     this.time = 0;
     this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
-    const undead = this.online ? isZm(this.onlineCfg.gm) : s.mode === 'zombies'; this.zmResult = null;
+    const undead = this.online ? isZm(this.onlineCfg.gm) : !this.training && s.mode === 'zombies'; this.zmResult = null;
     const site = !undead ? '' : this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
-    this.loadMap(site || s.map);
+    this.loadMap(this.training ? 'training' : site || s.map);
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
-    this.modeId = undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
+    this.modeId = this.training ? 'training' : undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.modes.limitFor(this.modeId, s.scoreLimit);
     this.modes.start(this.modeId);
     this.weapons.setLoadout(...this.loadoutBuilds());
@@ -526,9 +537,10 @@ class Game {
     const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[site || s.map].max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
+    else if (this.training) this.ai.setup(3, 0, 'recruit');
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty);
     // bots below your skill rank are practice: no XP and no gun kills
-    this.botLevel = undead ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
+    this.botLevel = undead || this.training ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
     this.modes.begin();
@@ -537,19 +549,22 @@ class Game {
 
     this.state = 'playing';
     this.controls.resetAll();
-    this.controls.setTouchMode(this.isTouchUI());
+    this.controls.setTouchMode(this.touching);
     // pointer lock must be requested before fullscreen within the same click
-    if (!this.isTouchUI()) this.controls.requestLock();
+    if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
     this.tryFullscreen();
     this.hud.show(true);
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
-    if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
+    if (this.training) this.hud.show(true);
+    else if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
     else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio();
     this.last = performance.now();
   }
+
+  startTraining() { this.training = true; this.startMatch(); }
 
   // Begin a match inside the current online room.
   startOnline(cfg) {
@@ -607,11 +622,11 @@ class Game {
     this.audio.init();
     this.state = 'playing';
     this.controls.resetAll();
-    this.controls.setTouchMode(this.isTouchUI());
+    this.controls.setTouchMode(this.touching);
     this.ui.hideAll();
     this.hud.show(true);
     // pointer lock must be requested before fullscreen within the same click
-    if (!this.isTouchUI()) this.controls.requestLock();
+    if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
     this.tryFullscreen();
     this.last = performance.now();
   }
@@ -723,12 +738,13 @@ class Game {
   notifyNoise(pos, radius) { this.ai.notifyNoise(pos, radius, 'blue'); }
 
   onPlayerFired(suppressed) {
+    this.pad.rumble(55, 0.12, 0.35);
     if (this.online) this.net.onShot();
     this.notifyNoise(this.player.pos, suppressed ? 14 : 65);
   }
 
   onBotKilled(bot, info) {
-    if (bot.zombie) { this.modes.obj?.onKill(bot, info); return; }
+    if (bot.zombie || bot.dummy) { this.modes.obj?.onKill(bot, info); return; }
     const st = this.stats;
     st.kills++;
     this.streak++;
@@ -777,7 +793,7 @@ class Game {
     if (this.streak >= mortarAt && !this.mortarEarned) {
       this.mortarEarned = true;
       this.mortarReady = true;
-      this.hud.notify('MORTAR STRIKE READY', this.isTouchUI() ? 'Tap ✸ to call it on your crosshair' : 'Press 4 to call it on your crosshair', 3.2, 'streak');
+      this.hud.notify('MORTAR STRIKE READY', `${this.touching ? 'Tap ✸' : 'Press ' + this.key('streak')} to call it on your crosshair`, 3.2, 'streak');
       this.audio.radio();
     }
     if (!own && this.teamScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.4;
@@ -943,7 +959,7 @@ class Game {
     this.lastDt = this.state === 'paused' && !this.online ? 0 : dt;
     this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
-    this.music.update();
+    this.pad.update(dt); this.music.update();
     if (this.state === 'playing') this.updatePlaying(dt);
     // a match with other people does not stop because one of them opened the menu
     else if (this.state === 'paused' && this.online) { this.controls.resetAll(); this.updatePlaying(dt); }
@@ -1045,13 +1061,13 @@ class Game {
     const c0 = this.controls;
     prompt = this.modes.prompt;
     (this.useBtn ||= document.getElementById('t-use')).classList.toggle('ready', !!(this.modes.obj && this.modes.obj.canUse && p.alive));
-    if (!this.isTouchUI() && !this.controls.locked) prompt = 'CLICK TO CAPTURE MOUSE';
+    if (!this.isTouchUI() && !this.controls.locked && !this.pad.on) prompt = 'CLICK TO CAPTURE MOUSE';
     else if (p.alive) {
       if (this.modes.obj && this.modes.obj.prompt) prompt = this.modes.obj.prompt;
       else if (w.reloading) prompt = 'RELOADING';
       else if (a.mag === 0 && a.reserve === 0) prompt = 'NO AMMO — SWAP WEAPON';
-      else if (p.ledge && p.ledge.h > 0.85 && c0.moveY > -0.2) prompt = this.isTouchUI() ? 'TAP JUMP TO CLIMB' : 'SPACE TO CLIMB';
-      else if (a.mag <= Math.ceil(a.magSize * 0.25)) prompt = this.isTouchUI() ? 'LOW AMMO — TAP RELOAD' : 'LOW AMMO — PRESS R';
+      else if (p.ledge && p.ledge.h > 0.85 && c0.moveY > -0.2) prompt = this.touching ? 'TAP JUMP TO CLIMB' : `${this.key('jump')} TO CLIMB`;
+      else if (a.mag <= Math.ceil(a.magSize * 0.25)) prompt = this.touching ? 'LOW AMMO — TAP RELOAD' : `LOW AMMO — PRESS ${this.key('reload')}`;
     }
     hud.setPrompt(prompt);
     const adsBtn = document.getElementById('t-ads');

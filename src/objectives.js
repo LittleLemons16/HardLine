@@ -205,10 +205,10 @@ export class SearchDestroy extends Objective {
     const g = this.game, p = g.player, mine = p.alive && !g.gear.busy; let user = null, need = PLANT, label = ''; this.prompt = ''; this.canUse = false;
     if (!this.planted) {
       const h = this.holder, s = h && h.alive && this.sites.find((q) => flat(q.pos, h.pos) < 2.9 && Math.abs(q.pos.y - h.pos.y) < 2);
-      if (s) { this.at = s; if (h.isPlayer) { this.canUse = mine; if (g.controls.useHeld && mine) { user = h; label = 'PLANTING'; } else this.prompt = g.isTouchUI() ? 'HOLD ✋ TO PLANT THE BOMB' : 'HOLD F TO PLANT THE BOMB'; } else if (!h.climb && Math.hypot(h.vel.x, h.vel.z) < 0.6) user = h; }
+      if (s) { this.at = s; if (h.isPlayer) { this.canUse = mine; if (g.controls.useHeld && mine) { user = h; label = 'PLANTING'; } else this.prompt = g.touching ? 'HOLD ✋ TO PLANT THE BOMB' : `HOLD ${g.key('use')} TO PLANT THE BOMB`; } else if (!h.climb && Math.hypot(h.vel.x, h.vel.z) < 0.6) user = h; }
     } else {
       need = DEFUSE; const b = this.planted.pos, close = (o) => o.alive && flat(o.pos, b) < 1.9;
-      if (this.defend === 'blue' && close(p)) { this.canUse = mine; if (g.controls.useHeld && mine) { user = p; label = 'DEFUSING'; } else this.prompt = g.isTouchUI() ? 'HOLD ✋ TO DEFUSE' : 'HOLD F TO DEFUSE'; }
+      if (this.defend === 'blue' && close(p)) { this.canUse = mine; if (g.controls.useHeld && mine) { user = p; label = 'DEFUSING'; } else this.prompt = g.touching ? 'HOLD ✋ TO DEFUSE' : `HOLD ${g.key('use')} TO DEFUSE`; }
       if (!user) user = this.alive(this.defend).find((o) => !o.isPlayer && close(o) && this.jobs.get(o)?.use) || null;
     }
     if (user !== this.user) { this.user = user; this.useT = 0; if (user && user.isPlayer) g.audio.pin(); }

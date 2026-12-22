@@ -41,7 +41,7 @@ const num1 = (v) => v.toFixed(1);
 const shift = (v) => (v > 0 ? '+' : '') + Math.round(v * 100);
 const OFF_ON = [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 const COLOR_OPTS = [['#ffffff', 'White'], ['#7dff7a', 'Green'], ['#6fe6ff', 'Cyan'], ['#ffd34d', 'Yellow'], ['#ff5a4a', 'Red'], ['#ff7ad9', 'Pink']];
-const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'How to play', 'Reset'];
+const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Controller', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'How to play', 'Reset'];
 // range | toggle | select (dropdown) | seg (row of buttons) | button
 const SETTINGS_SCHEMA = [
   { group: 'Graphics', key: 'gfxPreset', label: 'Quality', type: 'seg', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], note: 'Pick Low if the game feels slow. Changing anything below makes it your own mix.' },
@@ -72,6 +72,10 @@ const SETTINGS_SCHEMA = [
   { group: 'Controls', key: 'adsToggle', label: 'Click once to aim', type: 'toggle', note: 'Off: hold right-click to aim.' },
   { group: 'Controls', key: 'toggleSprint', label: 'Press once to sprint', type: 'toggle', note: 'Off: hold Shift.' },
   { group: 'Controls', key: 'autoTac', label: 'Always use the fastest sprint', type: 'toggle' },
+  { group: 'Controller', key: 'padSens', label: 'Controller sensitivity', type: 'range', min: 1, max: 10, step: 0.5, fmt: num1 },
+  { group: 'Controller', key: 'padInvert', label: 'Invert up and down', type: 'toggle' },
+  { group: 'Controller', key: 'padAssist', label: 'Aim help', type: 'toggle', note: 'Turning slows down when your crosshair is on an enemy.' },
+  { group: 'Controller', key: 'padRumble', label: 'Vibration', type: 'toggle' },
   { group: 'Touch', type: 'layouts' },
   { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Make your own', note: 'Move, resize or hide any button, starting from the layout you picked.' },
   { group: 'Touch', key: 'tapAim', label: 'Tap to aim', type: 'toggle', note: 'Tap the screen once to aim, tap again to stop.' },
@@ -120,6 +124,7 @@ export class UI {
 
     // title
     on('ts-single', () => this.showMenu('play'));
+    on('ts-train', () => this.game.startTraining());
     on('ts-multi', () => this.showMenu('lobby'));
     on('ts-loadout', () => this.showMenu('loadout'));
     on('ts-friends', () => this.showMenu('social'));
@@ -399,7 +404,7 @@ export class UI {
       bar.appendChild(b);
     }
     if (this.group === 'How to play') {
-      body.innerHTML = $(this.game.isTouchUI() ? 'controls-mobile' : 'controls-pc').innerHTML + $('keys-help').querySelector('.hint').outerHTML;
+      body.innerHTML = $(this.game.pad.on ? 'controls-pad' : this.game.isTouchUI() ? 'controls-mobile' : 'controls-pc').innerHTML + $('keys-help').querySelector('.hint').outerHTML;
       return;
     }
     for (const item of SETTINGS_SCHEMA) if (item.group === this.group) body.appendChild(this.settingRow(item, s, container));
@@ -592,7 +597,7 @@ export class UI {
 
   showTitle() {
     this.hideAll();
-    this.updateChip();
+    this.updateChip(); const d = this.game.profile.data; $('ts-new').classList.toggle('hidden', !!d.trained || this.game.profile.level > 3);
     this.titleEl.classList.remove('hidden');
   }
 

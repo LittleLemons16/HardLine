@@ -138,7 +138,7 @@ export class Shop extends Stage {
     const g = this.game, p = g.player, c = g.controls; this.prompt = ''; this.canUse = false; this.helping = '';
     if (p.down || !p.alive || g.gear.busy || this.over) { this.useT = 0; this.using = null; return; }
     const o = this.offer(); if (!c.useHeld) this.lock = false; if (!o || !o.act) { this.useT = 0; this.using = null; if (this.barOn) { this.barOn = false; g.hud.setUse('', -1); } if (o) this.prompt = o.label; return; }
-    const poor = o.cost && this.points < o.cost; this.canUse = !poor; this.prompt = `${g.isTouchUI() ? 'HOLD ✋' : 'HOLD F'}: ${o.label}${o.cost ? ` [${o.cost}]` : ''}`;
+    const poor = o.cost && this.points < o.cost; this.canUse = !poor; this.prompt = `${g.touching ? 'HOLD ✋' : 'HOLD ' + g.key('use')}: ${o.label}${o.cost ? ` [${o.cost}]` : ''}`;
     if (!c.useHeld || this.lock) { this.useT = 0; if (this.barOn) { this.barOn = false; g.hud.setUse('', -1); } return; }
     if (this.using !== o.id) { this.using = o.id; this.useT = 0; } this.useT += dt; if (o.help) this.helping = o.help.peerId || ''; if (o.hold > 0.4) { this.barOn = true; g.hud.setUse(o.label, this.useT / o.hold); }
     if (this.useT < o.hold) return; this.useT = 0; if (this.barOn) { this.barOn = false; g.hud.setUse('', -1); } if (o.hold < 0.7 || o.help) this.lock = true; if (o.cost && !this.pay(o.cost)) return; o.act();

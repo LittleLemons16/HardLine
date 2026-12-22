@@ -23,6 +23,7 @@ export class Controls {
     this.locked = false;
     this.wasLocked = false;
     this.touchMode = false;
+    this.padYaw = this.padPitch = 0; // how far the controller turned the view this frame
 
     this.joy = { id: null, baseX: 0, baseY: 0, x: 0, y: 0, sprint: false };
     this.lookTouches = new Map(); // touch id -> {x, y}
@@ -330,11 +331,15 @@ export class Controls {
       this.fire = this.touchFire > 0;
       this.ads = this.touchAds;
     }
+    const pad = this.game.pad; if (!pad || !pad.on) return;
+    const h = pad.held; if (pad.move.x || pad.move.y) { this.moveX = pad.move.x; this.moveY = pad.move.y; }
+    this.fire ||= !!h.fire; this.ads ||= !!h.ads; this.sprintHeld ||= pad.sprint; this.holdBreath ||= !!h.breath;
+    this.fragHeld ||= !!h.frag; this.tacHeld ||= !!h.tac; this.useHeld ||= !!h.use; this.lean = this.lean || h.lean || 0;
   }
 
   // Clear one-frame edges after gameplay consumed them.
   consume() {
-    this.lookDX = 0; this.lookDY = 0;
+    this.lookDX = 0; this.lookDY = 0; this.padYaw = this.padPitch = 0;
     this.firePressed = false;
     this.sprintPressed = false;
     this.tacRequest = false;
