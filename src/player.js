@@ -143,6 +143,7 @@ export class Player {
       return;
     }
 
+    if (this.frozen > 0) { this.frozen -= dt; input.moveX = input.moveY = 0; input.jumpPressed = false; }
     if (this.climb) { this.updateClimb(dt, input); return; }
 
     // ----- look -----
@@ -467,6 +468,15 @@ export class Player {
   }
 
   updateDeathCamera(dt) {
+    const obj = this.game.modes.obj, w = obj && obj.noRespawn && this.game.respawnTimer <= 0 ? obj.watch : null;
+    if (w) {
+      // over a teammate's shoulder, pulled in when there is a wall behind
+      const cam = this.camera, a = this._wa ||= new THREE.Vector3(), d = this._wd ||= new THREE.Vector3(), s = Math.sin(w.yaw), c = Math.cos(w.yaw);
+      a.set(w.pos.x, w.pos.y + (w.prone ? 0.7 : 1.75), w.pos.z); d.set(s * 2.4 + c * 0.55, 0.35, c * 2.4 - s * 0.55); const L = d.length(); d.divideScalar(L);
+      const hit = this.game.physics.raycast(a, d, L + 0.2), far = hit ? Math.max(0.2, hit.t - 0.2) : L; a.addScaledVector(d, far);
+      if (cam.position.distanceTo(a) > 6) cam.position.copy(a); else cam.position.lerp(a, 1 - Math.exp(-9 * dt));
+      cam.rotation.order = 'YXZ'; const turn = Math.atan2(Math.sin(w.yaw - cam.rotation.y), Math.cos(w.yaw - cam.rotation.y)); cam.rotation.set(-0.1, cam.rotation.y + turn * (1 - Math.exp(-7 * dt)), 0); cam.updateMatrixWorld(); return;
+    }
     const cam = this.camera, k = this.game.killer;
     const t = Math.min(1, (this.game.time - this.deathTime) / 0.8);
     const e = t * t * (3 - 2 * t);

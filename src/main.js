@@ -514,6 +514,7 @@ class Game {
     this.botLevel = this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
+    this.modes.begin();
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
 
@@ -526,7 +527,7 @@ class Game {
     this.hud.show(true);
     this.hud.setScore(0, 0, this.limit);
     this.ui.hideAll();
-    this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size} — ${MODES[this.modeId].desc}`, 3.4);
+    this.hud.notify(this.online ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()} — ${this.onlineCfg.bots ? 'co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : 'first team to ' + this.limit + ' kills'}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio();
     this.last = performance.now();
@@ -734,7 +735,8 @@ class Game {
     this.modes.onPlayerKill();
     bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
-    this.teamScore++;
+    const own = this.modes.obj && this.modes.obj.noKillScore;
+    if (!own) this.teamScore++;
     if (this.online && this.net.coop && !bot.remote) this.net.myK++;
     this.hud.feed(this.myName(), bot.name, info.weapon, info.headshot, 'killer');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
@@ -753,7 +755,7 @@ class Game {
       this.hud.notify('MORTAR STRIKE READY', this.isTouchUI() ? 'Tap ✸ to call it on your crosshair' : 'Press 4 to call it on your crosshair', 3.2, 'streak');
       this.audio.radio();
     }
-    if (this.teamScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.4;
+    if (!own && this.teamScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.4;
   }
 
   // Bot-on-bot kill (ally killed an enemy or the reverse).
@@ -761,15 +763,16 @@ class Game {
     if (this.state !== 'playing') return;
     killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
     this.modes.onBotDeath(victim, killer);
+    const own = this.modes.obj && this.modes.obj.noKillScore;
     if (killer.team === 'blue') {
-      this.teamScore++;
+      if (!own) this.teamScore++;
       this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'ally');
     } else {
-      this.enemyScore++;
+      if (!own) this.enemyScore++;
       this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'enemy');
     }
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
-    if ((this.teamScore >= this.limit || this.enemyScore >= this.limit) && this.endTimer <= 0) this.endTimer = 1.4;
+    if (!own && (this.teamScore >= this.limit || this.enemyScore >= this.limit) && this.endTimer <= 0) this.endTimer = 1.4;
   }
 
   onPlayerKilled(attacker) {
@@ -777,7 +780,7 @@ class Game {
     st.deaths++;
     const byFrag = this.fragKill; this.fragKill = null;
     const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
-    if (!env) this.enemyScore++;
+    if (!env && !(this.modes.obj && this.modes.obj.noKillScore)) this.enemyScore++;
     const lost = this.streak;
     this.streak = 0;
     this.uavEarned = false;
@@ -948,7 +951,8 @@ class Game {
     this.effects.update(dt);
 
     // match timer & end conditions
-    this.matchTime -= dt;
+    const obj = this.modes.obj;
+    if (!(obj && obj.noRespawn)) this.matchTime -= dt;
     if (this.endTimer > 0) {
       this.endTimer -= dt;
       if (this.endTimer <= 0) {
@@ -967,7 +971,8 @@ class Game {
     if (!this.player.alive) {
       this.respawnTimer -= dt;
       this.hud.deathTick(this.respawnTimer);
-      if (this.respawnTimer <= 0 && this.endTimer <= 0) this.respawnPlayer();
+      if (this.respawnTimer <= 0 && obj && obj.noRespawn) this.hud.watching(obj.watch);
+      else if (this.respawnTimer <= 0 && this.endTimer <= 0) this.respawnPlayer();
     }
 
     // audio listener
@@ -984,7 +989,7 @@ class Game {
     hud.setHealth(p.health);
     const a = w.getAmmoInfo();
     hud.setAmmo(a.name, a.mag, a.magSize, a.reserve, a.mode);
-    hud.setTimer(this.matchTime);
+    hud.setTimer(this.modes.obj && this.modes.obj.clock !== undefined ? this.modes.obj.clock : this.matchTime);
     hud.setScope(w.scoped && p.alive ? w.scopeType : null);
     hud.setBreath(w.scoped && p.alive && w.scopeType === 'sniper', w.breath);
     const spread = w.crosshairDeg(p);
@@ -996,10 +1001,12 @@ class Game {
     hud.setGear(this.gear, dt);
     let prompt = '';
     const c0 = this.controls;
-    if (this.modeId === 'hardpoint' && this.modes.hint) prompt = this.modes.hint;
+    prompt = this.modes.prompt;
+    (this.useBtn ||= document.getElementById('t-use')).classList.toggle('ready', !!(this.modes.obj && this.modes.obj.canUse && p.alive));
     if (!this.isTouchUI() && !this.controls.locked) prompt = 'CLICK TO CAPTURE MOUSE';
     else if (p.alive) {
-      if (w.reloading) prompt = 'RELOADING';
+      if (this.modes.obj && this.modes.obj.prompt) prompt = this.modes.obj.prompt;
+      else if (w.reloading) prompt = 'RELOADING';
       else if (a.mag === 0 && a.reserve === 0) prompt = 'NO AMMO — SWAP WEAPON';
       else if (p.ledge && p.ledge.h > 0.85 && c0.moveY > -0.2) prompt = this.isTouchUI() ? 'TAP JUMP TO CLIMB' : 'SPACE TO CLIMB';
       else if (a.mag <= Math.ceil(a.magSize * 0.25)) prompt = this.isTouchUI() ? 'LOW AMMO — TAP RELOAD' : 'LOW AMMO — PRESS R';

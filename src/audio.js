@@ -318,6 +318,7 @@ export class AudioSys {
   pin() { if (!this.ctx) return; const o = this._out(0.4, -0.2, 0.03), t = this.ctx.currentTime; this._noise(o, t, 0.025, 'bandpass', 4200, 7, 0.8); this._tone(o, t + 0.06, 'triangle', 3100, 2900, 0.12, 0.13); this._noise(o, t + 0.2, 0.03, 'bandpass', 2600, 6, 0.7); }
   tick() { if (!this.ctx) return; const o = this._out(0.3, 0, 0); this._tone(o, this.ctx.currentTime, 'square', 1500, 1500, 0.03, 0.12); }
   clink(pos, k = 1) { if (!this.ctx) return; const o = this._at(pos, 0.4 * k, 0.08), t = this.ctx.currentTime; this._tone(o, t, 'triangle', 1900 + Math.random() * 700, 1500, 0.07, 0.4); this._noise(o, t, 0.04, 'bandpass', 2400, 3, 0.6); }
+  beep(pos) { if (!this.ctx) return; const o = this._at(pos, 0.5, 0.15, 0.1), t = this.ctx.currentTime; this._tone(o, t, 'square', 1850, 1850, 0.07, 0.22); }
   hiss(pos) { if (!this.ctx) return; const o = this._at(pos, 0.4, 0.1, 0.14), t = this.ctx.currentTime; this._noise(o, t, 0.12, 'lowpass', 700, 1, 1); this._noise(o, t + 0.05, 2.6, 'bandpass', 3400, 0.6, 0.5, 0.1); }
   flashbang(pos) { if (!this.ctx) return; const o = this._at(pos, 1.2, 0.5, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.09, 'highpass', 1500, 0.7, 1.3); this._noise(o, t, 0.5, 'lowpass', 1500, 0.8, 1); }
   ring(k) { if (!this.ctx) return; const o = this._out(0.11 * k, 0, 0), t = this.ctx.currentTime; this._tone(o, t, 'sine', 3950, 3900, 1 + k * 2.6, 0.9, 0.01); this._tone(o, t, 'sine', 5230, 5200, 0.8 + k * 1.8, 0.4, 0.01); }

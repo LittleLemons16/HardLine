@@ -242,7 +242,7 @@ export class Gear {
   stab() {
     const g = this.game, t = this.pick(2.5, 0.6);
     if (t) {
-      const b = t.bot, at = b.chestPosition(this._a).clone(), dmg = g.modes.knifeDamage ? g.modes.knifeDamage() : 200, killed = b.takeDamage(dmg, false, null, g.player.pos);
+      const b = t.bot, at = b.chestPosition(this._a).clone(), dmg = g.modes.obj && g.modes.obj.knifeDamage || 200, killed = b.takeDamage(dmg, false, null, g.player.pos);
       g.effects.blood(at, this._d); g.audio.stab(); g.hud.hit(killed, false); g.hud.damageNumber(at, dmg, false, killed); g.stats.knifeHits = (g.stats.knifeHits || 0) + 1;
       if (killed) { g.audio.killConfirm(); g.onBotKilled(b, { headshot: false, weapon: 'Knife', distance: t.dist }); }
       return;

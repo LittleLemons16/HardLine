@@ -329,7 +329,9 @@ export class UI {
     const g = this.game, s = g.settings;
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
-      const m = MODES[s.mode] || MODES.tdm, n = Math.min(s.teamSize, MAP_INFO[s.map].max);
+      const m = MODES[s.mode] || MODES.tdm;
+      this.seg($('opt-score'), [20, 30, 50].map((v, i) => [v, m.limits ? `${m.limits[i]} ${m.of}` : String(v)]), s.scoreLimit, pick('scoreLimit', true));
+      const n = Math.min(s.teamSize, MAP_INFO[s.map].max);
       $('mode-desc').textContent = m.desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
       $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
@@ -340,7 +342,7 @@ export class UI {
     };
     this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, MODES[id].name]), s.mode, pick('mode'));
     this.seg($('opt-difficulty'), this.diffOptions(), s.difficulty, pick('difficulty'));
-    this.seg($('opt-score'), [[20, '20'], [30, '30'], [50, '50']], s.scoreLimit, pick('scoreLimit', true));
+
     setHTML($('opt-map'), MAP_ORDER.map((id) => {
       const locked = !g.profile.isUnlocked('map', id);
       return mapCard(id, locked ? 'locked' : '', locked ? '🔒 Level ' + unlockLevel('map', id) : MAPS[id].desc);

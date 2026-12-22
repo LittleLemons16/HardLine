@@ -80,6 +80,12 @@ export class HUD {
     this._v = new THREE.Vector3();
   }
 
+  // Bar for holding the use button. k below 0 hides it.
+  setUse(label, k) {
+    const e = this.useEl ||= $('use-bar'), on = k >= 0; if (on !== this.useOn) { this.useOn = on; e.classList.toggle('hidden', !on); }
+    if (!on) return; if (this.useLabel !== label) e.children[0].textContent = this.useLabel = label; e.children[1].firstChild.style.width = Math.min(100, k * 100) + '%';
+  }
+
   // Grenade counts, and what a flash or smoke does to your view.
   setGear(g, dt) {
     const e = this.gearEls, key = g.frags + '|' + g.tacs + '|' + g.tactical;
@@ -178,6 +184,11 @@ export class HUD {
     // enemies that fired unsuppressed recently show up
     for (const b of bots) {
       if (b.alive && b.team === 'red' && now - b.lastShotTime < 1.5) dot(b.pos.x, b.pos.z, 1 - (now - b.lastShotTime) / 1.5);
+    }
+    // flags, bombs and zones
+    for (const m of this.game.marks) {
+      if (m.size === 'none') continue; const x = (m.x - this.mapOrigin.x) * this.mapScale - px, z = (m.z - this.mapOrigin.z) * this.mapScale - pz, R = (S * 0.42) / zoom, d = Math.hypot(x, z), q = d > R ? R / d : 1;
+      g.save(); g.globalAlpha = 1; g.translate(x * q, z * q); g.rotate(-player.yaw); g.fillStyle = m.color; g.font = `bold ${(13 * dpr) / zoom}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.icon, 0, 0); g.restore();
     }
     // teammates are always visible
     g.fillStyle = '#5fd0ff';
@@ -355,12 +366,17 @@ export class HUD {
   // The wait after a death: who got you and how, how you are doing, what you come back with.
   showDeath(on, d = null) {
     this.deathScreen.classList.toggle('hidden', !on);
-    document.body.classList.toggle('dead', on);
+    document.body.classList.toggle('dead', on); this.deathScreen.classList.remove('watch');
     if (!on || !d) return;
     const text = (id, t) => { const el = document.getElementById(id); el.textContent = t; el.classList.toggle('hidden', !t); };
     text('death-how', d.how); this.deathKiller.textContent = d.killer; text('death-gun', d.gun);
     document.getElementById('death-facts').innerHTML = d.facts.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><b>${v}</b><span>${k}</span></div>`).join('');
     this.deathTotal = d.total;
+  }
+  // Out for the round: the card makes way and you follow a teammate.
+  watching(bot) {
+    const name = bot ? bot.name : ''; if (this.watchName === name && this.deathScreen.classList.contains('watch')) return; this.watchName = name;
+    this.deathScreen.classList.add('watch'); this.deathScreen.dataset.watch = name ? `Watching ${name} · you are back next round` : 'You are back next round';
   }
   deathTick(t) {
     const n = String(Math.max(1, Math.ceil(t))); if (this.deathTimer.textContent !== n) this.deathTimer.textContent = n;

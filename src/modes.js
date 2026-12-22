@@ -2,16 +2,19 @@
 // score means, which weapons are allowed and what extra objects exist.
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
+import { CaptureFlag, SearchDestroy } from './objectives.js';
 
 export const MODES = {
   tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
   hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
   kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
+  ctf: { name: 'Capture the Flag', short: 'CTF', desc: 'Steal their flag and bring it to your base. Your own flag has to be home to score.', obj: CaptureFlag, limits: [3, 5, 7], of: 'captures' },
+  snd: { name: 'Search and Destroy', short: 'S&D', desc: 'Plant the bomb or stop it. One life each round.', obj: SearchDestroy, limits: [3, 4, 6], of: 'rounds' },
   gungame: { name: 'Gun Game', short: 'GG', desc: 'Every kill upgrades your weapon. Finish the ladder first.' },
   snipers: { name: 'Snipers Only', short: 'SNP', desc: 'Bolt-action and marksman rifles only.', lockCats: ['sniper'], botKey: 'marksman' },
   shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
 };
-export const MODE_ORDER = ['tdm', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+export const MODE_ORDER = ['tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
@@ -51,6 +54,7 @@ export class ModeSystem {
   // Effective score limit for a mode.
   limitFor(id, base) {
     if (id === 'hardpoint') return base * 4;
+    const own = MODES[id].limits; if (own) return own[base <= 20 ? 0 : base <= 30 ? 1 : 2];
     if (id === 'gungame') return Math.max(base, GUN_LADDER.length);
     return base;
   }
@@ -67,6 +71,8 @@ export class ModeSystem {
   }
 
   clear() {
+    if (this.obj) { this.obj.clear(); this.obj = null; }
+    this.hint = '';
     for (const t of this.tags) this.group.remove(t.mesh);
     this.tags.length = 0;
     this.zone = null;
@@ -191,7 +197,14 @@ export class ModeSystem {
     g.hud.notify(GUNS[id].name.toUpperCase(), `Weapon ${this.ladder + 1} of ${GUN_LADDER.length}`, 1.6);
   }
 
+  // Once everyone is in place: what the mode puts on the map.
+  begin() { if (this.def.obj) this.obj = new this.def.obj(this.game, this.group); }
+  get prompt() { return this.obj ? this.obj.prompt : this.hint || ''; }
+  marks(out) { if (this.obj && this.obj.marks) this.obj.marks(out); if (this.zone) out.push({ x: this.zone.x, y: this.zone.y + 2.6, z: this.zone.z, icon: '◆', text: 'ZONE', color: '#' + this.ringMat.color.getHexString(), dist: true }); }
+  job(bot) { return this.obj && this.obj.job ? this.obj.job(bot) : null; }
+
   update(dt) {
+    if (this.obj) this.obj.update(dt);
     if (this.id === 'hardpoint' && this.zone) this.updateHardpoint(dt);
     else if (this.id === 'kc') this.updateTags(dt);
     else if (this.id === 'gungame') {

@@ -106,6 +106,40 @@ class NavGrid {
       }
       this.neighbors[k] = list;
     }
+    this.linkClimbs();
+  }
+
+  // Low walls, window sills and crates can be climbed: extra links that cost more than walking.
+  linkClimbs() {
+    const p = this.physics, n = this.valid.length;
+    this.climbs = new Map();
+    for (const k of this.validList) {
+      const i = k % this.nx, j = (k / this.nx) | 0, list = this.neighbors[k], x0 = this.cx(i), z0 = this.cz(j), h0 = this.height[k];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (let r = 1; r <= 2; r++) {
+          const ni = i + di * r, nj = j + dj * r; if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) break;
+          const nk = this.idx(ni, nj); if (!this.valid[nk]) continue;
+          let linked = false; for (let q = 0; q < list.length; q += 2) if (list[q] === nk) linked = true;
+          if (linked || (r === 2 && this.segmentWalkable(x0, z0, h0, this.cx(ni), this.cz(nj)))) break;
+          const top = this.climbTop(x0, z0, h0, this.cx(ni), this.cz(nj), this.height[nk]);
+          if (top > 0) { list.push(nk, 1.8 + r); this.climbs.set(k * n + nk, top); }
+          break;
+        }
+      }
+    }
+  }
+
+  // Height to get over between two spots, or 0 when it cannot be climbed.
+  climbTop(x0, z0, h0, x1, z1, h1) {
+    const p = this.physics; if (h1 - h0 > 1.35 || h0 - h1 > 2.4) return 0;
+    let top = Math.max(h0, h1);
+    for (let s = 0; s <= 10; s++) {
+      const x = x0 + (x1 - x0) * s / 10, z = z0 + (z1 - z0) * s / 10;
+      for (let y = h0 + 1.36; ; y -= 0.09) { if (y <= Math.min(h0, h1) + 0.1) break; if (p.boxAt(x, z, 0.2, y - 0.08, y)) { top = Math.max(top, y); break; } }
+    }
+    if (top - h0 < 0.55 || top - h0 > 1.34) return 0;
+    for (let s = 0; s <= 10; s++) if (p.boxAt(x0 + (x1 - x0) * s / 10, z0 + (z1 - z0) * s / 10, 0.24, top + 0.04, top + 0.86)) return 0;
+    return top;
   }
 
   // Sampled walk test: small steps up, drops allowed, no blocking boxes.
@@ -331,7 +365,7 @@ class Bot {
     this.reloadT = 0;
     this.holding = false;
     this.flankPoint = null;
-    this.lastAttacker = null; this.blind = 0; this.shotPause = 0;
+    this.lastAttacker = null; this.blind = 0; this.shotPause = 0; this.climb = null; this.climbing = this.crouching = this.prone = false; this.stanceT = 0; this.noProne = 0;
     this.posTimer = rand(0.5, 2);
     this.seeing = false;
     this.target = null;
@@ -359,9 +393,9 @@ class Bot {
     this.reloadTotalT = 0;
   }
 
-  eye(out) { return out.set(this.pos.x, this.pos.y + 1.72 * (this.bodyScale || 1), this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.42 : this.crouching ? 1.18 : 1.72) * (this.bodyScale || 1), this.pos.z); }
   eyePosition(out) { return this.eye(out); }
-  chestPosition(out) { return out.set(this.pos.x, this.pos.y + 1.42 * (this.bodyScale || 1), this.pos.z); }
+  chestPosition(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.26 : this.crouching ? 0.95 : 1.42) * (this.bodyScale || 1), this.pos.z); }
 
   get accuracyMul() { return this.team === 'red' ? this.mgr.accuracyMul : 0.9; }
   get reactionMul() { return this.team === 'red' ? this.mgr.reactionMul : 1.05; }
@@ -398,6 +432,7 @@ class Bot {
   }
 
   die(headshot) {
+    if (this.climb) { this.climb = null; this.climbing = false; this.pos.y = this.game.physics.groundHeight(this.pos.x, this.pos.z, 0.2, this.pos.y + 0.3); }
     this.alive = false;
     this.dying = true;
     this.seeing = false;
@@ -707,12 +742,24 @@ class Bot {
     const desired = this._v2.set(0, 0, 0);
     let faceYaw = null;
     const tgt = this.target;
+    const job = this.game.modes.job(this);
 
-    if (this.state === 'patrol') {
+    if (job && job.urgent && this.state !== 'cover') {
+      // carrying a flag or a bomb: keep going, shoot on the way
+      const d = Math.hypot(job.pos.x - this.pos.x, job.pos.z - this.pos.z);
+      if (d > (job.stop || 0.4)) {
+        if (!this.path || this.repathTimer <= 0 || this.jobX !== job.pos.x) { this.jobX = job.pos.x; this.setPathTo(job.pos); }
+        speed = 5.4; if (this.followPath(desired)) desired.set(job.pos.x - this.pos.x, 0, job.pos.z - this.pos.z);
+      }
+      if (this.seeing && tgt) faceYaw = Math.atan2(-(tgt.pos.x - this.pos.x), -(tgt.pos.z - this.pos.z));
+      if (this.state === 'chase') this.setState('patrol');
+    } else if (this.state === 'patrol') {
+      if (job && this.path && this.repathTimer <= 0 && job.hunt) this.path = null;
       if (!this.path || this.pathIdx >= this.path.length) {
         const nav = this.mgr.nav;
         let target = -1;
-        const roll = Math.random();
+        const roll = job ? 2 : Math.random();
+        if (job) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * (job.r || 1); target = nav.nearest(job.pos.x + Math.cos(a) * r, job.pos.z + Math.sin(a) * r, job.pos.y || 0); this.repathTimer = 2; }
         const hostiles = this.mgr.hostilesOf(this.team);
         if (roll < (game.modes.zone ? 0.2 : this.mgr.nav.validList.length > 5000 ? 0.62 : 0.42) && hostiles.length) {
           // hunt: head toward the area of an opponent nobody else is after
@@ -724,7 +771,7 @@ class Bot {
           // hardpoint: contest the zone
           const z = game.modes.zone;
           target = nav.nearest(z.x + (Math.random() - 0.5) * 16, z.z + (Math.random() - 0.5) * 16);
-        } else if (roll > 0.92 && this.team === 'blue' && game.player.alive && !this.mgr.allies.some((f) => f !== this && f.escort && f.alive)) {
+        } else if (roll > 0.92 && roll < 1 && this.team === 'blue' && game.player.alive && !this.mgr.allies.some((f) => f !== this && f.escort && f.alive)) {
           // one ally at a time pushes up with the player, off to one side
           const p = game.player.pos;
           const a = Math.random() * Math.PI * 2, r = rand(9, 16);
@@ -751,7 +798,7 @@ class Bot {
         }
         if (target >= 0) this.setPathTo(nav.pos(target, this._target));
       }
-      speed = 3.6;
+      speed = job && job.hunt ? 4.8 : 3.6;
       this.followPath(desired);
     } else if (this.state === 'chase') {
       const iq = diff.iq ?? 0.5;
@@ -847,6 +894,10 @@ class Bot {
       if (this.mgr.nav.segmentWalkable(this.pos.x, this.pos.z, this.pos.y, this.pos.x + (ax / m) * 1.2, this.pos.z + (az / m) * 1.2)) desired.set(ax, 0, az);
     }
 
+    if (this.climb) { this.updateClimb(dt); this.animate(dt, 0); return; }
+    this.pickStance(dt, speed, tgt);
+    if (this.prone) speed = Math.min(speed, 0.35); else if (this.crouching) speed = Math.min(speed, 1.9);
+
     // ----- movement -----
     const dl = Math.hypot(desired.x, desired.z);
     let tvx = 0, tvz = 0;
@@ -903,6 +954,17 @@ class Bot {
   followPath(desired) {
     if (!this.path || this.pathIdx >= this.path.length) return true;
     const nav = this.mgr.nav;
+    if (this.pathIdx > 0) {
+      const top = nav.climbs.get(this.path[this.pathIdx - 1] * nav.valid.length + this.path[this.pathIdx]);
+      if (top) {
+        const a = nav.pos(this.path[this.pathIdx - 1], this._target), ax = a.x - this.pos.x, az = a.z - this.pos.z;
+        if (Math.hypot(ax, az) > 0.5) { desired.set(ax, 0, az); return false; }
+        const to = nav.pos(this.path[this.pathIdx], new THREE.Vector3());
+        this.climb = { x: this.pos.x, y: this.pos.y, z: this.pos.z, to, top, t: 0 }; this.prone = this.crouching = false;
+        this.pathIdx++;
+        return false;
+      }
+    }
     const p = nav.pos(this.path[this.pathIdx], this._target);
     const dx = p.x - this.pos.x, dz = p.z - this.pos.z;
     const d = Math.hypot(dx, dz);
@@ -920,6 +982,32 @@ class Bot {
     }
     desired.set(dx, 0, dz);
     return false;
+  }
+
+  // Over a wall or through a window: hands up, body across, drop down the other side.
+  updateClimb(dt) {
+    const c = this.climb, sm = (a, b, x) => { const q = Math.max(0, Math.min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+    c.t += dt / (this.climbTime || 0.85); const t = Math.min(1, c.t), along = sm(0.2, 0.9, t);
+    this.pos.x = c.x + (c.to.x - c.x) * along; this.pos.z = c.z + (c.to.z - c.z) * along;
+    this.pos.y = t < 0.62 ? c.y + (c.top - c.y) * sm(0, 0.45, t) : c.top + (c.to.y - c.top) * sm(0.68, 1, t) ** 1.5;
+    this.vel.set(0, 0, 0); this.climbing = t < 0.8;
+    const want = Math.atan2(-(c.to.x - c.x), -(c.to.z - c.z)), d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += Math.max(-9 * dt, Math.min(9 * dt, d));
+    if (c.t >= 1) { this.climb = null; this.climbing = false; this.grounded = true; this.stuckTimer = 0; this.stuckRef.copy(this.pos); if (Math.random() < 0.7) this.game.audio.footstep(this.pos, 1.2); }
+  }
+
+  // Kneel to steady a shot, lie down for long ones, get up to move.
+  pickStance(dt, speed, tgt) {
+    this.stanceT -= dt; if (this.noProne > 0) this.noProne -= dt;
+    if (this.prone && !this.seeing) { if ((this.lowBlind = (this.lowBlind || 0) + dt) > 0.7) { this.noProne = 7; this.stanceT = 0; } } else this.lowBlind = 0;
+    if (this.stanceT > 0) return;
+    let crouch = false, prone = false; const iq = this.skill.iq ?? 0.5, phys = this.game.physics;
+    if (this.game.modes.job(this)?.urgent) { this.prone = this.crouching = false; return; }
+    if (this.state === 'engage' && tgt && this.seeing && (this.holding || speed < 0.3 || this.strafeDir === 0)) {
+      const d = Math.hypot(tgt.pos.x - this.pos.x, tgt.pos.z - this.pos.z), see = (y) => phys.lineOfSight(this._v.set(this.pos.x, this.pos.y + y, this.pos.z), tgt.chestPosition(this._v3));
+      if (d > 24 && this.noProne <= 0 && iq > 0.35 && !this.path && Math.random() < (this.role === 'anchor' ? 0.75 : 0.3) && see(0.42)) prone = true;
+      else if (d > 10 && Math.random() < 0.3 + iq * 0.45 && see(1.18)) crouch = true;
+    } else if (this.state === 'cover' && speed === 0) crouch = true;
+    if (prone !== this.prone || crouch !== this.crouching) { this.prone = prone; this.crouching = crouch; if (prone) { this.path = null; } this.stanceT = prone ? 3 + Math.random() * 3 : crouch ? 1.2 + Math.random() * 1.6 : 0.8; } else this.stanceT = 0.5;
   }
 
   updateFire(dt) {
@@ -1041,7 +1129,7 @@ class Bot {
     this.mesh.position.set(this.pos.x, this.pos.y - Math.max(0, t - 2.6) * 0.5, this.pos.z);
     if (this.tag) this.tag.visible = false;
     if (t > 3.6) this.mesh.visible = false;
-    if (!this.remote && this.game.time >= this.respawnAt) {
+    if (!this.remote && this.game.time >= this.respawnAt && !(this.game.modes.obj && this.game.modes.obj.noRespawn)) {
       this.dying = false;
       this.mgr.respawnBot(this);
     }
