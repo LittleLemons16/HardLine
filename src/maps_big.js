@@ -34,8 +34,8 @@ export function mats(k) {
   });
   k.mat('jet', std({ map: TEX.jet(), normalMap: normalOf('jet', 0.95), roughnessMap: roughOf('jet'), color: 0xffffff, roughness: 0.55, metalness: 0.62, envMapIntensity: 1.25 }));
   k.mat('jetDark', std({ map: TEX.jet(), normalMap: normalOf('jet', 0.95), roughnessMap: roughOf('jet'), color: 0x4d555d, roughness: 0.5, metalness: 0.7, envMapIntensity: 1.2 }));
-  k.mat('asph', std({ map: TEX.asphalt(), normalMap: normalOf('asphalt'), roughnessMap: roughOf('asphalt'), color: 0xb0aeae, roughness: 0.95, envMapIntensity: 0.6 }));
-  k.mat('walk', std({ map: TEX.concrete(), normalMap: cn, roughnessMap: cr, color: 0xcfcac0, roughness: 0.95, envMapIntensity: 0.5 }));
+  k.mat('asph', k.ground.material('asphalt', { color: 0xcfcdca, rough: 0.95, env: 0.6 }));
+  k.mat('walk', k.ground.material('pave', { color: 0xe6e1d8, rough: 0.95, env: 0.5 }));
 }
 
 // Charred-metal palette for wrecks (used by the outpost burnt truck).

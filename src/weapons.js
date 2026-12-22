@@ -792,7 +792,7 @@ export class WeaponManager {
         const wall = this.game.physics.raycast(this._sh, this._pole, reach), bot = this.game.ai.raycastBots(this._sh, this._pole, wall ? wall.t : reach), t = bot ? bot.t : wall ? wall.t : reach;
         const par = m.laser.parent, inv = this._inv.copy(par.matrixWorld).invert(), aim = this._tmp.set(0, 0, -t).applyMatrix4(inv).sub(m.laser.position), len = aim.length();
         m.laser.quaternion.setFromUnitVectors(FORWARD, aim.normalize()); m.laser.scale.set(1, 1, Math.min(len, 6)); m.laser.updateMatrixWorld(true);
-        if (bot || wall) { dot = true; this.laserDot.position.copy(this._sh).addScaledVector(this._pole, t - 0.03); this.laserDot.scale.setScalar(0.022 + t * 0.0042); }
+        if (bot || wall) { dot = true; this.laserDot.position.copy(this._sh).addScaledVector(this._pole, t - 0.03); this.laserDot.scale.setScalar(0.07 + t * 0.013); }
       }
     }
     if (this.laserDot) this.laserDot.visible = dot;

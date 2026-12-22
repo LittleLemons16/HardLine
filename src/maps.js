@@ -804,7 +804,7 @@ MAPS.foundry = {
     cloud: 0.62, cloudLit: 0xffc897, cloudShadow: 0x47506a, cloudOpacity: 0.86, cloudScale: 0.72, stars: 0.16,
     fog: 0x8a8086, fogNear: 70, fogFar: 270, haze: 0.22, hemiSky: 0xa9bbd4, hemiGround: 0x5f4d3e, hemiInt: 1.3,
     exposure: 1.1, envInt: 0.85, wallTex: 'concrete', wallColor: 0xe8dfd4, trimColor: 0x8c8178,
-    floorTex: 'asphalt', floorTile: 14, floorColor: 0xc8bdb2, floorRough: 0.9, floorEnv: 0.8, floorNormal: 0.95,
+    floorTex: 'asphalt', floorTile: 14, floorColor: 0xf0e2d4, floorRough: 0.9, floorEnv: 0.8, floorNormal: 0.95,
     farColor: 0x5c5f6e, skylineColor: 0x4d5567, metalColor: 0xb2aaa0, paintColor: 0xdc9c34, crateColor: 0xead8be,
     moteColor: 0xffc890, bloom: 0.58, ao: 0.5, aoScale: 1.05, aoRadius: 0.55, vignette: 0.42, saturation: 1.12, contrast: 1.07,
     shadowTint: 0xd4ddff, highlightTint: 0xffe6c6, lift: 0.012

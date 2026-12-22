@@ -187,6 +187,7 @@ body:not(.touch-mode) #breath span::after { content: ' [SHIFT]'; }
 #scorebar .team.you b { color: var(--friend); }
 #scorebar .team.enemy b { color: var(--enemy); }
 #scorebar .lbl { font-size: 11px; letter-spacing: 2px; opacity: 0.7; }
+@media (max-width: 1100px) { #scorebar .lbl { display: none; } #scorebar .sbar { width: 76px; } } /* no room beside the streak list */
 #scorebar .sbar { width: 110px; height: 6px; background: rgba(0,0,0,0.5); overflow: hidden; }
 #scorebar .team.you .sbar { direction: rtl; }
 #scorebar .sbar i { display: block; height: 100%; width: 0; transition: width 0.3s; }

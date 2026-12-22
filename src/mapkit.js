@@ -5,6 +5,7 @@
 // rects and spawn points.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Ground, wornPaint } from './ground.js';
 
 export const CONT_L = 6.06, CONT_H = 2.6, CONT_W = 2.44;
 
@@ -959,6 +960,7 @@ export class MapBuilder {
     this.skyMat = null;
     this.W = def.halfW;
     this.D = def.halfD;
+    this.ground = new Ground(!!quality.mobile, this.theme, this.W, this.D);
     this.registerDefaultMaterials();
   }
 
@@ -1263,6 +1265,7 @@ export class MapBuilder {
 
   // Shallow reflective puddle. Purely visual.
   puddle(x, z, rx = 1.4, rz = 0.8, rot = 0, y = 0.022) {
+    if (y < 0.06) { this.ground.pool(x, z, rx, rz, rot); return; } // on the ground: part of the floor itself
     const g = new THREE.CircleGeometry(1, 22);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -1467,32 +1470,26 @@ export class MapBuilder {
     this.group.add(sky);
   }
 
+  // The surface comes from theme.floorTex; everything else (blending, wear, puddles, litter) is shared.
   buildFloor() {
-    const th = this.theme;
-    const key = th.floorTex || 'asphalt';
-    const tex = TEX[key]().clone();
-    tex.needsUpdate = true;
-    const fw = this.W * 2 + 120, fd = this.D * 2 + 140;
-    tex.repeat.set(fw / (th.floorTile || 13.3), fd / (th.floorTile || 12.5));
-    const nrm = normalOf(key).clone(); nrm.needsUpdate = true; nrm.repeat.copy(tex.repeat);
-    const rgh = roughOf(key).clone(); rgh.needsUpdate = true; rgh.repeat.copy(tex.repeat);
-    tex.userData.own = true; nrm.userData.own = true; rgh.userData.own = true;
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(fw, fd),
-      new THREE.MeshStandardMaterial({
-        map: tex, normalMap: nrm, roughnessMap: rgh, roughness: th.floorRough ?? 1, metalness: 0.02,
-        color: th.floorColor ?? 0xffffff, envMapIntensity: th.floorEnv ?? 0.55
-      })
-    );
-    const ns = th.floorNormal ?? 1.1;
-    floor.material.normalScale.set(ns, ns);
-    floor.rotation.x = -Math.PI / 2;
+    const th = this.theme, fw = this.W * 2 + 120, fd = this.D * 2 + 140;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd).rotateX(-Math.PI / 2), this.ground.material(undefined, { color: th.floorColor, rough: th.floorRough, env: th.floorEnv }));
     floor.receiveShadow = this.shadows;
     this.group.add(floor);
+    if (th.floorTex === 'snow') this.mats.set('snow', this.ground.material('snow', { color: th.floorColor, rough: 0.9, env: 0.4 }));
+    for (const k of ['line', 'lineWhite']) wornPaint(this.ground, this.mats.get(k));
+  }
+
+  finishGround() {
+    const slabs = [], box = new THREE.Box3();
+    for (const k of ['asph', 'walk']) for (const g of this.decos.get(k) || []) { box.setFromBufferAttribute(g.attributes.position); if (box.min.y < 0.05 && box.max.y < 0.3) slabs.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, maxY: box.max.y }); }
+    let seed = 7; for (const c of this.def.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    this.ground.finish(this.rects, slabs, seed, this.group);
   }
 
   finish() {
     const group = this.group;
+    this.finishGround();
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
 
@@ -1504,6 +1501,7 @@ export class MapBuilder {
     for (const [key, geos] of this.solids) {
       if (!geos.length) continue;
       const mat = matOf(key);
+      mat.shadowSide = THREE.FrontSide; // cast from the lit face, so no light leaks in under a wall
       const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
       mesh.castShadow = this.shadows && key !== 'line' && key !== 'lineWhite';
       mesh.receiveShadow = this.shadows;
@@ -1668,8 +1666,9 @@ export class MapBuilder {
       group.add(motes.object);
     }
 
-    const skyMat = this.skyMat;
+    const skyMat = this.skyMat, ground = this.ground;
     return {
+      ground,
       id: this.def.id,
       name: this.def.name,
       theme: this.theme,
@@ -1681,6 +1680,7 @@ export class MapBuilder {
       weather,
       skyUpdate(time, dt, camera, pixelHeight, fov) {
         if (skyMat) skyMat.uniforms.time.value = time;
+        ground.time.value = time;
         if (motes) motes.update(dt, camera, pixelHeight, fov);
       }
     };
@@ -1690,6 +1690,7 @@ export class MapBuilder {
 // Releases GPU resources of a previously built map (shared cached textures are kept).
 export function disposeMap(map) {
   map.group.parent?.remove(map.group);
+  map.ground?.dispose();
   map.group.traverse((o) => {
     if (o.geometry && o.geometry !== glowQuad) o.geometry.dispose();
     if (o.material) {

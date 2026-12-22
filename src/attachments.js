@@ -316,7 +316,7 @@ export function buildLaser(k, side, y, z) {
   const ex = x + w * 0.2, ey = y + h * 0.12, f = z - L / 2; for (const [px, py, q] of [[ex, ey, 0.0052], [x - w * 0.22, y - h * 0.12, 0.0042]]) turn(k, pipe(-0.006, 0.002, q, q * 0.62, 0.0005), ME, px, py, f, { seg: 20 });
   lens(k, 0.0033, ex, ey, f - 0.0035, MAT.red, true, 16); lens(k, 0.0027, x - w * 0.22, y - h * 0.12, f - 0.0035, coated(0x401018), true, 14);
   if (!u) { const c = [[x - 0.004, y + 0.002, z + L / 2], [x - 0.006, y + 0.006, z + L / 2 + 0.012], [side + 0.002, y + 0.012, z + L / 2 + 0.03]]; k.rod(c, 0.0017, R); }
-  const g = new THREE.BoxGeometry(0.0011, 0.0011, 1); g.translate(0, 0, -0.5); const beam = new THREE.Mesh(g, MAT.beam); beam.position.set(ex, ey, f - 0.006); beam.scale.z = 4; beam.renderOrder = 3; beam.userData.skip = true; k.p.add(beam);
+  const g = new THREE.BoxGeometry(0.0019, 0.0019, 1); g.translate(0, 0, -0.5); const beam = new THREE.Mesh(g, MAT.beam); beam.position.set(ex, ey, f - 0.006); beam.scale.z = 4; beam.renderOrder = 3; beam.userData.skip = true; k.p.add(beam);
   return beam;
 }
 export function buildLight(k, side, y, z) {
