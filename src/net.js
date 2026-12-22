@@ -174,7 +174,7 @@ export class Net {
   joinLive() {
     const p = this.host().presence;
     this.joining = true;
-    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, late: true });
+    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, tod: p.tod, wx: p.wx, late: true });
     this.joining = false;
   }
 
@@ -182,13 +182,13 @@ export class Net {
   hostStart() {
     if (!this.room || !this.isHost) return;
     const s = this.game.settings;
-    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty };
+    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map' };
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
     try { this.room.emit('start', cfg); } catch (e) { /* players already in the lobby will see the live room */ }
     this.game.startOnline(cfg);
   }
   // ----- lobby helpers
-  setConfig(map, limit, bots, bd) { if (this.isHost) this.setPresence({ map, limit, bots: bots | 0, bd }); }
+  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map') { if (this.isHost) this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx }); }
   // with bots in the room everybody plays on one team against them
   get botsOn() { const h = this.host(); return !!(h && h.presence.bots > 0); }
   toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
@@ -216,12 +216,13 @@ export class Net {
   pushChat(n, t, mine) {
     this.chat.push({ n, t, mine });
     if (this.chat.length > 40) this.chat.shift();
+    if (this.inMatch) this.game.quickChat.show(n, t, mine);
     if (this.onChange) this.onChange();
   }
 
   onStart(d) {
     if (!d || this.inMatch) return;
-    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd });
+    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd, tod: d.tod, wx: d.wx });
   }
 
   // ----- match lifecycle

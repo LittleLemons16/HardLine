@@ -543,7 +543,7 @@ class Bot {
   canSee(t, diff, fx, fz, cosHalf) {
     const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
     const dist = Math.hypot(dx, dz);
-    const vd = diff.viewDist * (t === this.game.player && this.game.perkOn('ghost') ? 0.7 : 1);
+    const vd = diff.viewDist * (this.game.sight || 1) * (t === this.game.player && this.game.perkOn('ghost') ? 0.7 : 1);
     if (dist > vd) return -1;
     const cos = (dx * fx + dz * fz) / Math.max(0.001, dist);
     const inCone = cos > cosHalf;
@@ -1099,19 +1099,20 @@ class Bot {
   }
 
   animate(dt, hs) {
-    const m = this.mesh, rig = this.rig;
+    const m = this.mesh, rig = this.rig, cam = this.game.killcam;
     m.position.copy(this.pos);
     m.rotation.set(0, this.yaw, 0);
     // movement seen from the soldier's own facing, so they side-step and back-pedal properly
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), vx = this.animX ?? this.vel.x, vz = this.animZ ?? this.vel.z, v = Math.hypot(vx, vz), k = v > 0.05 ? hs / v : 0;
     const shooting = this.game.time - this.lastShotTime < 1.6;
-    rig.update(dt, {
+    const act = {
       fwd: (-vx * s - vz * c) * k, side: (vx * c - vz * s) * k,
       crouch: (this.crouching && !this.prone) || this.sliding, prone: this.prone, climb: this.climbing ? 0.45 : 0, grounded: this.grounded,
       aiming: shooting || this.state === 'engage' || this.seeing || (this.alert > 0 && hs < 3.2) || (this.remote && hs < 5.6),
       pitch: this.aimPitch,
       reload: this.reloadT > 0 && this.reloadTotalT > 0 ? 1 - this.reloadT / this.reloadTotalT : -1, empty: this.ammo <= 0
-    });
+    };
+    cam.note(this, act); if (!cam.on) rig.update(dt, act);
     if (this.tag) {
       const p = this.game.player.pos;
       this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45;
@@ -1125,10 +1126,12 @@ class Bot {
 
   updateDeath(dt) {
     const t = this.game.time - this.deathTime;
-    this.rig.die(t, this.deathDir);
-    this.mesh.position.set(this.pos.x, this.pos.y - Math.max(0, t - 2.6) * 0.5, this.pos.z);
-    if (this.tag) this.tag.visible = false;
-    if (t > 3.6) this.mesh.visible = false;
+    if (!this.game.killcam.on) {
+      this.rig.die(t, this.deathDir);
+      this.mesh.position.set(this.pos.x, this.pos.y - Math.max(0, t - 2.6) * 0.5, this.pos.z);
+      if (this.tag) this.tag.visible = false;
+      if (t > 3.6) this.mesh.visible = false;
+    }
     if (!this.remote && this.game.time >= this.respawnAt && !(this.game.modes.obj && this.game.modes.obj.noRespawn)) {
       this.dying = false;
       this.mgr.respawnBot(this);

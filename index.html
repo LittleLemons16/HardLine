@@ -79,7 +79,10 @@
         <div class="gear-row"><span id="gear-frag"><b>2</b> Frag</span><span id="gear-tac"><b>2</b> Smoke</span></div>
       </div>
 
+      <div id="quick-chat" class="hidden"></div>
+      <div id="chat-lines"></div>
       <div id="death-screen" class="hidden">
+        <div id="replay-tag"></div>
         <div class="death-card">
           <div class="dc-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="death-arc" cx="24" cy="24" r="21"/></svg><b id="death-timer">3</b></div>
           <div class="dc-who"><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
@@ -156,6 +159,7 @@
           <button class="mtab" data-tab="play">Play</button>
           <button class="mtab" data-tab="lobby">Multiplayer<i id="nav-room" class="room-pill hidden"></i></button>
           <button class="mtab" data-tab="loadout">Loadout</button>
+          <button class="mtab" data-tab="career">Career</button>
           <button class="mtab" data-tab="social">Friends<i id="nav-badge" class="badge hidden"></i></button>
           <button class="mtab" data-tab="settings">Settings</button>
         </nav>
@@ -189,6 +193,10 @@
               <div class="seg" id="opt-team"></div>
               <h3>Score to win</h3>
               <div class="seg" id="opt-score"></div>
+              <h3>Time of day</h3>
+              <div class="seg" id="opt-time"></div>
+              <h3>Weather</h3>
+              <div class="seg" id="opt-sky"></div>
             </div>
           </div>
         </section>
@@ -230,6 +238,8 @@
                 <div id="on-cfg" class="on-cfg">
                   <div id="on-map" class="map-cards small"></div>
                   <h3>First team to</h3><div id="on-limit" class="seg"></div>
+                  <h3>Time of day</h3><div id="on-time" class="seg"></div>
+                  <h3>Weather</h3><div id="on-sky" class="seg"></div>
                   <h3>Enemy bots</h3><div id="on-bots" class="seg"></div>
                   <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div>
                 </div>
@@ -255,6 +265,7 @@
           </div>
         </section>
 
+        <section class="tabpane hidden" id="tab-career"></section>
         <section class="tabpane hidden" id="tab-social">
           <div class="cols">
             <div class="panel">
@@ -266,6 +277,8 @@
               <h2>Add a friend</h2>
               <div class="field"><input id="fr-search" class="txt" maxlength="14" placeholder="Search by name" autocomplete="off" /><button id="fr-go" class="primary-btn">Search</button></div>
               <div id="fr-results"></div>
+              <h2 class="gap">Leaderboard</h2>
+              <div id="fr-board"></div>
             </div>
           </div>
         </section>
@@ -324,7 +337,12 @@
               <div class="kv"><kbd>R</kbd><span>Reload</span></div>
               <div class="kv"><kbd>1 / 2 / X / Wheel</kbd><span>Switch weapon</span></div>
               <div class="kv"><kbd>Q / E</kbd><span>Lean left / right (peek round corners)</span></div>
-              <div class="kv"><kbd>4 / G</kbd><span>Call Mortar Strike (5-kill streak)</span></div>
+              <div class="kv"><kbd>G</kbd><span>Frag grenade</span></div>
+              <div class="kv"><kbd>T</kbd><span>Smoke or flash</span></div>
+              <div class="kv"><kbd>V</kbd><span>Knife</span></div>
+              <div class="kv"><kbd>F</kbd><span>Use: buy, open, repair, revive, plant, defuse</span></div>
+              <div class="kv"><kbd>4</kbd><span>Call Mortar Strike (5-kill streak)</span></div>
+              <div class="kv"><kbd>B</kbd><span>Quick chat (online)</span></div>
               <div class="kv"><kbd>Esc / P</kbd><span>Pause</span></div>
             </div>
             <div id="controls-mobile" class="hidden">
@@ -334,9 +352,11 @@
               <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides. Hold it to lie down</span></div>
               <div class="kv"><kbd>Jump</kbd><span>At a window, low wall or crate it lights up: tap to climb</span></div>
               <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
+              <div class="kv"><kbd>Buttons</kbd><span>Frag, smoke and knife sit next to Fire. A Use button appears at doors, guns, boards and bombs</span></div>
               <div class="kv"><kbd>Layouts</kbd><span>Pick a claw, simple or big layout in Settings, Touch, or make your own</span></div>
             </div>
             <p class="hint">Teammates wear olive with blue goggles and blue name tags (no friendly fire); enemies wear black with red goggles. Killstreaks: 3 kills → UAV sweep · 5 kills → Mortar Strike. Shoot red barrels for explosions. Clicking or tapping the game goes fullscreen.</p>
+            <p class="hint">Zombies: earn points by hitting zombies, then spend them on doors, wall guns, perks and the mystery crate. Turn on the power, keep the windows boarded and revive teammates. It ends when everyone is down.</p>
     </div>
 
     <!-- ================= FIRST PLAY: LOG IN OR GUEST ================= -->

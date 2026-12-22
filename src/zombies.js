@@ -231,11 +231,11 @@ export class Zombies {
   pay(n) { if (this.points < n) { this.game.audio.deny(); return false; } this.points -= n; this.game.audio.buy(); return true; }
   // called by the game for every kill of yours
   onKill(b, info) {
-    const g = this.game, st = g.stats; st.kills++; this.kills++; if (info.headshot) st.headshots++; g.streak++; st.bestStreak = Math.max(st.bestStreak, g.streak);
+    const g = this.game, st = g.stats; st.kills++; this.kills++; g.profile.data.zmKills = (g.profile.data.zmKills || 0) + 1; if (info.headshot) st.headshots++; g.streak++; st.bestStreak = Math.max(st.bestStreak, g.streak);
     const knife = info.weapon === 'Knife'; this.earn(info.nuke ? 0 : knife ? this.knifePoints : info.headshot ? HEAD : KILL); g.lastKillTime = g.time;
     if (b.kind === 'brute') { this.earn(440); g.hud.medal('Brute Down', 500); }
     const xp = b.kind === 'brute' ? 150 : info.headshot ? 25 : 15; g.awardXp(xp); if (g.challenges) g.challenges.kill({ zombie: true, ...info });
-    const id = info.gunId || Object.keys(GUNS).find((k) => GUNS[k].name === info.weapon); if (id && ++this.killsSinceXp % 4 === 0) { const got = g.profile.addGunKill(id); if (got.length) g.hud.notify('WEAPON UNLOCK', `${GUNS[id].name}: ${got.join(', ')}`, 3, 'streak'); }
+    const id = info.gunId || Object.keys(GUNS).find((k) => GUNS[k].name === info.weapon); if (id && ++this.killsSinceXp % 4 === 0) { const got = g.profile.addGunKill(id); if (info.headshot) got.push(...g.profile.addGunHead(id)); if (got.length) g.hud.notify('WEAPON UNLOCK', `${GUNS[id].name}: ${got.join(', ')}`, 3, 'streak'); }
   }
   onBotKill(killer) { killer.kills = (killer.kills || 0) + 1; }
   fell(b) {

@@ -1,7 +1,7 @@
 // In-game account: a callsign, optional cloud save and a friends list.
 // Cloud features use the artifact host's `db`, `user` and `room` capabilities and
 // quietly fall back to device-only play when they are not available.
-import { Profile } from './progression.js';
+import { Profile, favouriteGun, kdOf } from './progression.js';
 import { isGfx } from './graphics.js';
 
 const KEY = 'hardline-account-v1';
@@ -167,15 +167,16 @@ export class Account {
       if (d.blob) {
         const parsed = JSON.parse(d.blob);
         const g = this.game;
-        const there = parsed.profile?.xp || 0, here = g.profile.data.xp || 0;
+        const far = (d) => ((d && d.prestige) || 0) * 1e9 + ((d && d.xp) || 0), there = far(parsed.profile), here = far(g.profile.data);
         // never let an online copy overwrite more progress made on this device
         if (there > here || (there === here && d.updated > local)) {
           for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
           const mineSkill = g.profile.data.skill;
-          const theirs = Profile.upgrade({ kept: undefined, ...parsed.profile });
+          const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), mine = g.profile.data;
           const kills = { ...(parsed.profile?.gunKills || {}) };
           for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
-          g.profile.data = { ...g.profile.data, ...theirs, gunKills: kills };
+          const heads = { ...theirs.gunHeads }; for (const [id, n] of Object.entries(mine.gunHeads || {})) heads[id] = Math.max(heads[id] || 0, n);
+          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0) };
           if ((theirs.skill.games || 0) < (mineSkill.games || 0)) g.profile.data.skill = mineSkill;
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
@@ -215,10 +216,11 @@ export class Account {
     return '';
   }
 
+  // What friends can see about you.
+  publicStats() { const p = this.game.profile, d = p.data; return { level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d) }; }
   publishPlayer() {
     if (!this.cloudAvailable || !this.hasName) return;
-    const info = this.game.profile.info;
-    this.db.doc('players/' + this.uid).set({ name: this.data.name, nameLower: this.data.name.toLowerCase(), level: info.level, skill: this.game.skill.rank, uid: this.uid }).catch(() => {});
+    this.db.doc('players/' + this.uid).set({ name: this.data.name, nameLower: this.data.name.toLowerCase(), uid: this.uid, ...this.publicStats() }).catch(() => {});
   }
 
   // ---------------------------------------------------------------- friends
@@ -251,10 +253,10 @@ export class Account {
   async loadProfiles() {
     const ids = [...new Set([...this.friends, ...this.incoming.map((r) => r.from)])];
     await Promise.all(ids.map(async (id) => {
-      if (this.profiles.has(id)) { return; }
+      if (this.profiles.has(id) && Date.now() - this.profiles.get(id).at < 6e4) { return; }
       try {
         const s = await this.db.doc('players/' + id).get();
-        if (s.exists) this.profiles.set(id, { name: s.data().name, level: s.data().level, skill: s.data().skill ?? -1 });
+        if (s.exists) { const p = s.data(); this.profiles.set(id, { at: Date.now(), name: p.name, level: p.level, skill: p.skill ?? -1, prestige: p.prestige | 0, kills: +p.kills || 0, kd: +p.kd || 0, acc: +p.acc || 0, zm: +p.zm || 0, gun: String(p.gun || '') }); }
       } catch (e) { /* ignore */ }
     }));
     this.changed();

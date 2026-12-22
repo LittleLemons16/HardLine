@@ -191,6 +191,9 @@ export class Gunsmith {
     return `<span class="lock">🔒 ${this.killsLeft(need)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`;
   }
 
+  camoLeft(id) { const [have, need, what] = this.game.profile.camoNeed(id, this.build.id); return `${Math.min(have, need)} / ${need} ${what}`; }
+  camoTag(id) { const [have, need] = this.game.profile.camoNeed(id, this.build.id); return `<span class="lock">🔒 ${this.camoLeft(id)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`; }
+
   renderOptions() {
     const wrap = $('arm-options');
     wrap.innerHTML = '';
@@ -204,12 +207,12 @@ export class Gunsmith {
         const pv = this.previewBuild && this.previewBuild.camo === id;
         b.className = 'arm-opt camo' + (this.build.camo === id && !this.previewBuild ? ' selected' : '') + (pv ? ' previewing' : '') + (locked ? ' locked' : '');
         const sw = c.colors ? `linear-gradient(135deg, ${c.colors.map((x, i) => `${x} ${(i / c.colors.length) * 100}%, ${x} ${((i + 1) / c.colors.length) * 100}%`).join(', ')})` : 'linear-gradient(135deg,#3a3d41,#2c2d2f)';
-        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? this.lockTag(unlockKills('camo', id, undefined, this.build.id)) : ''}`;
+        b.innerHTML = `<i class="swatch" style="background:${sw}"></i><b>${c.name}</b>${locked ? this.camoTag(id) : ''}`;
         b.addEventListener('click', () => {
           this.ui.click();
           const nb = clone(this.build); nb.camo = id;
           const pbld = clone(this.previewBuild || this.build); pbld.camo = id;
-          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name} camo · ${this.killsLeft(unlockKills('camo', id, undefined, this.build.id))}`, pv); return; }
+          if (locked || this.previewGun) { this.togglePreview(pbld, `${c.name} camo · ${this.camoLeft(id)}`, pv); return; }
           this.apply(nb);
         });
         wrap.appendChild(b);

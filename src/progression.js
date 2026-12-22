@@ -18,6 +18,12 @@ const RANKS = [
   [1, 'Recruit'], [5, 'Private'], [10, 'Corporal'], [16, 'Sergeant'], [23, 'Staff Sergeant'], [30, 'Warrant Officer'], [37, 'Lieutenant'],
   [45, 'Captain'], [53, 'Major'], [61, 'Lieutenant Colonel'], [70, 'Colonel'], [79, 'Brigadier'], [88, 'General'], [95, 'Commander'], [100, 'Legend']
 ];
+// Prestige: starting again from level 1 for a badge.
+export const MAX_PRESTIGE = 10, ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const prestigeBadge = (n, big = false) => { n = Math.max(0, Math.min(MAX_PRESTIGE, n | 0)); return n ? `<i class="pz p${n}${big ? ' big' : ''}" title="Prestige ${n}">${ROMAN[n]}</i>` : ''; };
+export const kdOf = (d) => Math.round(((d.kdKills || 0) / Math.max(1, d.deaths || 0)) * 100) / 100;
+export const favouriteGun = (d) => { let best = '', n = 0; for (const [id, k] of Object.entries(d.gunKills || {})) if (GUNS[id] && k > n) { n = k; best = id; } return best; };
+export const GOLD_HEADS = 50, DIAMOND_GUNS = 3;
 export function rankName(level) {
   let name = RANKS[0][1];
   for (const [l, n] of RANKS) if (level >= l) name = n;
@@ -68,7 +74,7 @@ export const ATT_LEVELS = {
 };
 
 export const CAMO_LEVELS = {
-  none: 1, desert: 5, woodland: 8, flecktarn: 9, urban: 11, sandstorm: 13, arctic: 15, multicam: 17, tiger: 20, splinter: 22, bluedigital: 24, crimson: 25, topo: 27, cobalt: 30, hexcell: 32, carbon: 35, viper: 37, midnight: 39, hazard: 40, dragon: 42, checkmate: 44, lava: 46, cyber: 48, gold: 50, chrome: 51, obsidian: 52, galaxy: 53, rosegold: 54, platinum: 55, plasma: 55
+  none: 1, desert: 5, woodland: 8, flecktarn: 9, urban: 11, sandstorm: 13, arctic: 15, multicam: 17, tiger: 20, splinter: 22, bluedigital: 24, crimson: 25, topo: 27, cobalt: 30, hexcell: 32, carbon: 35, viper: 37, midnight: 39, hazard: 40, dragon: 42, checkmate: 44, lava: 46, cyber: 48, gold: 50, chrome: 51, obsidian: 52, galaxy: 53, rosegold: 54, platinum: 55, plasma: 55, diamond: 56
 };
 
 // ---------------------------------------------------------------- perks
@@ -175,16 +181,18 @@ export class Profile {
     this.data = Profile.blank();
     try {
       const raw = localStorage.getItem(PROFILE_KEY);
-      if (raw) this.data = Profile.upgrade({ ...this.data, kept: undefined, ...JSON.parse(raw) });
+      if (raw) this.data = Profile.upgrade({ ...this.data, kept: undefined, goldKept: undefined, ...JSON.parse(raw) });
     } catch (e) { /* storage unavailable */ }
   }
 
-  static blank() { return { xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {}, kept: [], skill: newSkill() }; }
+  static blank() { return { prestige: 0, deaths: 0, shots: 0, hits: 0, bestStreak: 0, zmBest: 0, zmKills: 0, gunHeads: {}, goldKept: [], xp: 0, kills: 0, matches: 0, wins: 0, headshots: 0, gunKills: {}, kept: [], skill: newSkill() }; }
 
   // saves made before the 100-level rework get a list of what they had already earned
   static upgrade(d) {
     if (!Array.isArray(d.kept)) d.kept = earnedBefore(d.xp || 0);
-    d.skill = { ...newSkill(), ...(d.skill || {}) };
+    d.skill = { ...newSkill(), ...(d.skill || {}) }; d.gunHeads ||= {};
+    // gold used to come with kills: whoever had it keeps it
+    if (!Array.isArray(d.goldKept)) d.goldKept = Object.keys(d.gunKills || {}).filter((id) => GUNS[id] && d.gunKills[id] >= unlockKills('camo', 'gold', undefined, id));
     return d;
   }
 
@@ -203,9 +211,25 @@ export class Profile {
   isUnlocked(kind, id, slot, gunId) {
     if (this.all) return true;
     if (kind === 'att' && GUNS[gunId] && slotDefault(GUNS[gunId], slot) === id) return true;
+    if (kind === 'camo' && (id === 'gold' || id === 'diamond')) return this.camoNeed(id, gunId)[0] >= this.camoNeed(id, gunId)[1];
     if (kind === 'att' || kind === 'camo') return this.gunKills(gunId) >= unlockKills(kind, id, slot, gunId);
     return this.level >= unlockLevel(kind, id, slot) || this.data.kept.includes(id);
   }
+
+  // Gold and diamond are earned by skill, not by the number of kills: [have, need, what].
+  hasGold(gunId) { return (this.data.gunHeads[gunId] || 0) >= GOLD_HEADS || this.data.goldKept.includes(gunId); }
+  camoNeed(id, gunId) {
+    if (id === 'gold') return this.hasGold(gunId) ? [GOLD_HEADS, GOLD_HEADS, 'headshots'] : [this.data.gunHeads[gunId] || 0, GOLD_HEADS, 'headshots'];
+    if (id === 'diamond') { const c = GUNS[gunId] && GUNS[gunId].cat; return [this.hasGold(gunId) || !gunId ? Object.keys(GUNS).filter((q) => GUNS[q].cat === c && this.hasGold(q)).length : Math.min(DIAMOND_GUNS - 1, Object.keys(GUNS).filter((q) => GUNS[q].cat === c && this.hasGold(q)).length), DIAMOND_GUNS, 'gold guns of this class']; }
+    return [this.gunKills(gunId), unlockKills('camo', id, undefined, gunId), 'kills'];
+  }
+  // Returns the name of what this headshot unlocked, if anything.
+  addGunHead(gunId) {
+    if (!GUNS[gunId] || this.hasGold(gunId)) { if (GUNS[gunId]) this.data.gunHeads[gunId] = (this.data.gunHeads[gunId] || 0) + 1; return []; }
+    this.data.gunHeads[gunId] = (this.data.gunHeads[gunId] || 0) + 1; if (!this.hasGold(gunId)) return [];
+    const [have, need] = this.camoNeed('diamond', gunId); return ['Gold camo', ...(have === need ? ['Diamond camo'] : [])];
+  }
+  goPrestige() { const d = this.data; if (this.level < MAX_LEVEL || (d.prestige || 0) >= MAX_PRESTIGE) return false; d.prestige = (d.prestige || 0) + 1; d.xp = 0; d.kept = []; this.save(); return true; }
 
   gunKills(gunId) { return (this.data.gunKills && this.data.gunKills[gunId]) || 0; }
 
@@ -228,6 +252,7 @@ export class Profile {
       }
     }
     for (const id of Object.keys(CAMO_LEVELS)) {
+      if (id === 'gold' || id === 'diamond') continue;
       const need = unlockKills('camo', id, undefined, gunId);
       if (need === after && need > 0 && CAMOS[id]) out.push(CAMOS[id].name + ' camo');
     }
@@ -245,7 +270,9 @@ export class Profile {
     return { gained, level: after };
   }
 
-  recordMatch(win, kills, headshots) {
+  recordMatch(win, kills, headshots, st = {}) {
+    // older saves have no deaths, so K/D only uses kills from matches that counted both
+    const d = this.data; d.deaths = (d.deaths || 0) + (st.deaths | 0); d.kdKills = (d.kdKills || 0) + kills; d.shots = (d.shots || 0) + (st.shots | 0); d.hits = (d.hits || 0) + (st.hits | 0); d.bestStreak = Math.max(d.bestStreak || 0, st.bestStreak | 0);
     this.data.matches++;
     if (win) this.data.wins++;
     this.data.kills += kills;

@@ -493,5 +493,6 @@ export const CAMOS = {
   obsidian: { name: 'Obsidian', pattern: 'solid', colors: ['#0b0b0d'], metal: 0.9, rough: 0.12 },
   rosegold: { name: 'Rose Gold', pattern: 'solid', colors: ['#c98c7c'], metal: 1.0, rough: 0.2 },
   platinum: { name: 'Platinum', pattern: 'weave', colors: ['#cfd3d8', '#9ea6b0'], metal: 1.0, rough: 0.18 },
+  diamond: { name: 'Diamond', pattern: 'facets', colors: ['#bfe9ff', '#e9fbff', '#8fcdf2', '#ffffff', '#6fb4e6', '#d6f3ff'], metal: 0.9, rough: 0.12, grain: 4, bump: 0.8, glow: '#2f5f7a' },
   plasma: { name: 'Plasma Prestige', pattern: 'marble', colors: ['#14052e', '#7b2cff', '#00e0ff', '#ff3df0'], metal: 0.7, rough: 0.22, glow: '#5a1fd0' }
 };

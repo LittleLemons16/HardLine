@@ -374,6 +374,7 @@ export class HUD {
     this.deathTotal = d.total;
   }
   // Out for the round: the card makes way and you follow a teammate.
+  killcam(name) { const e = $('death-screen'), on = !!name; e.classList.toggle('replay', on); $('replay-tag').classList.toggle('on', on); $('replay-tag').innerHTML = ''; if (on) { const b = document.createElement('b'); b.textContent = 'KILL CAM'; const s = document.createElement('span'); s.textContent = `${name} · ${this.game.isTouchUI() ? 'tap here to skip' : 'Space to skip'}`; $('replay-tag').append(b, s); } }
   watching(bot) {
     const name = bot ? bot.name : ''; if (this.watchName === name && this.deathScreen.classList.contains('watch')) return; this.watchName = name;
     this.deathScreen.classList.add('watch'); this.deathScreen.dataset.watch = name ? `Watching ${name} · you are back next round` : 'You are back next round';

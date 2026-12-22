@@ -25,6 +25,11 @@ import { WeaponManager, WEAPONS } from './weapons.js';
 import { GUNS, defaultBuild, sanitizeBuild } from './weapondata.js';
 import { AIManager, DIFFICULTY } from './ai.js';
 import { UI } from './ui.js';
+import { KillCam } from './killcam.js';
+import { Music } from './music.js';
+import { QuickChat } from './quickchat.js';
+import { Rain, lookOf, lookName, sightOf } from './weather.js';
+import { Challenges } from './challenges.js';
 import { Profile, DEFAULT_PERKS, PERKS, unlockLevel } from './progression.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -43,6 +48,10 @@ export const DEFAULT_SETTINGS = {
   autoFullscreen: true,
   scoreLimit: 30,
   mode: 'tdm',
+  time: 'map',
+  sky: 'map',
+  killCam: true,
+  musicVol: 0.5,
   sens: 5,
   adsSens: 0.85,
   touchSens: 1,
@@ -93,7 +102,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 const MATCH_TIME = 600;
-const RESPAWN_TIME = 3.5;
+const RESPAWN_TIME = 3.5, REPLAY_TIME = 5.1;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UAV_TIME = 30;
 
@@ -161,7 +170,7 @@ class Game {
     this.effects = new Effects(this.scene, this.quality);
     this.audio = new AudioSys();
     this.audio.setVolume(this.settings.volume);
-    this.profile = new Profile(this);
+    this.profile = new Profile(this); this.challenges = new Challenges(this); this.music = new Music(this);
     this.pendingLevels = [];
     this.levelAtStart = 1;
     this.hud = new HUD(this);
@@ -172,7 +181,8 @@ class Game {
     this.net = new Net(this);
     this.gear = new Gear(this);
     this.breakables = new Breakables(this);
-    this.modes = new ModeSystem(this);
+    this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.quickChat = new QuickChat(this);
+    this.audio.blocked = (p) => { const L = this.audio.listener, a = this._fa ||= new THREE.Vector3(), b = this._fb ||= new THREE.Vector3(); return !this.physics.lineOfSight(a.set(L.x, L.y, L.z), b.set(p.x, p.y + 1, p.z)); };
     this.limit = 30;
     this.online = false;
     this.map = null;
@@ -382,11 +392,14 @@ class Game {
   // Builds (or rebuilds) the arena: geometry, colliders, theme, minimap, nav grid.
   loadMap(id) {
     if (!MAPS[id]) id = 'dock';
-    if (this.map && this.map.id === id && !this.mapStale) return;
+    const look = id === 'ravenmoor' ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky), key = id + look.time + look.sky;
+    if (this.map && this.mapKey === key && !this.mapStale) return;
+    this.mapKey = key; this.look = look; this.sight = sightOf(look); if (this.rain) { this.scene.remove(this.rain.object); this.rain.dispose(); this.rain = null; }
     this.mapStale = false;
     if (this.map) disposeMap(this.map);
     this.physics.clear();
-    this.map = buildMap(id, this.scene, this.physics, this.quality);
+    this.map = buildMap(id, this.scene, this.physics, this.quality, look);
+    if (this.map.theme.rain) { this.rain = new Rain(this.physics, this.map.bounds, this.quality.low); this.scene.add(this.rain.object); }
     this.applyTheme(this.map.theme);
     this.hud.buildMinimap(this.map.minimapRects, this.map.bounds);
     this.ai.buildNav();
@@ -490,7 +503,7 @@ class Game {
     this.respawnTimer = 0;
     this.endTimer = 0;
     this.time = 0;
-    this.effects.clear();
+    this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
     const undead = !this.online && s.mode === 'zombies'; this.zmResult = null;
     this.loadMap(undead ? 'ravenmoor' : s.map);
@@ -541,7 +554,7 @@ class Game {
     this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty };
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx };
     this.online = true;
     this.startMatch();
   }
@@ -601,7 +614,7 @@ class Game {
   }
 
   quitToMenu() {
-    this.state = 'menu';
+    this.state = 'menu'; this.killcam.reset(); this.audio.setRain(false);
     this.modes.clear();
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
@@ -633,12 +646,14 @@ class Game {
     const zm = this.zmResult, bonus = zm ? Math.min(12000, 200 + zm.rounds * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
     this.awardXp(bonus);
-    if (!practice && !zm) this.profile.recordMatch(win, st.kills, st.headshots);
+    if (!practice && !zm) this.profile.recordMatch(win, st.kills, st.headshots, st);
+    this.challenges.note('match'); if (win && !zm) this.challenges.note('win');
     const rankMove = this.botLevel ? addMatch(this.skill, this.botLevel, st, win) : '';
     if (this.botLevel) this.profile.save();
     // once ranked, the next match starts on bots that count
     if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
     this.account.saveNow();
+    this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
     this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() };
     this.ui.showGameOver(win, reason);
   }
@@ -714,9 +729,11 @@ class Game {
     this.streak++;
     st.bestStreak = Math.max(st.bestStreak, this.streak);
     if (info.headshot) st.headshots++;
+    this.challenges.kill(info); this.challenges.note('streak', this.streak);
     const gunId = info.gunId || Object.keys(GUNS).find((k) => GUNS[k].name === info.weapon);
     if (gunId && !this.noXp) {
       const got = this.profile.addGunKill(gunId);
+      if (info.headshot) got.push(...this.profile.addGunHead(gunId));
       if (got.length) this.hud.notify('WEAPON UNLOCK', `${GUNS[gunId].name}: ${got.join(', ')}`, 3, 'streak');
     }
     let pts = 100;
@@ -790,8 +807,8 @@ class Game {
     this.uavEarned = false;
     this.mortarEarned = false;
     this.modes.onPlayerDeath();
-    this.respawnTimer = RESPAWN_TIME;
     const killerBot = this.ai.bots.find((b) => b.name === attacker);
+    this.killcam.died(killerBot); const total = this.killcam.wait > 0 ? REPLAY_TIME : RESPAWN_TIME; this.respawnTimer = total;
     const netGun = this.online && this.net.lastAttacker && GUNS[this.net.lastAttacker.w];
     if (this.online) this.net.onLocalDeath(attacker);
     if (killerBot) killerBot.kills = (killerBot.kills || 0) + 1;
@@ -801,7 +818,7 @@ class Game {
     if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
     facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
     if (lost > 1) facts.push(['streak lost', lost]);
-    this.hud.showDeath(true, { how: env ? 'Killed by your own' : 'Killed by', killer: env ? attacker.toLowerCase() : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total: RESPAWN_TIME });
+    this.hud.showDeath(true, { how: env ? 'Killed by your own' : 'Killed by', killer: env ? attacker.toLowerCase() : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
     this.showDeathLoadouts();
     this.hud.feed(attacker, this.myName(), env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
@@ -921,6 +938,7 @@ class Game {
     this.lastDt = this.state === 'paused' ? 0 : dt;
     this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
+    this.music.update();
     if (this.state === 'playing') this.updatePlaying(dt);
     else if (this.state === 'menu' || this.state === 'gameover') this.updateMenuCamera(dt);
     // the gunsmith has its own preview renderer; skip the arena behind it
@@ -954,6 +972,8 @@ class Game {
     this.ai.update(dt);
     this.modes.update(dt);
     this.updateWorld(dt);
+    if (this.killcam.on && (c.jumpPressed || c.usePressed)) this.killcam.skip();
+    this.killcam.update(dt); this.quickChat.update(c);
     this.effects.update(dt);
 
     // match timer & end conditions
@@ -983,11 +1003,20 @@ class Game {
 
     // audio listener
     const p = this.player;
+    this.listen(dt);
     this.audio.setListener(p.pos.x, p.pos.y + p.eyeHeight, p.pos.z, p.yaw);
     this.audio.heartbeat(dt, p.alive && p.health < 35 ? (35 - p.health) / 35 : 0);
 
     this.updateHUD(dt);
     c.consume();
+  }
+
+  // Works out whether you stand indoors, for echoes, rain and thunder.
+  listen(dt) {
+    this.roomT = (this.roomT || 0) - dt; this.audio.setRain(!!this.rain);
+    if (this.rain) { this.stormT = (this.stormT ?? 14) - dt; if (this.stormT <= 0) { this.stormT = 18 + Math.random() * 30; this.flash = 0.35; this.audio.thunder(0.7 + Math.random() * 1.6); } if (this.flash > 0) { this.flash -= dt; this.hemi.intensity = this.map.theme.hemiInt * (this.flash > 0 ? 1 + 2.2 * Math.max(0, Math.sin(this.flash * 26)) : 1); } }
+    if (this.roomT > 0) return; this.roomT = 0.3; const p = this.player, o = p.eyePosition(this._ro ||= new THREE.Vector3()), d = this._rd ||= new THREE.Vector3(), up = this.physics.raycast(o, d.set(0, 1, 0), 9); let near = 0;
+    if (up) for (let i = 0; i < 6; i++) { const h = this.physics.raycast(o, d.set(Math.cos(i * 1.047), 0, Math.sin(i * 1.047)), 14); near += h ? 1 - h.t / 20 : 0; } this.audio.setRoom(up ? Math.min(1, near / 5) : 0);
   }
 
   updateHUD(dt) {
@@ -1044,6 +1073,7 @@ class Game {
     const fovTarget = 62 - this.weapons.adsEase * 12;
     if (Math.abs(this.vmCamera.fov - fovTarget) > 0.05) { this.vmCamera.fov = fovTarget; this.vmCamera.updateProjectionMatrix(); }
     this.effects.setPointScale(r.domElement.height, this.camera.fov);
+    if (this.rain) this.rain.update(this.lastDt || 0, this.camera);
     if (this.map.weather) this.map.weather.update(this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
     if (this.map.skyUpdate) this.map.skyUpdate(this.worldTime, this.lastDt || 0, this.camera, r.domElement.height, this.camera.fov);
     soldierDetail(this.camera);

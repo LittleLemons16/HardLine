@@ -5,13 +5,15 @@ import { MODES, MODE_ORDER } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
 import { DEFAULT_SETTINGS } from './main.js';
+import { renderCareer, renderBoard } from './career.js';
+import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { Gunsmith } from './gunsmith.js';
 import { usePreset, isGfx } from './graphics.js';
 import { PARTS, PRESETS, SLOTS as HUD_SLOTS, slotName, resolveLayout, layoutPreview } from './hudlayout.js';
 import { SKILLS, PLACEMENT, skillLabel, tooEasy } from './skill.js';
 import { MAP_INFO, sizesFor } from './mapinfo.js';
-import { PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
+import { prestigeBadge, PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,6 +81,7 @@ const SETTINGS_SCHEMA = [
   { group: 'HUD', key: 'hudScale', label: 'HUD size', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct, note: 'The game picks the right size for your screen. This makes it bigger or smaller.' },
   { group: 'HUD', key: 'showMinimap', label: 'Minimap', type: 'toggle' },
   { group: 'HUD', key: 'showKillfeed', label: 'Kill feed', type: 'toggle' },
+  { group: 'HUD', key: 'killCam', label: 'Kill cam', type: 'toggle', note: 'After you die, see it from the view of whoever got you.' },
   { group: 'HUD', key: 'showNames', label: 'Teammate names', type: 'toggle' },
   { group: 'HUD', key: 'damageNumbers', label: 'Damage numbers', type: 'toggle' },
   { group: 'HUD', key: 'tracerColor', label: 'Your tracer color', type: 'select', options: [['default', 'Amber'], ['red', 'Red'], ['green', 'Green'], ['cyan', 'Cyan'], ['purple', 'Purple'], ['white', 'White']] },
@@ -88,6 +91,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Weapon view', key: 'viewZ', label: 'Move back or forward', type: 'range', min: -0.1, max: 0.1, step: 0.01, fmt: shift },
   { group: 'Weapon view', key: 'weaponSway', label: 'Weapon sway and bob', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'volume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { group: 'Audio', key: 'musicVol', label: 'Music', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'footstepVol', label: 'Footsteps', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
   { group: 'Audio', key: 'hitSounds', label: 'Hit marker sounds', type: 'toggle' },
   { group: 'Reset', key: 'unlockAll', label: 'Unlock everything', type: 'toggle', note: 'Use any gun, map or perk without leveling up.' },
@@ -210,7 +214,7 @@ export class UI {
   updateChip() {
     const a = this.game.account, pr = this.game.profile, info = pr.info;
     const loading = a && !a.loaded && !a.name && store.get(START_KEY) === 'login';
-    const html = `<span class="me-lv">${info.level}</span><span class="me-in"><b>${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
+    const html = `<span class="me-lv">${info.level}</span><span class="me-in"><b>${prestigeBadge(pr.data.prestige)}${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
       `<span class="xp"><i style="width:${info.need ? Math.round((info.into / info.need) * 100) : 100}%"></i></span>` +
       `<small>${this.game.skill.rank >= 0 ? skillLabel(this.game.skill.rank) + ' player' : rankName(info.level)}${info.need ? ` · ${(info.need - info.into).toLocaleString()} XP to level ${info.level + 1}` : ' · max level'}</small></span>`;
     setHTML($('rank-card'), html);
@@ -231,7 +235,7 @@ export class UI {
 
   // Zombies has its own map and rules, so most of the match options go away.
   aloneMode(on) {
-    for (const id of ['opt-score', 'opt-difficulty', 'diff-note']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
+    for (const id of ['opt-score', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
     $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
   }
   zombieOptions(m, pick) {
@@ -345,8 +349,9 @@ export class UI {
       const n = Math.min(s.teamSize, MAP_INFO[s.map].max);
       $('mode-desc').textContent = m.desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
-      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
+      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
       this.diffNote($('diff-note'), s.difficulty);
+      this.seg($('opt-time'), TIMES, s.time, (v) => { pick('time')(v); g.loadMap(s.map); }); this.seg($('opt-sky'), SKIES, s.sky, (v) => { pick('sky')(v); g.loadMap(s.map); });
       const sizes = sizesFor(s.map);
       this.seg($('opt-team'), sizes.map((k) => [k, `${k}v${k}`]), n, pick('teamSize', true));
       $('opt-team').classList.toggle('many', sizes.length > 6);
@@ -602,7 +607,8 @@ export class UI {
     this.menu.querySelector('.mbody').scrollTop = 0;
     if (t === 'settings') this.renderSettings($('menu-settings'));
     if (t === 'lobby') this.openLobby(auto);
-    if (t === 'social' || t === 'account') this.renderSocial();
+    if (t === 'career') { this.pzAsk = false; renderCareer(this, $('tab-career')); }
+    if (t === 'social' || t === 'account') { this.renderSocial(); if (t === 'social' && this.game.account) this.game.account.loadProfiles(); }
   }
 
   // ---------------- account & friends ----------------
@@ -734,7 +740,7 @@ export class UI {
       if (rc && !here && !inLobby) tail += `<button class="primary-btn" data-act="join" data-id="${esc(rc)}">Join</button>`;
       if (on && !here) tail += Date.now() - (this.invited.get(uid) || 0) < 15000 ? '<i>Invited</i>' : `<button class="ghost-btn" data-act="invite" data-id="${id}">Invite</button>`;
       if (!inLobby) tail += this.removing === uid ? `<button class="ghost-btn danger" data-act="remove-yes" data-id="${id}">Remove?</button>` : `<button class="ghost-btn" data-act="remove" data-id="${id}" aria-label="Remove friend">✕</button>`;
-      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
+      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${prestigeBadge(p.prestige)}${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
     }).join('');
   }
 
@@ -765,6 +771,7 @@ export class UI {
     if (this.showing('social')) {
       setHTML($('fr-requests'), a.incoming.map((r) => `<div class="fr-row req"><b>${esc(r.fromName || 'Player')}</b><button class="primary-btn" data-act="accept" data-id="${esc(r.id)}">Accept</button><button class="ghost-btn" data-act="decline" data-id="${esc(r.id)}">Decline</button></div>`).join(''));
       setHTML($('fr-list'), this.friendRows(false) || `<div class="fr-empty">${a.cloudAvailable ? 'No friends yet. Search for their name to add them.' : a.loaded ? 'Can\'t connect right now. Check your internet and reload.' : 'Loading…'}</div>`);
+      renderBoard(this, $('fr-board'));
     }
   }
 
@@ -837,7 +844,7 @@ export class UI {
     $('on-room').textContent = net.code.toUpperCase();
     const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
     const people = net.roster();
-    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty;
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx });
 
     // players
     const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
@@ -856,7 +863,8 @@ export class UI {
     $('on-cfg-view').classList.toggle('hidden', net.isHost);
     $('on-cfg-who').textContent = net.isHost ? 'you choose' : 'the host chooses';
     if (net.isHost) {
-      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, ...c }));
+      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, ...c }));
+      this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
       this.seg($('on-limit'), [10, 20, 30, 50].map((n) => [n, n + ' kills']), limit, (v) => set({ limit: +v }));
@@ -865,7 +873,7 @@ export class UI {
       this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
-      setHTML($('on-cfg-view'), `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p><p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div><p>First team to <b>${limit}</b> kills</p>${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar

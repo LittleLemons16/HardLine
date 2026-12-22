@@ -50,11 +50,15 @@ export class AudioSys {
       const d = imp.getChannelData(ch);
       for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
     }
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = imp;
+    this.reverb = ctx.createGain(); const open = ctx.createConvolver(); open.buffer = imp;
+    this.openGain = ctx.createGain(); this.reverb.connect(open); open.connect(this.openGain);
+    // a second, tighter echo for standing indoors
+    const rl = Math.floor(ctx.sampleRate * 0.9), ri = ctx.createBuffer(2, rl, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ri.getChannelData(ch); for (let i = 0; i < rl; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 2.2) * 0.8; for (let k = 1; k < 9; k++) { const at = Math.floor(ctx.sampleRate * (0.008 + k * 0.011 + ch * 0.003 + Math.random() * 0.004)); d[at] += (k % 2 ? 1 : -1) * 0.9 / k * 3; } }
+    const room = ctx.createConvolver(); room.buffer = ri; this.roomGain = ctx.createGain(); this.roomGain.gain.value = 0; this.reverb.connect(room); room.connect(this.roomGain);
     this.reverbGain = ctx.createGain();
     this.reverbGain.gain.value = 0.35;
-    this.reverb.connect(this.reverbGain);
+    this.openGain.connect(this.reverbGain); this.roomGain.connect(this.reverbGain);
     this.reverbGain.connect(this.master);
 
     const nlen = ctx.sampleRate * 2;
@@ -66,6 +70,16 @@ export class AudioSys {
     let last = 0;
     for (let i = 0; i < nlen; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = last * 3.5; }
   }
+
+  // 0 outdoors, 1 in a small room
+  setRoom(k) {
+    if (!this.ctx || Math.abs(k - (this.room || 0)) < 0.02) return; this.room = k; const t = this.ctx.currentTime; this.openGain.gain.setTargetAtTime(1 - k * 0.75, t, 0.15); this.roomGain.gain.setTargetAtTime(k * 1.9, t, 0.15); if (this.rainLow) { this.rainLow.frequency.setTargetAtTime(k > 0.3 ? 480 : 6500, t, 0.25); this.rainGain.gain.setTargetAtTime(k > 0.3 ? 0.04 : 0.02, t, 0.25); }
+  }
+  setRain(on) {
+    if (!this.ctx || !!this.rain === on) return; if (!on) { const r = this.rain; this.rain = null; this.rainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); r.stop(this.ctx.currentTime + 1.5); this.rainLow = null; return; }
+    const c = this.ctx; this.rain = c.createBufferSource(); this.rain.buffer = this.noise; this.rain.loop = true; this.rainLow = c.createBiquadFilter(); this.rainLow.type = 'lowpass'; this.rainLow.frequency.value = 6500; this.rainGain = c.createGain(); this.rainGain.gain.value = 0.02; this.rain.connect(this.rainLow); this.rainLow.connect(this.rainGain); this.rainGain.connect(this.master); this.rain.start(); this.room = -1;
+  }
+  thunder(d) { if (!this.ctx) return; const o = this._out(0.7, Math.random() - 0.5, 0.6), t = this.ctx.currentTime + d; this._noise(o, t, 2.8, 'lowpass', 150, 0.8, 1.4, 0.15, this.brown); this._noise(o, t + 0.3, 1.8, 'lowpass', 320, 0.7, 0.7, 0.1, this.brown); this._noise(o, t + 1, 2.6, 'lowpass', 110, 0.8, 1, 0.3, this.brown); }
 
   setVolume(v) {
     this.volume = v;
@@ -324,6 +338,8 @@ export class AudioSys {
   ring(k) { if (!this.ctx) return; const o = this._out(0.11 * k, 0, 0), t = this.ctx.currentTime; this._tone(o, t, 'sine', 3950, 3900, 1 + k * 2.6, 0.9, 0.01); this._tone(o, t, 'sine', 5230, 5200, 0.8 + k * 1.8, 0.4, 0.01); }
   stab() { if (!this.ctx) return; const o = this._out(0.6, -0.1, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.09, 'lowpass', 900, 1.4, 1.1); this._noise(o, t + 0.02, 0.07, 'bandpass', 2600, 2, 0.5); }
 
+  message() { if (!this.ctx) return; const o = this._out(0.22, 0, 0.05), t = this.ctx.currentTime; this._tone(o, t, 'sine', 1040, 1040, 0.09, 0.5); this._tone(o, t + 0.09, 'sine', 1390, 1390, 0.14, 0.5); }
+
   // ---- the Zombies mode
   zap(pos, k = 1) { if (!this.ctx) return; const o = this._at(pos, 0.6 * k, 0.2), t = this.ctx.currentTime; this._tone(o, t, 'sawtooth', 1800, 90, 0.22, 0.4); for (let i = 0; i < 5; i++) this._noise(o, t + i * 0.035, 0.03, 'highpass', 2500 + Math.random() * 3000, 1, 0.8); }
   deny() { if (!this.ctx) return; const o = this._out(0.3, 0, 0.02), t = this.ctx.currentTime; this._tone(o, t, 'square', 190, 180, 0.1, 0.4); this._tone(o, t + 0.13, 'square', 150, 140, 0.16, 0.4); }
@@ -359,14 +375,17 @@ export class AudioSys {
   footstep(worldPos = null, loud = 1) {
     if (!this.ctx) return;
     loud *= this.footVol ?? 1;
-    let gain = 0.22 * loud, pan = 0;
+    let gain = 0.5 * loud, pan = 0;
     if (worldPos) {
       const s = this.spatial(worldPos);
-      if (s.dist > 30) return;
-      gain = (0.35 * loud) / (1 + s.dist * 0.35);
-      pan = s.pan;
+      if (s.dist > 34) return;
+      // loud enough to follow, dull when there is a wall between you, a little softer behind you
+      const wall = this.blocked ? this.blocked(worldPos) : false, L = this.listener, ahead = ((worldPos.x - L.x) * -Math.sin(L.yaw) + (worldPos.z - L.z) * -Math.cos(L.yaw)) / Math.max(0.5, s.dist);
+      gain = ((loud > 0.8 ? 3.6 : 1.1) * loud * (wall ? 0.55 : 1) * (0.86 + 0.14 * ahead)) / (1 + s.dist * 0.2);
+      const out = this._out(gain, s.pan * 0.95, 0.06 + s.dist * 0.004, wall ? 520 : Math.max(1500, 7500 - s.dist * 170) * (ahead < -0.2 ? 0.7 : 1)), t = this.ctx.currentTime;
+      this._noise(out, t, 0.1, 'lowpass', 380 + Math.random() * 180, 1.3, 1, 0.003); this._noise(out, t + 0.012, 0.05, 'bandpass', 1900 + Math.random() * 900, 1.8, 0.4); this._noise(out, t + 0.07, 0.05, 'bandpass', 900, 2, 0.22); return;
     }
-    const out = this._out(gain, pan, 0.03);
+    const out = this._out(gain, pan, 0.03 + 0.12 * Math.max(0, this.room || 0));
     const t = this.ctx.currentTime;
     this._noise(out, t, 0.09, 'lowpass', 420 + Math.random() * 200, 1.2, 0.9, 0.004);
     this._noise(out, t + 0.01, 0.05, 'bandpass', 2200 + Math.random() * 800, 2, 0.15);

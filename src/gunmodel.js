@@ -111,6 +111,10 @@ function camoTexture(c, seed = 1) {
     for (let i = 0; i < 160; i++) { g.fillStyle = col[2 + ((rnd() * (col.length - 2)) | 0)] || '#fff'; const r = rnd() * 1.6 + 0.4; g.beginPath(); g.arc(rnd() * S, rnd() * S, r, 0, 6.3); g.fill(); }
   } else if (p === 'chevron') {
     for (let y = -16; y < S + 16; y += 24) { g.strokeStyle = col[1 + ((y / 24) & 1 ? 1 : 0) % (col.length - 1)]; g.lineWidth = 9; g.beginPath(); for (let x = 0; x <= S; x += 32) { g.lineTo(x, y + (x / 32 & 1 ? 12 : 0)); } g.stroke(); }
+  } else if (p === 'facets') {
+    const n = 11, c1 = S / n, P = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) P.push([(x + 0.15 + rnd() * 0.7) * c1, (y + 0.15 + rnd() * 0.7) * c1]);
+    const at = (x, y) => { const q = P[((y + n) % n) * n + ((x + n) % n)]; return [q[0] + (x < 0 ? -S : x >= n ? S : 0), q[1] + (y < 0 ? -S : y >= n ? S : 0)]; };
+    for (let y = -1; y < n; y++) for (let x = -1; x < n; x++) for (const [u, T] of [[at(x, y), at(x + 1, y), at(x, y + 1)], [at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)]].entries()) { const r = Math.abs(Math.sin(((x + n) % n) * 12.9 + ((y + n) % n) * 78.2 + u * 3.7)) * 43758.5; g.fillStyle = col[Math.floor((r % 1) * col.length)]; g.beginPath(); for (const q of T) g.lineTo(...q); g.closePath(); g.fill(); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 0.8; g.stroke(); }
   } else if (p === 'checker') {
     const cs = 16;
     for (let y = 0; y < S; y += cs) for (let x = 0; x < S; x += cs) if (((x + y) / cs) & 1) { g.fillStyle = col[1]; g.fillRect(x, y, cs, cs); }

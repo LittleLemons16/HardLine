@@ -1,5 +1,6 @@
 // Map registry. Every map is symmetric-ish along Z: the blue team starts
 // on the +Z end, the red team on the -Z end.
+import { dress } from './weather.js';
 import { RAVENMOOR } from './maps_zombies.js';
 import * as THREE from 'three';
 import { buildAirbase, buildFoundry } from './maps_big.js';
@@ -578,8 +579,8 @@ MAPS.ravenmoor = RAVENMOOR;
 
 export const MAP_ORDER = ['dock', 'outpost', 'killhouse', 'oldtown', 'city', 'whiteout', 'resort', 'foundry', 'railyard', 'airbase'];
 
-export function buildMap(id, scene, physics, quality) {
-  const def = MAPS[id] || MAPS.dock;
+export function buildMap(id, scene, physics, quality, look) {
+  const base = MAPS[id] || MAPS.dock, def = look ? { ...base, theme: dress(base.theme, look) } : base;
   const k = new MapBuilder(scene, physics, quality, def);
   k.buildSky();
   k.buildFloor();

@@ -26,7 +26,7 @@ class Objective {
   job(bot) { return this.jobs.get(bot) || null; }
   score(team, n = 1) { const g = this.game; if (team === 'blue') g.teamScore += n; else g.enemyScore += n; g.hud.setScore(g.teamScore, g.enemyScore, g.limit); if ((g.teamScore >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 2; }
   near(list, p) { let b = null, bd = Infinity; for (const o of list) { const d = flat(o.pos, p); if (d < bd) { bd = d; b = o; } } return b; }
-  reward(label, xp) { const g = this.game; g.hud.medal(label, xp); g.awardXp(xp); g.stats.score += xp; }
+  reward(label, xp) { const g = this.game; if (xp >= 150) g.challenges.note('obj'); g.hud.medal(label, xp); g.awardXp(xp); g.stats.score += xp; }
   clear() { this.group.parent?.remove(this.group); this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.game.hud.setUse('', -1); }
 }
 
