@@ -395,7 +395,7 @@ export class WeaponManager {
       this.fire(player, camera);
       this.queued = 0;
     }
-    if (cur.mag === 0 && cur.reserve > 0 && cur.reloadTimer <= 0 && !input.fire && cur.cooldown <= 0 && cur.boltTimer <= 0 && this.swapTimer <= 0 && player.alive) {
+    if (cur.mag === 0 && cur.reserve > 0 && cur.reloadTimer <= 0 && cur.cooldown <= 0 && cur.boltTimer <= 0 && this.swapTimer <= 0 && player.alive) {
       this.startReload();
     }
 
