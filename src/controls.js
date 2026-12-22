@@ -14,6 +14,8 @@ export class Controls {
     this.reloadPressed = false; this.swapPressed = false;
     this.weaponSelect = -1;
     this.killstreakPressed = false;
+    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = false;
+    this.fragHeld = this.tacHeld = this.useHeld = false; this.touchHeld = {};
     this.holdBreath = false;
     this.mouseFire = false; this.mouseAds = false;
     this.touchFire = 0; this.touchAds = false;
@@ -58,7 +60,12 @@ export class Controls {
         case 'Digit1': this.weaponSelect = 0; break;
         case 'Digit2': this.weaponSelect = 1; break;
         case 'KeyX': this.swapPressed = true; break;
-        case 'Digit4': case 'KeyG': this.killstreakPressed = true; break;
+        case 'Digit4': this.killstreakPressed = true; break;
+        case 'KeyG': this.fragPressed = true; break;
+        case 'KeyT': this.tacPressed = true; break;
+        case 'KeyV': this.knifePressed = true; break;
+        case 'KeyF': this.usePressed = true; break;
+        case 'KeyB': this.chatPressed = true; break;
         case 'KeyP': this.game.pause(); break;
         default: break;
       }
@@ -188,7 +195,7 @@ export class Controls {
           handled = true;
         } else if (this.buttonTouches.has(t.identifier)) {
           const b = this.buttonTouches.get(t.identifier);
-          if (b.action === 'fire' || b.action === 'fire2' || b.action === 'ads') {
+          if (b.action === 'fire' || b.action === 'fire2' || b.action === 'ads' || b.action === 'frag' || b.action === 'tac') {
             // drag-to-aim while holding a combat button
             this.lookDX += (t.clientX - b.x);
             this.lookDY += (t.clientY - b.y);
@@ -272,6 +279,11 @@ export class Controls {
       case 'leanl': this.touchLeanL = true; break;
       case 'leanr': this.touchLeanR = true; break;
       case 'streak': this.killstreakPressed = true; break;
+      case 'frag': this.fragPressed = this.touchHeld.frag = true; break;
+      case 'tac': this.tacPressed = this.touchHeld.tac = true; break;
+      case 'knife': this.knifePressed = true; break;
+      case 'use': this.usePressed = this.touchHeld.use = true; break;
+      case 'chat': this.chatPressed = true; break;
       case 'sprint': this.sprintPressed = true; this.tacRequest = this.game.player.sprinting; break;
       case 'pause': this.game.pause(); break;
       default: break;
@@ -280,6 +292,7 @@ export class Controls {
 
   _buttonUp(action) {
     if (action === 'ads' && this.game.settings.touchAdsHold) this.touchAds = false;
+    if (action in this.touchHeld) this.touchHeld[action] = false;
     if (action === 'crouch') this.crouchAt = 0;
     if (action === 'leanl') this.touchLeanL = false;
     if (action === 'leanr') this.touchLeanR = false;
@@ -297,6 +310,7 @@ export class Controls {
     // holding crouch lies down
     if (this.crouchAt && performance.now() - this.crouchAt > 420) { this.crouchAt = 0; const p = this.game.player; if (!p.prone && !p.sliding) this.pronePressed = true; }
     this.lean = ((this.keys.has('KeyE') || this.touchLeanR) ? 1 : 0) - ((this.keys.has('KeyQ') || this.touchLeanL) ? 1 : 0);
+    this.fragHeld = this.keys.has('KeyG') || !!this.touchHeld.frag; this.tacHeld = this.keys.has('KeyT') || !!this.touchHeld.tac; this.useHeld = this.keys.has('KeyF') || !!this.touchHeld.use;
     if (!this.touchMode) {
       let x = 0, y = 0;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) y += 1;
@@ -331,6 +345,7 @@ export class Controls {
     this.swapPressed = false;
     this.weaponSelect = -1;
     this.killstreakPressed = false;
+    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = false;
   }
 
   resetAll() {
@@ -338,7 +353,7 @@ export class Controls {
     this.keys.clear();
     this.mouseFire = false; this.mouseAds = false;
     this.touchFire = 0; this.touchAds = false;
-    this.touchLeanL = false; this.touchLeanR = false; this.lean = 0;
+    this.touchLeanL = false; this.touchLeanR = false; this.lean = 0; this.touchHeld = {};
     this.joy.id = null; this.joy.sprint = false;
     this.moveX = 0; this.moveY = 0;
     this.lookTouches.clear();

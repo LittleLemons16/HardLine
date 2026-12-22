@@ -303,6 +303,26 @@ export class AudioSys {
     for (let i = 0; i < 5; i++) this._tone(out, t + 0.12 + i * 0.05 + Math.random() * 0.03, 'sine', 3600 + Math.random() * 1800, 3200, 0.05, 0.3);
   }
 
+  // ---------------- grenades, knife and breaking things
+  _at(pos, gain, send, near = 0.12, low = 0) { if (!pos) return this._out(gain, 0, send, low); const s = this.spatial(pos); return this._out(gain / (1 + s.dist * near), s.pan * 0.85, send, low || Math.max(900, 12000 - s.dist * 260)); }
+  glass(pos) {
+    if (!this.ctx) return; const o = this._at(pos, 0.55, 0.25), t = this.ctx.currentTime;
+    this._noise(o, t, 0.16, 'highpass', 3200, 0.8, 0.9); this._noise(o, t + 0.03, 0.4, 'bandpass', 6200, 2.5, 0.35, 0.01);
+    for (let i = 0; i < 9; i++) { const f = 2200 + Math.random() * 5200; this._tone(o, t + 0.04 + Math.random() * 0.45, 'sine', f, f * 0.97, 0.05 + Math.random() * 0.12, 0.12); }
+  }
+  crate(pos) {
+    if (!this.ctx) return; const o = this._at(pos, 0.7, 0.2), t = this.ctx.currentTime;
+    this._noise(o, t, 0.2, 'lowpass', 900, 1, 1.1); for (let i = 0; i < 6; i++) this._noise(o, t + 0.02 + Math.random() * 0.3, 0.05, 'bandpass', 500 + Math.random() * 1300, 5, 0.9);
+  }
+  whoosh(k = 1, pos = null) { if (!this.ctx) return; const o = this._at(pos, 0.3 * k, 0.03), t = this.ctx.currentTime, f = this._noise(o, t, 0.24, 'bandpass', 700, 1.3, 0.8, 0.07); f.frequency.exponentialRampToValueAtTime(2600, t + 0.1); f.frequency.exponentialRampToValueAtTime(500, t + 0.24); }
+  pin() { if (!this.ctx) return; const o = this._out(0.4, -0.2, 0.03), t = this.ctx.currentTime; this._noise(o, t, 0.025, 'bandpass', 4200, 7, 0.8); this._tone(o, t + 0.06, 'triangle', 3100, 2900, 0.12, 0.13); this._noise(o, t + 0.2, 0.03, 'bandpass', 2600, 6, 0.7); }
+  tick() { if (!this.ctx) return; const o = this._out(0.3, 0, 0); this._tone(o, this.ctx.currentTime, 'square', 1500, 1500, 0.03, 0.12); }
+  clink(pos, k = 1) { if (!this.ctx) return; const o = this._at(pos, 0.4 * k, 0.08), t = this.ctx.currentTime; this._tone(o, t, 'triangle', 1900 + Math.random() * 700, 1500, 0.07, 0.4); this._noise(o, t, 0.04, 'bandpass', 2400, 3, 0.6); }
+  hiss(pos) { if (!this.ctx) return; const o = this._at(pos, 0.4, 0.1, 0.14), t = this.ctx.currentTime; this._noise(o, t, 0.12, 'lowpass', 700, 1, 1); this._noise(o, t + 0.05, 2.6, 'bandpass', 3400, 0.6, 0.5, 0.1); }
+  flashbang(pos) { if (!this.ctx) return; const o = this._at(pos, 1.2, 0.5, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.09, 'highpass', 1500, 0.7, 1.3); this._noise(o, t, 0.5, 'lowpass', 1500, 0.8, 1); }
+  ring(k) { if (!this.ctx) return; const o = this._out(0.11 * k, 0, 0), t = this.ctx.currentTime; this._tone(o, t, 'sine', 3950, 3900, 1 + k * 2.6, 0.9, 0.01); this._tone(o, t, 'sine', 5230, 5200, 0.8 + k * 1.8, 0.4, 0.01); }
+  stab() { if (!this.ctx) return; const o = this._out(0.6, -0.1, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.09, 'lowpass', 900, 1.4, 1.1); this._noise(o, t + 0.02, 0.07, 'bandpass', 2600, 2, 0.5); }
+
   weaponSwap() {
     if (!this.ctx) return;
     const out = this._out(0.35, 0, 0.02);

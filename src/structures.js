@@ -94,6 +94,7 @@ export function wallWith(k, f, c, a0, a1, h, gaps, o) {
     const a = (g.s0 + g.s1) / 2, head = Math.min(h, g.head ?? (g.type === 'window' ? 2.2 : 2.5)); seg(cur, g.s0, 0, h); cur = g.s1;
     if (g.type === 'window') {
       seg(g.s0, g.s1, 0, 1.0, 'barrier'); onFace(k, f, c, a, 1.02, -t / 2, g.w + 0.2, 0.07, t + 0.18, o.trim); (k.sills || (k.sills = [])).push({ x: alongX(f) ? a : c - dx * t / 2, z: alongX(f) ? c - dz * t / 2 : a });
+      k.pane(alongX(f) ? a : c - dx * t / 2, (head + 1.02) / 2, alongX(f) ? c - dz * t / 2 : a, g.w - 0.06, head - 1.08, alongX(f));
       for (const s of [-1, 1]) onFace(k, f, c, a + s * (g.w / 2 - 0.03), (head + 1) / 2, -t / 2, 0.06, head - 1, 0.1, o.frame);
       onFace(k, f, c, a, head - 0.03, -t / 2, g.w, 0.06, 0.1, o.frame); if (o.lintel) onFace(k, f, c, a, head + 0.12, 0.03, g.w + 0.4, 0.24, 0.1, o.trim);
       if (o.shutter) for (const s of [-1, 1]) onFace(k, f, c, a + s * (g.w * 0.75 + 0.02), (head + 1) / 2, 0.03, g.w * 0.48, head - 0.94, 0.05, o.shutter);

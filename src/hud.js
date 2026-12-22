@@ -1,6 +1,8 @@
 // DOM/Canvas tactical HUD: crosshair, hitmarkers, damage numbers,
 // directional damage, killfeed, minimap with UAV sweep, banners, medals.
 import * as THREE from 'three';
+import { Markers } from './markers.js';
+import { TACTICALS } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -72,8 +74,25 @@ export class HUD {
       this.indicatorRoot.appendChild(el);
       this.indicators.push({ el, pos: new THREE.Vector3(), t: 0, active: false });
     }
+    this.markers = new Markers($('markers'));
+    this.gearEls = { frag: $('gear-frag'), tac: $('gear-tac'), tf: $('t-frag'), tt: $('t-tac'), white: $('flash-white'), veil: $('smoke-veil') };
     this.indCursor = 0;
     this._v = new THREE.Vector3();
+  }
+
+  // Grenade counts, and what a flash or smoke does to your view.
+  setGear(g, dt) {
+    const e = this.gearEls, key = g.frags + '|' + g.tacs + '|' + g.tactical;
+    if (key !== this.gearKey) {
+      this.gearKey = key;
+      e.frag.innerHTML = `<b>${g.frags}</b> Frag`; e.tac.innerHTML = `<b>${g.tacs}</b> ${TACTICALS[g.tactical]}`;
+      for (const [el, n] of [[e.frag, g.frags], [e.tac, g.tacs], [e.tf, g.frags], [e.tt, g.tacs]]) el.classList.toggle('none', n <= 0);
+      e.tf.dataset.n = g.frags; e.tt.dataset.n = g.tacs; e.tt.classList.toggle('fl', g.tactical === 'flash');
+    }
+    const white = g.flashT > 0 ? Math.min(1, g.flashT / Math.max(0.6, g.flashMax * 0.62)) : 0, veil = g.smoke.inside(this.game.camera.position) * 0.8;
+    if (white !== this.wasWhite) { this.wasWhite = white; e.white.style.opacity = white.toFixed(3); }
+    this.veil = (this.veil || 0) + (veil - (this.veil || 0)) * Math.min(1, dt * 5); if (this.veil < 0.004) this.veil = 0;
+    if (this.veil !== this.wasVeil) { this.wasVeil = this.veil; e.veil.style.opacity = this.veil.toFixed(3); }
   }
 
   show(on) { this.root.classList.toggle('hidden', !on); }

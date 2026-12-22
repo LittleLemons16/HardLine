@@ -3,7 +3,7 @@
 // the thumbs on any phone or tablet. `null` hides that button.
 export const PARTS = {
   't-fire': 'Fire', 't-fire2': 'Fire (left)', 't-ads': 'Aim', 't-jump': 'Jump', 't-crouch': 'Crouch and slide', 't-prone': 'Lie down', 't-reload': 'Reload', 't-swap': 'Swap gun',
-  't-leanl': 'Lean left', 't-leanr': 'Lean right', 't-sprint': 'Fast sprint', 't-streak': 'Killstreak', 't-pause': 'Pause', 'joy-base': 'Move stick',
+  't-leanl': 'Lean left', 't-leanr': 'Lean right', 't-sprint': 'Fast sprint', 't-streak': 'Killstreak', 't-frag': 'Frag grenade', 't-tac': 'Smoke or flash', 't-knife': 'Knife', 't-use': 'Use (shows when needed)', 't-chat': 'Quick chat (online)', 't-pause': 'Pause', 'joy-base': 'Move stick',
   minimap: 'Minimap', streaks: 'Streaks', scorebar: 'Score', bottomleft: 'Health', ammo: 'Ammo', killfeed: 'Kill feed'
 };
 
@@ -21,6 +21,11 @@ const base = {
   't-leanl': ['l', 118, 'b', 208, 1],
   't-leanr': ['l', 172, 'b', 208, 1],
   't-sprint': ['l', 206, 'b', 78, 1],
+  't-knife': ['r', 234, 'b', 122, 0.95],
+  't-frag': ['r', 226, 'b', 176, 0.95],
+  't-tac': ['r', 184, 'b', 212, 0.9],
+  't-use': ['r', 246, 'b', 64, 1.05],
+  't-chat': ['l', 226, 't', 38, 0.85],
   't-pause': ['c', 128, 't', 24, 1],
   minimap: ['l', 62, 't', 60, 1],
   streaks: ['l', 160, 't', 38, 1],
@@ -32,10 +37,10 @@ const base = {
 
 export const PRESETS = {
   thumbs: { name: 'Two thumbs', desc: 'Everything within reach of two thumbs.', at: base },
-  simple: { name: 'Simple', desc: 'Only the buttons you need, nice and clean.', at: { ...base, 't-fire': ['r', 88, 'b', 126, 1.15], 't-ads': ['r', 196, 'b', 74, 1.1], 't-jump': ['r', 58, 'b', 226, 1], 't-crouch': ['r', 88, 'b', 42, 0.95], 't-reload': ['r', 190, 'b', 152, 1], 't-swap': ['r', 134, 'b', 212, 1], 't-streak': ['r', 206, 'b', 212, 1], 't-prone': null, 't-fire2': null, 't-leanl': null, 't-leanr': null, 't-sprint': null } },
-  big: { name: 'Big buttons', desc: 'Larger buttons that are easy to hit.', at: { ...base, 't-fire': ['r', 92, 'b', 142, 1.3], 't-ads': ['r', 210, 'b', 92, 1.3], 't-jump': ['r', 56, 'b', 48, 1.2], 't-crouch': ['r', 134, 'b', 46, 1.2], 't-reload': ['r', 212, 'b', 176, 1.3], 't-swap': ['r', 152, 'b', 230, 1.3], 't-streak': ['r', 72, 'b', 238, 1.2], 't-prone': null, 't-fire2': ['l', 58, 'b', 214, 1.05], 't-leanl': null, 't-leanr': null, 't-sprint': null } },
-  claw3: { name: '3-finger claw', desc: 'Left index finger fires while your thumbs move and aim.', at: { ...base, 't-fire2': ['l', 60, 't', 62, 1.3], minimap: ['l', 172, 't', 60, 1], streaks: ['l', 270, 't', 38, 1], 't-ads': ['r', 84, 'b', 130, 1.15], 't-fire': ['r', 184, 'b', 84, 0.8], 't-reload': ['r', 176, 'b', 154, 1], 't-leanl': ['l', 46, 'b', 200, 1], 't-leanr': ['l', 100, 'b', 208, 1] } },
-  claw4: { name: '4-finger claw', desc: 'Index fingers fire and aim, thumbs only move and look.', at: { ...base, 't-fire2': ['l', 60, 't', 62, 1.3], minimap: ['l', 172, 't', 60, 1], streaks: ['l', 270, 't', 38, 1], 't-ads': ['r', 60, 't', 62, 1.25], ammo: ['r', 176, 't', 34, 1], 't-fire': ['r', 74, 'b', 118, 0.95], 't-jump': ['r', 150, 'b', 66, 1.05], 't-crouch': ['r', 66, 'b', 38, 1], 't-prone': ['r', 113, 'b', 23, 0.85], 't-reload': ['r', 156, 'b', 138, 1], 't-swap': ['r', 112, 'b', 190, 1], 't-streak': ['r', 52, 'b', 198, 1], 't-leanl': ['l', 46, 'b', 200, 1], 't-leanr': ['l', 100, 'b', 208, 1] } }
+  simple: { name: 'Simple', desc: 'Only the buttons you need, nice and clean.', at: { ...base, 't-fire': ['r', 88, 'b', 126, 1.15], 't-ads': ['r', 196, 'b', 74, 1.1], 't-jump': ['r', 58, 'b', 226, 1], 't-crouch': ['r', 88, 'b', 42, 0.95], 't-reload': ['r', 190, 'b', 152, 1], 't-swap': ['r', 134, 'b', 212, 1], 't-streak': ['r', 206, 'b', 212, 1], 't-knife': ['r', 110, 'b', 266, 0.95], 't-frag': ['r', 248, 'b', 134, 0.95], 't-tac': ['r', 262, 'b', 186, 0.9], 't-use': ['r', 264, 'b', 66, 1.05], 't-prone': null, 't-fire2': null, 't-leanl': null, 't-leanr': null, 't-sprint': null } },
+  big: { name: 'Big buttons', desc: 'Larger buttons that are easy to hit.', at: { ...base, 't-fire': ['r', 92, 'b', 142, 1.3], 't-ads': ['r', 210, 'b', 92, 1.3], 't-jump': ['r', 56, 'b', 48, 1.2], 't-crouch': ['r', 134, 'b', 46, 1.2], 't-reload': ['r', 212, 'b', 176, 1.3], 't-swap': ['r', 152, 'b', 230, 1.3], 't-streak': ['r', 72, 'b', 238, 1.2], 't-knife': ['r', 284, 'b', 150, 1.1], 't-frag': ['r', 278, 'b', 214, 1.1], 't-tac': ['r', 218, 'b', 246, 1.05], 't-use': ['r', 290, 'b', 84, 1.15], 't-prone': null, 't-fire2': ['l', 58, 'b', 214, 1.05], 't-leanl': null, 't-leanr': null, 't-sprint': null } },
+  claw3: { name: '3-finger claw', desc: 'Left index finger fires while your thumbs move and aim.', at: { ...base, 't-fire2': ['l', 60, 't', 62, 1.3], minimap: ['l', 172, 't', 60, 1], streaks: ['l', 270, 't', 38, 1], 't-chat': ['l', 252, 't', 92, 0.85], 't-ads': ['r', 84, 'b', 130, 1.15], 't-fire': ['r', 184, 'b', 84, 0.8], 't-reload': ['r', 176, 'b', 154, 1], 't-leanl': ['l', 46, 'b', 200, 1], 't-leanr': ['l', 100, 'b', 208, 1] } },
+  claw4: { name: '4-finger claw', desc: 'Index fingers fire and aim, thumbs only move and look.', at: { ...base, 't-fire2': ['l', 60, 't', 62, 1.3], minimap: ['l', 172, 't', 60, 1], streaks: ['l', 270, 't', 38, 1], 't-chat': ['l', 252, 't', 92, 0.85], 't-ads': ['r', 60, 't', 62, 1.25], ammo: ['r', 176, 't', 34, 1], 't-fire': ['r', 74, 'b', 118, 0.95], 't-jump': ['r', 150, 'b', 66, 1.05], 't-crouch': ['r', 66, 'b', 38, 1], 't-prone': ['r', 113, 'b', 23, 0.85], 't-reload': ['r', 156, 'b', 138, 1], 't-swap': ['r', 112, 'b', 190, 1], 't-streak': ['r', 52, 'b', 198, 1], 't-leanl': ['l', 46, 'b', 200, 1], 't-leanr': ['l', 100, 'b', 208, 1] } }
 };
 export const SLOTS = ['my1', 'my2', 'my3'];
 export const slotName = (id) => 'My HUD ' + (SLOTS.indexOf(id) + 1);

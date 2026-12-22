@@ -187,7 +187,7 @@ export class WeaponManager {
   startReload() {
     const s = this.slot;
     const d = s.def;
-    if (s.reloadTimer > 0 || s.mag >= d.mag || s.reserve <= 0 || this.swapping || this.game.player.climb) return;
+    if (s.reloadTimer > 0 || s.mag >= d.mag || s.reserve <= 0 || this.swapping || this.game.player.climb || this.game.gear.busy) return;
     s.reloadEmpty = s.mag === 0;
     s.boltTimer = 0;
     s.reloadStage = 0;
@@ -244,7 +244,7 @@ export class WeaponManager {
 
   canFire(player) {
     const s = this.slot;
-    return !player.sprinting && !player.climb && this.readyTimer <= 0 && s.cooldown <= 0 && s.reloadTimer <= 0 &&
+    return !this.game.gear.busy && !player.sprinting && !player.climb && this.readyTimer <= 0 && s.cooldown <= 0 && s.reloadTimer <= 0 &&
       s.boltTimer <= 0 && this.swapTimer <= 0 && player.alive;
   }
 
@@ -354,7 +354,7 @@ export class WeaponManager {
     }
 
     // ADS
-    const wantAds = input.ads && player.alive && !player.sprinting && !player.climb && (cur.reloadTimer <= 0 || cd.reloadType === 'single') && this.swapTimer <= 0;
+    const wantAds = input.ads && player.alive && !this.game.gear.busy && !player.sprinting && !player.climb && (cur.reloadTimer <= 0 || cd.reloadType === 'single') && this.swapTimer <= 0;
     const rate = 1 / cd.adsTime;
     this.adsProgress = Math.max(0, Math.min(1, this.adsProgress + (wantAds ? rate : -rate * 1.3) * dt));
     this.adsEase = smooth(0, 1, this.adsProgress);
@@ -408,6 +408,7 @@ export class WeaponManager {
     const game = this.game;
     const wHit = game.physics.raycast(origin, dir, range);
     const wDist = wHit ? wHit.t : range;
+    game.breakables.shot(origin, dir, wDist);
     const bHit = game.ai.raycastBots(origin, dir, wDist);
     if (bHit) { this._end.copy(bHit.point); return { kind: 'bot', hit: bHit }; }
     if (wHit) { this._end.copy(wHit.point); return { kind: 'world', hit: wHit }; }
@@ -427,7 +428,8 @@ export class WeaponManager {
       game.effects.impact(wHit.point, wHit.normal, 'metal');
       return;
     }
-    if (!sparks) return;
+    if (col.crate !== undefined) game.breakables.hitCrate(col.crate, dmg, wHit.point);
+    if (!sparks || !col.active && col.crate !== undefined) return;
     const kind = col.type === 'container' || col.kind === 'ramp' || col.type === 'vehicle' || col.type === 'tank' || col.type === 'rack' ? 'metal'
       : col.type === 'crate' || col.type === 'tree' || col.type === 'pole' ? 'wood' : 'concrete';
     game.effects.impact(wHit.point, wHit.normal, kind);
@@ -642,6 +644,10 @@ export class WeaponManager {
     const crawl = this.proneK * player.bobAmount * (1 - ads * 0.9); rz += (0.30 + Math.sin(ph) * 0.13) * crawl; pos.x += Math.sin(ph) * 0.018 * crawl; pos.y -= (0.03 + Math.abs(Math.cos(ph)) * 0.012) * crawl; pos.z += Math.cos(ph) * 0.016 * crawl;
     const dive = Math.sin(this.proneK * Math.PI) * (1 - ads * 0.7); pos.y -= 0.05 * dive; rx -= 0.22 * dive; rz += 0.18 * dive;
 
+    // throwing or stabbing with the other hand
+    const gk = this.gearK = damp(this.gearK || 0, this.game.gear.busy ? 1 : 0, 13, dt);
+    pos.x += 0.055 * gk; pos.y -= 0.05 * gk; pos.z += 0.03 * gk; rx += 0.16 * gk; ry -= 0.1 * gk; rz -= 0.34 * gk;
+
     // jumping and landing
     const vy = cl ? 0 : Math.max(-1, Math.min(1, player.vel.y / 8));
     pos.y += -vy * 0.028 * (1 - ads * 0.95);
@@ -854,6 +860,7 @@ export class WeaponManager {
       else L.setPose(F.left.pose);
     }
     if (this.climbK > 0.01) this.plantHand(L, m, F.left.pose);
+    this.game.gear.place(L, m, pose.left.on ? pose.left.pose : F.left.pose);
     if (pumpPull) L.root.position.z += pumpPull * 0.085;
     if (m.reticle && !m.vertGrip && !pose.left.on) L.root.position.y -= 0.012 * ads; // thumb drops below the optic's window
     if (pose.right.on) { R.root.position.copy(pose.right.pos); R.root.quaternion.copy(pose.right.rot); P.set(pose.right.pose); }

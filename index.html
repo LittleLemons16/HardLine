@@ -36,6 +36,9 @@
         <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#08090a" fill="none"><path d="M-54 0H-13M13 0H54M0 13V54" stroke-width=".45"/><path d="M-99 0H-54M54 0H99M0 54V99" stroke-width="1.9"/><path d="M18 -1.4L18 1.4" stroke-width="0.4"/><path d="M-18 -1.4L-18 1.4" stroke-width="0.4"/><path d="M24 -1.4L24 1.4" stroke-width="0.4"/><path d="M-24 -1.4L-24 1.4" stroke-width="0.4"/><path d="M30 -1.4L30 1.4" stroke-width="0.4"/><path d="M-30 -1.4L-30 1.4" stroke-width="0.4"/><path d="M36 -1.4L36 1.4" stroke-width="0.4"/><path d="M-36 -1.4L-36 1.4" stroke-width="0.4"/><path d="M42 -1.4L42 1.4" stroke-width="0.4"/><path d="M-42 -1.4L-42 1.4" stroke-width="0.4"/><path d="M48 -1.4L48 1.4" stroke-width="0.4"/><path d="M-48 -1.4L-48 1.4" stroke-width="0.4"/><path d="M-1.6 18L1.6 18" stroke-width="0.4"/><path d="M-1.6 24L1.6 24" stroke-width="0.4"/><path d="M-1.6 30L1.6 30" stroke-width="0.4"/><path d="M-1.6 36L1.6 36" stroke-width="0.4"/><path d="M-1.6 42L1.6 42" stroke-width="0.4"/><path d="M-1.6 48L1.6 48" stroke-width="0.4"/></g><g class="lit-line"><path d="M-6.4 -7.7A10 10 0 0 0 -6.4 7.7M6.4 -7.7A10 10 0 0 1 6.4 7.7"/></g><circle class="lit" r=".95"/></svg>
       </div>
 
+      <div id="smoke-veil"></div>
+      <div id="flash-white"></div>
+      <div id="markers"></div>
       <div id="crosshair">
         <i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch-dot"></i>
       </div>
@@ -71,6 +74,7 @@
       <div id="ammo">
         <div class="ammo-row"><b id="ammo-mag">30</b><span id="ammo-reserve">150</span></div>
         <div class="gun-row"><span id="fire-mode">AUTO</span><span id="weapon-name">M4A1</span></div>
+        <div class="gear-row"><span id="gear-frag"><b>2</b> Frag</span><span id="gear-tac"><b>2</b> Smoke</span></div>
       </div>
 
       <div id="death-screen" class="hidden">
@@ -100,6 +104,11 @@
       <button class="tbtn" id="t-leanr" data-action="leanr" aria-label="Lean right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21V11l6-6M15 10V5h-5"/></svg></button>
       <button class="tbtn" id="t-sprint" data-action="sprint" aria-label="Fast sprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 6 6 6-6 6M13 6l6 6-6 6"/></svg></button>
       <button class="tbtn" id="t-streak" data-action="streak" aria-label="Call killstreak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg></button>
+      <button class="tbtn" id="t-frag" data-action="frag" aria-label="Throw a frag grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="14.500" r="6.200"/><path d="M8.500 8.200V5.500h5v2.700M13.500 6h3.200l1.800 3.500"/></svg></button>
+      <button class="tbtn" id="t-tac" data-action="tac" aria-label="Throw a smoke or flash grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.500" y="8" width="7.500" height="13" rx="1.500"/><path d="M9.200 8V5h4M13.500 5.500h2.700l1.300 3.500M7.500 12h7.500"/></svg></button>
+      <button class="tbtn" id="t-knife" data-action="knife" aria-label="Knife"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-5M8 12.500 11.500 16M9.500 14 18.500 4c1.500 3.500.500 6.500-7 12"/></svg></button>
+      <button class="tbtn" id="t-use" data-action="use" aria-label="Use"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V5a1.500 1.500 0 0 1 3 0v6M14 11V6.500a1.500 1.500 0 0 1 3 0V15c0 3.500-2 6-5 6-2.500 0-3.800-1-5-3l-2.300-4a1.400 1.400 0 0 1 2.300-1.500L8 14"/></svg></button>
+      <button class="tbtn" id="t-chat" data-action="chat" aria-label="Quick chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500h16v11H11l-4.500 4v-4H4z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.600"/></svg></button>
       <button class="tbtn" id="t-pause" data-action="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></svg></button>
     </div>
 

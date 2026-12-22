@@ -1,4 +1,5 @@
 // Menus: title, first-play login, top bar tabs, lobby, settings, pause and results.
+import { TACTICALS } from './gear.js';
 import { Net } from './net.js';
 import { MODES, MODE_ORDER } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
@@ -237,11 +238,12 @@ export class UI {
       Object.entries(PERKS).filter(([, p]) => p.tier === ti).map(([id, p]) => {
         const locked = !pr.isUnlocked('perk', id);
         return `<button class="perk-btn${s.perks[ti] === id ? ' selected' : ''}${locked ? ' locked' : ''}" data-perk="${id}"><span class="pi">${p.icon}</span><span class="pn">${p.name}</span>${locked ? `<span class="lv">🔒 Level ${p.level}</span>` : ''}</button>`;
-      }).join('') + '</div></div>').join('') + '<div class="perk-desc"></div>';
+      }).join('') + '</div></div>').join('') + `<div class="perk-tier"><div class="perk-tier-name">Special grenade</div><div class="perk-row">${Object.entries(TACTICALS).map(([id, n]) => `<button class="perk-btn tac-btn${(s.tactical || 'smoke') === id ? ' selected' : ''}" data-tac="${id}"><span class="pi">${id === 'smoke' ? '☁' : '✦'}</span><span class="pn">${n}</span></button>`).join('')}</div></div>` + '<div class="perk-desc"></div>';
+    wrap.querySelectorAll('.tac-btn').forEach((b) => b.addEventListener('click', () => { this.click(); s.tactical = b.dataset.tac; g.saveSettings(); this.renderPerks(); wrap.querySelector('.perk-desc').innerHTML = s.tactical === 'smoke' ? '<b>Smoke:</b> A thick cloud that enemies cannot see through.' : '<b>Flash:</b> Blinds everyone who is looking. That includes you!'; }));
     const desc = wrap.querySelector('.perk-desc');
     const show = (id) => { desc.innerHTML = id ? `<b>${PERKS[id].name}:</b> ${PERKS[id].desc}` : '<span class="note">Tap a perk to see what it does. You can use one from each row.</span>'; };
     show(this.lastPerk);
-    wrap.querySelectorAll('.perk-btn').forEach((b) => {
+    wrap.querySelectorAll('.perk-btn[data-perk]').forEach((b) => {
       const id = b.dataset.perk, ti = PERKS[id].tier;
       b.addEventListener('mouseenter', () => show(id));
       b.addEventListener('mouseleave', () => show(this.lastPerk));

@@ -126,6 +126,7 @@ export class Net {
     this.room.on('hit', (d) => this.onHit(d));
     this.room.on('kill', (d) => this.onKill(d));
     this.chat = [];
+    try { this.room.on('fx', (d) => this.onFx(d)); } catch (e) { /* optional */ }
     try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
     this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, lv: this.game.profile.level, sk: this.game.skill.rank };
@@ -191,6 +192,20 @@ export class Net {
   // with bots in the room everybody plays on one team against them
   get botsOn() { const h = this.host(); return !!(h && h.presence.bots > 0); }
   toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
+  // Things others should see happen: thrown grenades and smashed crates.
+  sendFx(d) { if (!this.room || !this.inMatch) return; try { this.room.emit('fx', { f: this.myId, ...d }); } catch (e) { /* optional */ } }
+  sendGrenade(kind, p, v, fuse) { const r = (n) => Math.round(n * 100) / 100; this.sendFx({ k: 'g', g: kind, p: [r(p.x), r(p.y), r(p.z)], v: [r(v.x), r(v.y), r(v.z)], t: r(fuse) }); }
+  sendBreak(i) { this.sendFx({ k: 'b', i }); }
+  onFx(d) {
+    if (!this.inMatch || !d || d.f === this.myId) return;
+    const g = this.game, from = this.remotes.get(d.f);
+    if (d.k === 'b') { g.breakables.smash(d.i | 0); return; }
+    if (d.k !== 'g' || !from || !['frag', 'smoke', 'flash'].includes(d.g) || !Array.isArray(d.p) || !Array.isArray(d.v)) return;
+    const n = [...d.p, ...d.v, d.t].map(Number); if (!n.every(Number.isFinite)) return;
+    // the thrower's own game deals the damage; this copy is only seen and heard
+    g.gear.spawn(d.g, g.gear._a.set(n[0], n[1], n[2]).clone(), g.gear._b.set(n[3], n[4], n[5]).clone(), Math.max(0.1, Math.min(5, n[6])), from.team, from, true);
+  }
+
   sendChat(text) {
     const t = String(text || '').trim().slice(0, 120);
     if (!t || !this.room) return;

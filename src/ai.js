@@ -331,7 +331,7 @@ class Bot {
     this.reloadT = 0;
     this.holding = false;
     this.flankPoint = null;
-    this.lastAttacker = null;
+    this.lastAttacker = null; this.blind = 0; this.shotPause = 0;
     this.posTimer = rand(0.5, 2);
     this.seeing = false;
     this.target = null;
@@ -517,6 +517,7 @@ class Bot {
     const canNotice = (inCone && dist < stealthDist) || dist < 6 || (this.alert > 0 && (inCone || dist < 25));
     if (!canNotice) return -1;
     const phys = this.game.physics;
+    if (this.game.gear.smoke.blocks(this._eye, t.eyePosition(this._v))) return -1;
     if (phys.lineOfSight(this._eye, t.eyePosition(this._v))) return dist;
     if (phys.lineOfSight(this._eye, t.chestPosition(this._v))) return dist;
     return -1;
@@ -526,6 +527,7 @@ class Bot {
     const diff = this.skill;
     const prev = this.target;
     this.seeing = false;
+    if (this.blind > 0) return; // dazzled by a flash
     this.eye(this._eye);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const cosHalf = Math.cos(THREE.MathUtils.degToRad(diff.fov / 2));
@@ -670,6 +672,8 @@ class Bot {
 
     this.stateTime += dt;
     if (this.alert > 0) this.alert -= dt;
+    if (this.blind > 0) this.blind -= dt;
+    if (this.shotPause > 0) this.shotPause -= dt;
     if (this.coverCooldown > 0) this.coverCooldown -= dt;
     if (this.fireCooldown > 0) this.fireCooldown -= dt;
     if (this.repathTimer > 0) this.repathTimer -= dt;
@@ -928,7 +932,7 @@ class Bot {
       }
       return;
     }
-    if (this.reloadT > 0 || this.ammo <= 0) return;
+    if (this.reloadT > 0 || this.ammo <= 0 || this.shotPause > 0) return;
     // must roughly face the target
     const t = this.target;
     const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
@@ -995,6 +999,7 @@ class Bot {
         game.audio.bulletWhiz(s.pan);
       }
     }
+    game.breakables.shot(muzzle, this._eye.subVectors(end, muzzle).normalize(), muzzle.distanceTo(end));
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
     game.audio.gunshot(this.weapon.sound, false, muzzle);
     this.lastShotTime = game.time;

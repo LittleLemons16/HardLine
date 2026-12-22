@@ -7,6 +7,8 @@ import { Fit } from './fit.js';
 import { resolveLayout, placeHud } from './hudlayout.js';
 import { MAP_INFO } from './mapinfo.js';
 import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
+import { Gear } from './gear.js';
+import { Breakables } from './breakables.js';
 import { ModeSystem, MODES, GUN_LADDER } from './modes.js';
 import * as THREE from 'three';
 import { Physics } from './physics.js';
@@ -86,7 +88,8 @@ export const DEFAULT_SETTINGS = {
   adsToggle: false,
   hitSounds: true,
   footstepVol: 1,
-  tracerColor: 'default'
+  tracerColor: 'default',
+  tactical: 'smoke'
 };
 
 const MATCH_TIME = 600;
@@ -167,6 +170,8 @@ class Game {
     this.weapons.setLoadout(...this.loadoutBuilds());
     this.ai = new AIManager(this);
     this.net = new Net(this);
+    this.gear = new Gear(this);
+    this.breakables = new Breakables(this);
     this.modes = new ModeSystem(this);
     this.limit = 30;
     this.online = false;
@@ -180,6 +185,7 @@ class Game {
     this.account.loading = this.account.init();
 
     this.mortars = [];
+    this.marks = [];
     this.pendingExplosions = [];
     this.applySettings(true);
 
@@ -487,6 +493,7 @@ class Game {
     this.hud.clearTransient();
     this.loadMap(s.map);
     for (const b of this.map.barrels) this.resetBarrel(b);
+    this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
     this.modeId = this.online ? 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.modes.limitFor(this.modeId, s.scoreLimit);
@@ -684,7 +691,7 @@ class Game {
     this.player.reset(sp);
     if (this.newLoadout && this.modeId !== 'gungame') this.weapons.setLoadout(...this.loadoutBuilds());
     this.newLoadout = false;
-    this.weapons.refill();
+    this.weapons.refill(); this.gear.refill();
     this.hud.showDeath(false);
     this.hud.setScope(false);
     this.controls.touchAds = false;
@@ -709,7 +716,7 @@ class Game {
       if (got.length) this.hud.notify('WEAPON UNLOCK', `${GUNS[gunId].name}: ${got.join(', ')}`, 3, 'streak');
     }
     let pts = 100;
-    this.hud.medal(info.weapon === 'Mortar' ? 'Mortar Kill' : info.weapon === 'Barrel' ? 'Explosive Kill' : 'Enemy Down', 100);
+    this.hud.medal(info.weapon === 'Mortar' ? 'Mortar Kill' : info.weapon === 'Frag' ? 'Grenade Kill' : info.weapon === 'Knife' ? 'Knife Kill' : info.weapon === 'Barrel' ? 'Explosive Kill' : 'Enemy Down', 100);
     if (info.headshot) { this.hud.medal('Headshot', 50); pts += 50; }
     if (info.distance > 40) { this.hud.medal('Longshot', 50); pts += 50; }
     if (this.time - this.lastKillTime < 4) {
@@ -743,23 +750,23 @@ class Game {
     if (this.streak >= mortarAt && !this.mortarEarned) {
       this.mortarEarned = true;
       this.mortarReady = true;
-      this.hud.notify('MORTAR STRIKE READY', this.isTouchUI() ? 'Tap ✸ to call it on your crosshair' : 'Press 4 or G to call it on your crosshair', 3.2, 'streak');
+      this.hud.notify('MORTAR STRIKE READY', this.isTouchUI() ? 'Tap ✸ to call it on your crosshair' : 'Press 4 to call it on your crosshair', 3.2, 'streak');
       this.audio.radio();
     }
     if (this.teamScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.4;
   }
 
   // Bot-on-bot kill (ally killed an enemy or the reverse).
-  onBotKilledByBot(killer, victim) {
+  onBotKilledByBot(killer, victim, how = '') {
     if (this.state !== 'playing') return;
     killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
     this.modes.onBotDeath(victim, killer);
     if (killer.team === 'blue') {
       this.teamScore++;
-      this.hud.feed(killer.name, victim.name, killer.weapon.name, false, 'ally');
+      this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'ally');
     } else {
       this.enemyScore++;
-      this.hud.feed(killer.name, victim.name, killer.weapon.name, false, 'enemy');
+      this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'enemy');
     }
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     if ((this.teamScore >= this.limit || this.enemyScore >= this.limit) && this.endTimer <= 0) this.endTimer = 1.4;
@@ -768,6 +775,7 @@ class Game {
   onPlayerKilled(attacker) {
     const st = this.stats;
     st.deaths++;
+    const byFrag = this.fragKill; this.fragKill = null;
     const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
     if (!env) this.enemyScore++;
     const lost = this.streak;
@@ -781,14 +789,14 @@ class Game {
     if (this.online) this.net.onLocalDeath(attacker);
     if (killerBot) killerBot.kills = (killerBot.kills || 0) + 1;
     this.killer = killerBot || null;
-    const gun = netGun ? netGun.name : killerBot ? killerBot.weapon.name : '', far = killerBot ? Math.round(killerBot.pos.distanceTo(this.player.pos)) : 0;
+    const gun = byFrag ? byFrag : netGun ? netGun.name : killerBot ? killerBot.weapon.name : '', far = killerBot ? Math.round(killerBot.pos.distanceTo(this.player.pos)) : 0;
     const facts = [];
     if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
     facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
     if (lost > 1) facts.push(['streak lost', lost]);
     this.hud.showDeath(true, { how: env ? 'Killed by your own' : 'Killed by', killer: env ? attacker.toLowerCase() : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total: RESPAWN_TIME });
     this.showDeathLoadouts();
-    this.hud.feed(attacker, this.myName(), env ? 'Explosive' : killerBot ? killerBot.weapon.name : 'Rifle', false, 'victim');
+    this.hud.feed(attacker, this.myName(), env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
     if (this.enemyScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.8;
@@ -812,7 +820,8 @@ class Game {
     }
   }
 
-  explode(pos, radius, maxDmg, source) {
+  // `by`: the soldier behind it, or nothing when it is yours. `ghost`: another player's, whose own game counts the hits.
+  explode(pos, radius, maxDmg, source, by = null, ghost = false) {
     this.effects.explosion(pos);
     this.audio.explosion(pos);
     const player = this.player;
@@ -822,18 +831,24 @@ class Game {
     const tmp = new THREE.Vector3();
     let anyHit = false;
     for (const b of this.ai.bots) {
-      if (!b.alive || b.team !== 'red') continue;
+      if (ghost || !b.alive || b.team === (by ? by.team : 'blue')) continue;
       tmp.set(b.pos.x, b.pos.y + 1.1, b.pos.z);
       const d = tmp.distanceTo(from);
       if (d > radius || !this.physics.lineOfSight(from, tmp)) continue;
       const dmg = maxDmg * Math.pow(1 - d / radius, 0.6);
+      if (by) { if (b.takeDamage(dmg, false, null, pos, by)) this.onBotKilledByBot(by, b, source); continue; }
       const killed = b.takeDamage(dmg, false, null, pos);
       anyHit = true;
       this.hud.damageNumber(tmp, dmg, false, killed);
       if (killed) this.onBotKilled(b, { headshot: false, weapon: source, distance: d });
     }
     if (anyHit) { this.hud.hit(false, false); this.audio.hitmarker(); }
-    // your own mortars and barrel blasts never hurt you (only the shake reaches you)
+    this.breakables.blast(pos, radius, maxDmg);
+    // enemy grenades hurt; your own mortars, grenades and barrel blasts never do (only the shake reaches you)
+    if (by && !ghost && by.team === 'red' && player.alive) {
+      const d = player.chestPosition(tmp).distanceTo(from);
+      if (d < radius && this.physics.lineOfSight(from, tmp)) { this.fragKill = source; player.takeDamage(maxDmg * 0.8 * Math.pow(1 - d / radius, 0.8), pos, by.name); this.fragKill = null; }
+    }
     for (const b of this.map.barrels) {
       if (!b.alive) continue;
       const d = Math.hypot(b.x - pos.x, b.z - pos.z);
@@ -923,7 +938,9 @@ class Game {
     const c = this.controls;
     c.poll();
     this.player.update(dt, c);
+    this.gear.update(dt, c);
     this.weapons.update(dt, c, this.player, this.camera);
+    this.breakables.update(dt);
     if (c.killstreakPressed) this.callMortar();
     this.ai.update(dt);
     this.modes.update(dt);
@@ -976,6 +993,7 @@ class Game {
     hud.setCrosshair(px, p.alive && w.adsEase < 0.5 && !p.sprinting && !w.swapping);
     hud.setStreak(this.streak, this.uavTime > 0, this.mortarReady, this.uavTime > 0);
     hud.setTac(p.tacMeter, p.tacSprint || p.tacMeter < 1);
+    hud.setGear(this.gear, dt);
     let prompt = '';
     const c0 = this.controls;
     if (this.modeId === 'hardpoint' && this.modes.hint) prompt = this.modes.hint;
@@ -993,6 +1011,10 @@ class Game {
     jb.classList.toggle('on', !!p.ledge && p.ledge.h > 0.85); pb.classList.toggle('on', p.prone);
     const ksBtn = document.getElementById('t-streak');
     if (ksBtn) ksBtn.classList.toggle('ready', this.mortarReady);
+    this.marks.length = 0;
+    const frag = p.alive && this.gear.danger; if (frag) this.marks.push({ x: frag.pos.x, y: frag.pos.y + 0.35, z: frag.pos.z, icon: '✹', color: '#ff5a4a', text: 'GRENADE', ping: true });
+    if (this.modes.marks) this.modes.marks(this.marks);
+    hud.markers.draw(this.camera, this.marks, p.pos);
     hud.drawMinimap(p, this.ai.bots, this.uavTime > 0, dt);
     hud.update(dt, this.camera, p);
   }

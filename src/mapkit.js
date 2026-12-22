@@ -955,7 +955,7 @@ export class MapBuilder {
     this.decos = new Map();    // material key -> geometries (no collision)
     this.mats = new Map();
     this.containerDefs = [];
-    this.crateDefs = [];
+    this.crateDefs = []; this.paneDefs = [];
     this.barrelDefs = [];
     this.rawSpawns = [];
     this.lightDefs = [];
@@ -1181,6 +1181,7 @@ export class MapBuilder {
       if (g.type === 'window') {
         seg(g.s0, g.s1, 0, opts.sill ?? 1.05, 'barrier');
         if (h > 2.1) seg(g.s0, g.s1, 2.1, h);
+        const sl = opts.sill ?? 1.05, m = (g.s0 + g.s1) / 2, top = Math.min(h, 2.1); if (g.glass !== false) this.pane(alongX ? m : c, (sl + top) / 2, alongX ? c : m, g.w, top - sl, alongX);
       } else if (h > lintel + 0.05 && !g.open) seg(g.s0, g.s1, lintel, h);
       cur = g.s1;
     }
@@ -1251,11 +1252,18 @@ export class MapBuilder {
   crate(x, z, size = 1.2, y = 0) {
     this.crateDefs.push({ x, y, z, size });
     const h = size / 2;
-    this.physics.addBox(x - h, y, z - h, x + h, y + size, z + h, { type: 'crate' });
+    const def = this.crateDefs[this.crateDefs.length - 1];
+    def.box = this.physics.addBox(x - h, y, z - h, x + h, y + size, z + h, { type: 'crate', crate: this.crateDefs.length - 1 });
     this.rects.push({ minX: x - h, minZ: z - h, maxX: x + h, maxZ: z + h, h: y + size, type: 'crate' });
   }
 
   barrel(x, z) { this.barrelDefs.push({ x, z }); }
+
+  // Window glass. Some windows are already broken, always the same ones on a map.
+  pane(x, y, z, w, h, alongX) {
+    if (Math.abs(Math.sin(x * 57.3 + z * 91.7) * 4375.85) % 1 < 0.28) return;
+    this.paneDefs.push({ x, y, z, w, h, alongX });
+  }
 
   // Visual-only geometry (already positioned).
   deco(geo, key) { this._push(this.decos, key, geo); }
@@ -1608,15 +1616,26 @@ export class MapBuilder {
         const yaw = ((Math.sin(c.x * 12.9898 + c.z * 78.233) * 43758.5453) % 1) * 0.2 - 0.1;
         q.setFromAxisAngle(up, yaw);
         m.compose(new THREE.Vector3(c.x, c.y, c.z), q, new THREE.Vector3(c.size, c.size, c.size));
-        crates.setMatrixAt(i, m); frames.setMatrixAt(i, m); if (caps) caps.setMatrixAt(i, m);
+        c.matrix = m.clone(); crates.setMatrixAt(i, m); frames.setMatrixAt(i, m); if (caps) caps.setMatrixAt(i, m);
         const shade = 0.84 + ((Math.sin(c.x * 39.3 + c.z * 17.1) + 1) / 2) * 0.26;
         crates.setColorAt(i, col.setRGB(shade, shade, shade));
       });
-      for (const mesh of [crates, frames, caps]) {
-        if (!mesh) continue;
+      this.crateMeshes = [crates, frames, caps].filter(Boolean);
+      for (const mesh of this.crateMeshes) {
+        mesh.frustumCulled = false;
         mesh.castShadow = this.shadows; mesh.receiveShadow = this.shadows;
         group.add(mesh);
       }
+    }
+
+    // ---- glass panes, one draw call
+    let paneMesh = null;
+    if (this.paneDefs.length) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xc6dde2, transparent: true, opacity: 0.27, roughness: 0.04, metalness: 0.15, envMapIntensity: 1.7, depthWrite: false });
+      paneMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.014), mat, this.paneDefs.length);
+      this.paneDefs.forEach((p, i) => { q.setFromAxisAngle(up, p.alongX ? 0 : Math.PI / 2); p.matrix = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.w, p.h, 1)); paneMesh.setMatrixAt(i, p.matrix); });
+      paneMesh.frustumCulled = false; paneMesh.renderOrder = 2;
+      group.add(paneMesh);
     }
 
     // ---- explosive barrels with rims, lid and hazard bands
@@ -1686,7 +1705,7 @@ export class MapBuilder {
       theme: this.theme,
       group,
       spawnPoints,
-      barrels,
+      barrels, panes: this.paneDefs, paneMesh, crates: this.crateDefs, crateMeshes: this.crateMeshes || [],
       minimapRects: this.rects,
       bounds: { minX: -this.W, maxX: this.W, minZ: -this.D, maxZ: this.D },
       weather,
