@@ -65,7 +65,14 @@ function makeRoom(rtdb, name) {
   };
   const notify = () => { const l = list(); for (const f of peerFns) f(l); };
 
-  onDisconnect(myRef).remove().catch(warn('onDisconnect'));
+  // The server deletes this player when the connection drops. Every time it comes back (weak wifi, a locked phone),
+  // ask for that again and put the whole player back, not only the parts that change.
+  let up = false, known = false, sent = {}; const linkFns = [];
+  unsubs.push(onValue(ref(rtdb, '.info/connected'), (s) => {
+    const was = up; up = !!s.val(); if (closed) return; if (was !== up && known) for (const f of linkFns) f(up); if (!up) return; known = true;
+    onDisconnect(myRef).remove().catch(warn('onDisconnect'));
+    if (Object.keys(mine).length) { sent = { ...mine }; set(myRef, clean(mine)).catch(warn('presence write')); }
+  }));
   unsubs.push(onValue(ref(rtdb, `rooms/${name}/p`), (snap) => {
     others.clear();
     snap.forEach((c) => { if (c.key !== id) others.set(c.key, c.val()); });
@@ -94,7 +101,12 @@ function makeRoom(rtdb, name) {
     id,
     peers: list,
     onPeers(fn) { peerFns.push(fn); },
-    presence(p) { Object.assign(mine, p); update(myRef, clean(p)).catch(warn('presence write')); notify(); },
+    onLink(fn) { linkFns.push(fn); },
+    presence(p) { 
+      Object.assign(mine, p); notify(); if (!up) return; // everything goes out in one go once connected
+      const d = {}; let n = 0; for (const k of Object.keys(p)) if (p[k] !== sent[k]) { d[k] = sent[k] = p[k]; n++; } // only what changed
+      if (n) update(myRef, clean(d)).catch(warn('presence write'));
+    },
     emit(topic, data) {
       const r = push(evRef);
       set(r, { topic, data: clean(data), from: id, ts: serverTimestamp() }).catch(warn('event write'));

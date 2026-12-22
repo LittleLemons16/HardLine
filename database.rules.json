@@ -1,8 +1,10 @@
 {
   "rules": {
     "rooms": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
     }
   }
 }

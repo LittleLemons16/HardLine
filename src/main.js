@@ -615,6 +615,7 @@ class Game {
   }
 
   quitToMenu() {
+    if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
     this.state = 'menu'; this.killcam.reset(); this.audio.setRain(false);
     this.modes.clear();
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
@@ -645,7 +646,7 @@ class Game {
     this.hud.show(false);
     this.audio.radio();
     const st = this.stats;
-    const zm = this.zmResult, bonus = zm ? Math.min(12000, 200 + zm.rounds * 250) : (win ? 1500 : 600) + st.kills * 10;
+    const zm = this.zmResult, bonus = zm ? Math.min(12000, 200 + zm.own * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
     this.awardXp(bonus);
     if (!practice && !zm) this.profile.recordMatch(win, st.kills, st.headshots, st);

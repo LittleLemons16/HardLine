@@ -55,7 +55,8 @@ export class Link {
   }
 
   // ------------------------------------------------------------ taking over and giving way
-  lead() { const z = this.z, w = this.last; this.epoch = ((this.top && this.top.za) || 0) + 1; z.lead = true; for (const b of z.bodies) b.adopt(); if (w) { z.left = w.l; z.breakT = w.p ? 5 : 0; } else z.breakT = 4; z.flowT = 0; z.windows.forEach((q) => { q.queue.length = 0; if (q.climber && !q.climber.alive) q.climber = null; }); if (z.box.state === 'roll' || z.box.state === 'ready') z.box.t = Math.min(z.box.t, 3); z.nextN = 1000 * this.epoch; if (w) z.game.hud.notify('YOU ARE THE HOST NOW', 'The game goes on', 2.2); }
+  lead() { const z = this.z, w = this.last; this.epoch = ((this.top && this.top.za) || 0) + 1; z.lead = true; for (const b of z.bodies) b.adopt(); if (w) { z.left = w.l; z.breakT = w.p ? 5 : 0; } else z.breakT = 4; z.flowT = 0; if (z.bossDue > 0 || (z.quest.step === 4 && !z.bodies.some((b) => b.alive && b.kind === 'boss'))) z.bossSoon = 3; // the Warden still has to come
+    z.windows.forEach((q) => { q.queue.length = 0; if (q.climber && !q.climber.alive) q.climber = null; }); if (z.box.state === 'roll' || z.box.state === 'ready') z.box.t = Math.min(z.box.t, 3); z.nextN = 1000 * this.epoch; if (w) z.game.hud.notify('YOU ARE THE HOST NOW', 'The game goes on', 2.2); }
   follow() { const z = this.z; z.lead = false; this.epoch = 0; this.heard = false; this.tick = ''; this.seenWorld = ''; for (const b of z.bodies) { b.leave(); b.to.copy(b.pos); b.toYaw = b.yaw; } for (const w of z.windows) { w.queue.length = 0; w.climber = null; } this.net.setPresence({ za: 0, zs: '', zw: '' }); this.sent = ''; }
   stop() { if (this.on && this.net.room) this.net.setPresence({ zi: 0, za: 0, zs: '', zw: '', dn: 0, hv: '', gh: 0 }); this.on = false; }
 }

@@ -125,6 +125,7 @@ export class Net {
     this.room.on('start', (d, from) => this.onStart(d));
     this.room.on('hit', (d) => this.onHit(d));
     this.room.on('kill', (d) => this.onKill(d));
+    if (this.room.onLink) this.room.onLink((ok) => { if (this.inMatch) this.game.hud.notify(ok ? 'BACK ONLINE' : 'CONNECTION LOST', ok ? '' : 'Trying to reconnect', ok ? 1.6 : 4, ok ? 'streak' : 'bad'); });
     this.chat = [];
     try { this.room.on('zm', (d) => { const z = this.game.modes.obj; if (this.inMatch && z && z.link) z.link.recv(d); }); } catch (e) { /* optional */ }
     try { this.room.on('fx', (d) => this.onFx(d)); } catch (e) { /* optional */ }
@@ -139,7 +140,7 @@ export class Net {
 
   leave(quiet) {
     if (this.room) { try { this.room.leave(); } catch (e) { /* ignore */ } }
-    this.room = null;
+    this.room = null; clearTimeout(this.heirT); this.heirT = 0; this.hadHost = '';
     this.peers = [];
     this.chat = [];
     if (this.game.account) this.game.account.setRoom('');
@@ -161,17 +162,30 @@ export class Net {
     const me = this.me();
     if (me) this.myId = me.peer;
     if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
+    this.keepHost(me);
     if (this.inMatch) this.syncRemotes();
     else {
       const h = this.host();
       if (h && !h.presence.live) this.lobbyOpen = true;
-      // the host left the lobby: the next person in line takes the room over, so it is never stuck
-      clearTimeout(this.heirT); if (h) { this.hadHost = this.code; const q = h.presence; this.cfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm }; } else if (this.hadHost === this.code && me) this.heirT = setTimeout(() => { const ids = this.roster().map((p) => p.peer).sort(); if (this.room && !this.inMatch && !this.host() && ids[0] === this.myId) { this.isHost = true; const s = this.game.settings; const c = this.cfg || {}; this.setPresence({ host: 1, rdy: 0, live: 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '' }); this.onPeers(this.room.peers()); } }, 2500);
       if (this.lobbyOpen && h && h.presence.live && !h.isMe && !this.joining) {
         this.joinLive();
       }
     }
     if (this.onChange) this.onChange();
+  }
+
+  // A room always has exactly one host. When the host leaves, in the lobby or in the middle of a match, the next person takes
+  // the room over with the same settings; if an old host comes back from a lost connection, one of the two steps down.
+  keepHost(me) {
+    const h = this.peers.find((p) => !p.isMe && p.presence && p.presence.host);
+    if (this.isHost) { if (h && me && h.peer < me.peer) { this.isHost = false; this.setPresence({ host: 0, live: 0 }); } return; }
+    if (h) { clearTimeout(this.heirT); this.heirT = 0; this.hadHost = this.code; const q = h.presence; this.hostCfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm }; return; }
+    if (this.heirT || this.hadHost !== this.code || !me) return;
+    this.heirT = setTimeout(() => {
+      this.heirT = 0; if (!this.room || this.isHost || this.host()) return; const all = this.roster(), busy = all.filter((p) => p.presence.im), ids = (busy.length ? busy : all).map((p) => p.peer).sort();
+      if (ids[0] !== this.myId) { this.keepHost(this.me()); return; } // the one in line may be gone too, so look again
+      const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true; this.setPresence({ host: 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '' }); this.onPeers(this.room.peers());
+    }, 2500);
   }
 
   joinLive() {
@@ -237,7 +251,7 @@ export class Net {
     this.coop = (cfg.bots | 0) > 0; this.zm = cfg.gm === 'zm';
     this.myK = 0; this.myD = 0;
     this.shots = 0;
-    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0 });
+    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1 });
     this.syncRemotes();
   }
   endMatchNet() {
@@ -245,7 +259,7 @@ export class Net {
     this.lobbyOpen = false; // whoever quits stays out until they ask to rejoin or the next match starts
     this.clearRemotes();
     if (this.isHost) this.setPresence({ live: 0 });
-    this.setPresence({ a: 0 });
+    this.setPresence({ a: 0, im: 0 });
   }
 
   mySide() { const me = this.me(); return me ? this.sideOf(me) : 0; }

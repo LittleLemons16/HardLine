@@ -84,7 +84,7 @@ export class Zombie {
     }
     s.swipe = this.swing >= 0 ? Math.min(1, this.swing) : -1; if (move) this.slide(dt); this.show(dt, reach);
   }
-  show(dt, reach) { const s = this.s; s.speed = Math.hypot(this.vel.x, this.vel.z) / this.bodyScale; s.reach = reach; s.crawl = this.crawl; this.rig.update(dt, s); this.mesh.position.copy(this.pos); this.mesh.rotation.y = this.yaw; }
+  show(dt, reach) { const s = this.s; s.speed = Math.hypot(this.vel.x, this.vel.z) / this.bodyScale; s.reach = reach; s.crawl = this.crawl; this.rig.update(dt, s); this.mesh.position.copy(this.pos); this.mesh.rotation.y = this.yaw; this.rig.detail(this.game.camera); }
   hit(v) { this.swing = 0; this.struck = false; this.victim = v; this.s.hand = Math.random() < 0.5 ? -1 : 1; this.z.voice(this, 'attack'); }
   // the Warden: stamps the ground now and then, and speeds up once badly hurt
   rage(dt) {

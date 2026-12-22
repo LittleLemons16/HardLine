@@ -13,13 +13,13 @@ const noise = (() => {
 })();
 
 // ---------------------------------------------------------------- shape
-function buildHead() {
+function buildHead(cell = 0.0098) {
   const skull = ellipsoid(0, 0.045, 0.012, 0.079, 0.096, 0.098), jaw = ellipsoid(0, -0.062, -0.036, 0.047, 0.040, 0.052), chin = ellipsoid(0, -0.088, -0.068, 0.024, 0.016, 0.018), nose = ellipsoid(0, 0.002, -0.094, 0.011, 0.021, 0.013), brow = ellipsoid(0.030, 0.053, -0.076, 0.032, 0.012, 0.020), cheek = ellipsoid(0.046, 0.002, -0.066, 0.020, 0.013, 0.020), ear = ellipsoid(0.083, 0.018, 0.012, 0.009, 0.030, 0.019), neck = limb(0, -0.17, 0.022, 0, -0.03, 0.016, 0.052, 0.050);
   const mouth = ellipsoid(0, -0.044, -0.092, 0.027, 0.021, 0.036), socket = ellipsoid(0.031, 0.030, -0.092, 0.019, 0.014, 0.020), hollow = ellipsoid(0.062, -0.030, -0.062, 0.017, 0.024, 0.032);
   const flesh = (x, y, z) => { let d = smin(skull(x, y, z), jaw(x, y, z), 0.035); d = smin(d, neck(x, y, z), 0.04); d = smin(d, brow(x, y, z), 0.014); d = smin(d, cheek(x, y, z), 0.02); d = smin(d, nose(x, y, z), 0.012); d = smin(d, chin(x, y, z), 0.02); d = smin(d, ear(x, y, z), 0.008); return smax(smax(d, -hollow(x, y, z), 0.02), -socket(x, y, z), 0.008); };
   const teeth = (x, y, z) => { const bite = Math.min(Math.abs(y + 0.029), Math.abs(y + 0.061)) - 0.0055; return smax(smax(Math.hypot(x, (z + 0.050) * 0.95) - 0.030, bite, 0.002), -(Math.abs(Math.sin(Math.atan2(x, -(z + 0.050)) * 9)) * 0.004 - 0.0008), 0.001); };
   const fn = (x, y, z) => { const ax = Math.abs(x); return Math.min(smax(flesh(ax, y, z), -mouth(ax, y, z), 0.006), teeth(ax, y, z)); };
-  const g = toGeometry(polygonize(fn, [-0.115, -0.17, -0.135, 0.115, 0.16, 0.13], 0.0098), 0.3, (_, x, y, z, nx, ny, nz) => {
+  const g = toGeometry(polygonize(fn, [-0.115, -0.17, -0.135, 0.115, 0.16, 0.13], cell), 0.3, (_, x, y, z, nx, ny, nz) => {
     const ax = Math.abs(x), k = 0.35 + 0.65 * occlusion(fn, x, y, z, nx, ny, nz, 0.016), t = sstep(-0.13, -0.065, y), n = noise(x * 60 + 5, y * 60, z * 60), m = mouth(ax, y, z), so = socket(ax, y, z);
     let c = [0.17, 0.168, 0.12].map((v) => v * (0.75 + n * 0.5));
     if (teeth(ax, y, z) < 0.0015 && m < 0.012) c = [0.42, 0.36, 0.20]; else if (m < 0.004) c = [0.05, 0.006, 0.005]; else if (m < 0.026) { const q = sstep(0.026, 0.006, m) * (0.4 + n * 0.6); c = [mix(c[0], 0.13, q), mix(c[1], 0.012, q), mix(c[2], 0.010, q)]; }
@@ -32,15 +32,16 @@ function buildHead() {
 const OUTFITS = [ // shirt, trousers, how torn, stains
   { top: [0.062, 0.078, 0.098], low: [0.055, 0.058, 0.066] }, { top: [0.19, 0.19, 0.155], low: [0.15, 0.155, 0.135] }, { top: [0.115, 0.075, 0.045], low: [0.075, 0.066, 0.05] }, { top: [0.05, 0.05, 0.055], low: [0.04, 0.04, 0.045] }
 ];
-let shapes = null, mats = null;
-function build(low) {
-  if (shapes) return shapes;
-  const body = buildBody(low ? 0.027 : 0.023), head = buildHead(), attr = (g, n) => g.attributes[n], slot = new Uint8Array(attr(body, 'position').count);
+// three levels of detail: 0 full, 1 for slow devices, 2 for the ones far away
+const LOD = [[0.023, 0.0098, 0.0066], [0.027, 0.0098, 0.0066], [0.042, 0.0175, 0.012]], sets = []; let mats = null;
+function build(lv) {
+  if (sets[lv]) return sets[lv]; let shapes;
+  const body = buildBody(LOD[lv][0]), head = buildHead(LOD[lv][1]), attr = (g, n) => g.attributes[n], slot = new Uint8Array(attr(body, 'position').count);
   for (const gr of body.groups) for (let i = gr.start; i < gr.start + gr.count; i++) slot[body.index.array[i]] = gr.materialIndex;
   body.clearGroups(); head.clearGroups();
   const solid = (g, bone, fill) => { const n = attr(g, 'position').count, like = (name, size, f) => { const T = attr(body, name).array.constructor, a = new T(n * size); for (let i = 0; i < n; i++) f(a, i * size, i); g.setAttribute(name, new THREE.BufferAttribute(a, size, attr(body, name).normalized)); }; for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); like('uv', 2, (a, o, i) => { a[o] = attr(g, 'position').getX(i) * 3; a[o + 1] = attr(g, 'position').getY(i) * 3; }); like('color', 3, (a, o, i) => { const c = fill(i); a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; }); like('skinIndex', 4, (a, o) => { a[o] = bone; }); like('skinWeight', 4, (a, o) => { a[o] = 1; }); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); return g; };
   const claw = POSES.hook.map((v, i) => mix(POSES.open[i], v, 0.42)), hands = [-1, 1].map((s) => {
-    const g = frozenHand(s, { pose: claw }, 0.0066), P = attr(g, 'position'), d = V(FORE_DIR.x * s, FORE_DIR.y, FORE_DIR.z); g.applyMatrix4(new THREE.Matrix4().compose(V(WRIST.x * s, WRIST.y, WRIST.z), handQuat(d.toArray(), [-s * 0.74, -0.66, 0.2]), V(1.03, 1.03, 1.08)));
+    const g = frozenHand(s, { pose: claw }, LOD[lv][2]), P = attr(g, 'position'), d = V(FORE_DIR.x * s, FORE_DIR.y, FORE_DIR.z); g.applyMatrix4(new THREE.Matrix4().compose(V(WRIST.x * s, WRIST.y, WRIST.z), handQuat(d.toArray(), [-s * 0.74, -0.66, 0.2]), V(1.03, 1.03, 1.08)));
     return solid(g, s < 0 ? B.foreL : B.foreR, (i) => { const n = noise(P.getX(i) * 70, P.getY(i) * 70, P.getZ(i) * 70), tip = sstep(0.09, 0.17, Math.hypot(P.getX(i) - WRIST.x * s, P.getY(i) - WRIST.y, P.getZ(i) - WRIST.z)); return [mix(0.15, 0.09, tip * n * 1.4), mix(0.15, 0.03, tip * n * 1.4), mix(0.108, 0.025, tip * n * 1.4)].map((v) => v * (0.7 + n * 0.5)); });
   });
   const eye = mergeGeometries([-1, 1].map((s) => new THREE.SphereGeometry(0.0118, 10, 8).translate(0.031 * s + HEAD_AT[0], 0.030 + HEAD_AT[1], -0.0735 + HEAD_AT[2]))); solid(eye, B.head, () => [1, 1, 1]);
@@ -60,6 +61,7 @@ function build(low) {
     }
     const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(all.attributes)) g.setAttribute(n, n === 'color' ? new THREE.BufferAttribute(c, 3) : a); g.setIndex(all.index); all.groups.forEach((k, i) => g.addGroup(k.start, k.count, i)); return g;
   });
+  sets[lv] = shapes; if (mats) return shapes;
   const weave = normalFrom('weave', 0.5).clone(); weave.repeat.set(20, 20); weave.needsUpdate = true;
   mats = {
     body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: weave, envMapIntensity: 0.55 }), burnt: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: weave, color: 0x5a3a30, emissive: 0x5a1600, emissiveIntensity: 0.3, envMapIntensity: 0.4 }), brute: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, normalMap: weave, color: 0xb08c86, envMapIntensity: 0.6 }),
@@ -71,21 +73,24 @@ boss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, norma
   rim(mats.body, [0.075, 0.105, 0.15]); rim(mats.burnt, [0.5, 0.14, 0.03]); rim(mats.brute, [0.16, 0.07, 0.07]); rim(mats.boss, [0.055, 0.03, 0.12]); rim(mats.ice, [0.25, 0.6, 0.8]); rim(mats.fire, [0.9, 0.3, 0.05]);
   return shapes;
 }
-export function warmUndead(low) { build(low); return shapes; }
+export function warmUndead(low) { build(2); return build(low ? 1 : 0); }
+const _far = new THREE.Vector3();
 
 // ---------------------------------------------------------------- movement
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = V(), _w = V(), _w2 = V();
 export class UndeadRig {
   constructor({ shadows = true, low = false } = {}) {
     this.group = new THREE.Group(); this.bones = makeBones(); this.group.add(this.bones[0]); this.group.updateMatrixWorld(true); this.skeleton = new THREE.Skeleton(this.bones);
-    const g = build(low); this.body = new THREE.SkinnedMesh(g[0], [mats.body, mats.eyes]); this.body.bind(this.skeleton, new THREE.Matrix4()); this.body.castShadow = shadows; this.body.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2); this.group.add(this.body);
+    this.lv = low ? 1 : 0; const g = build(this.lv); this.body = new THREE.SkinnedMesh(g[0], [mats.body, mats.eyes]); this.body.bind(this.skeleton, new THREE.Matrix4()); this.body.castShadow = shadows; this.body.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2); this.group.add(this.body);
     // the shared way of falling expects something in the hands
     const o = () => new THREE.Object3D(); Object.assign(this, { gun: o(), handL: o(), handR: o(), handM: o(), mag: o(), G: { magIdle: false }, model: { magHome: V(), magHomeRot: new THREE.Euler() }, _w: V(), _cm: new THREE.Matrix4(), _cq: new THREE.Quaternion() });
     this.leg = SoldierRig.prototype.leg; this.arm = SoldierRig.prototype.arm; this.fall = SoldierRig.prototype.die;
     this.dress(0, ''); this.reset();
   }
   dispose() { this.skeleton.dispose(); }
-  dress(outfit, kind) { this.body.geometry = shapes[outfit % shapes.length]; this.body.material = kind === 'burner' ? [mats.burnt, mats.hot] : kind === 'brute' ? [mats.brute, mats.red] : kind === 'boss' ? [mats.boss, mats.violet] : [mats.body, mats.eyes]; this.plain = this.body.material; if (kind === 'boss' || this.regalia) this.crown(kind === 'boss'); }
+  // a coarser body once they are far away, unless a scope brings them close
+  detail(cam) { const d = this.group.getWorldPosition(_far).distanceTo(cam.position) * cam.fov / 70, far = d > (this.far ? 11.5 : 13); if (far !== this.far) { this.far = far; this.body.geometry = build(far ? 2 : this.lv)[this.outfit]; } }
+  dress(outfit, kind) { this.outfit = outfit % OUTFITS.length; this.body.geometry = build(this.far ? 2 : this.lv)[this.outfit]; this.body.material = kind === 'burner' ? [mats.burnt, mats.hot] : kind === 'brute' ? [mats.brute, mats.red] : kind === 'boss' ? [mats.boss, mats.violet] : [mats.body, mats.eyes]; this.plain = this.body.material; if (kind === 'boss' || this.regalia) this.crown(kind === 'boss'); }
   // the Warden's cap, collar, iron shoulders and the thing that burns in his chest
   crown(on) {
     if (!this.regalia) {

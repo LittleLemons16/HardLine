@@ -270,10 +270,11 @@ function buildKit() {
 }
 
 // ---------------------------------------------------------------- finished body, one draw per material
-let bodyGeo = null, legsGeo = null;
+// three levels of detail: 0 full, 1 for phones, 2 for soldiers far away
+const LOD = [[0.0195, 0.0175, 0.0092], [0.025, 0.022, 0.012], [0.04, 0.034, 0.0185]], bodies = []; let legsGeo = null;
 function bodyGeometry(low) {
-  if (bodyGeo) return bodyGeo;
-  const kit = buildKit(), parts = [buildBody(low ? 0.025 : 0.0195), buildVest(low ? 0.022 : 0.0175), buildHead(low ? 0.012 : 0.0092)];
+  const lv = +low; if (bodies[lv]) return bodies[lv]; const [cb, cv, ch] = LOD[lv];
+  const kit = buildKit(), parts = [buildBody(cb), buildVest(cv), buildHead(ch)];
   const slots = [];
   for (let s = 0; s < 7; s++) {
     const l = [...kit[s]];
@@ -282,7 +283,7 @@ function bodyGeometry(low) {
     l.forEach((g) => g.dispose());
   }
   const used = slots.filter(Boolean);
-  bodyGeo = mergeGeometries(used, true); bodyGeo.groups.forEach((g, i) => { g.materialIndex = slots.indexOf(used[i]); });
+  const bodyGeo = bodies[lv] = mergeGeometries(used, true); bodyGeo.groups.forEach((g, i) => { g.materialIndex = slots.indexOf(used[i]); });
   parts.forEach((g) => g.dispose());
   return bodyGeo;
 }
@@ -347,12 +348,12 @@ const damp = (c, t, l, dt) => c + (t - c) * (1 - Math.exp(-l * dt));
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _pole = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _eu = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), ONE = V(1, 1, 1), DOWN = V(0, -1, 0);
 
 // Every figure in the match, so distant ones can switch to lighter shapes and drop their shadow.
-const RIGS = new Set();
+const RIGS = new Set(), _far = V();
 export function soldierDetail(camera) {
   const zoom = camera.fov / 70;
   for (const r of RIGS) {
-    if (r.first || !r.group.parent) continue; const d = r.group.position.distanceTo(camera.position) * zoom, far = d > (r.isFar ? 24 : 27), cast = r.shadows && d < 55;
-    if (far !== r.isFar) { r.isFar = far; r.body.geometry = bodyGeometry(far || r.low); }
+    if (r.first || !r.group.parent) continue; const d = r.group.getWorldPosition(_far).distanceTo(camera.position) * zoom, far = d > (r.isFar ? 24 : 27), cast = r.shadows && d < 55;
+    if (far !== r.isFar) { r.isFar = far; r.body.geometry = bodyGeometry(far ? 2 : r.low); }
     if (cast !== r.casts) { r.casts = cast; r.group.traverse((o) => { if (o.isMesh) { if (o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = cast && o.userData.cast; } }); }
   }
 }
@@ -367,7 +368,7 @@ export class SoldierRig {
       this.body = add(lowerGeometry(low), mats, false);
       // casts the whole figure's shadow without being drawn itself
       if (shadows) shadowOnly(add(bodyGeometry(low), new THREE.MeshBasicMaterial(), true));
-    } else this.body = add(bodyGeometry(low), mats, shadows);
+    } else { bodyGeometry(2); this.body = add(bodyGeometry(low), mats, shadows); } // the far shape is made now, not in the middle of a fight
     this.body.receiveShadow = false;
     this.first = first; this.shadows = shadows; this.skeleton = skeleton;
     this.gun = new THREE.Group(); this.group.add(this.gun); this.muzzle = new THREE.Object3D(); this.gun.add(this.muzzle);

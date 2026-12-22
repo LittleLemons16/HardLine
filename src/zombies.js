@@ -197,9 +197,11 @@ export class Zombies extends Shop {
     for (const d of this.drops) out.push({ x: d.pos.x, y: 1.9, z: d.pos.z, icon: '★', color: '#8dffb0', text: '', size: 'small' }); if (this.forge.state === 'ready') out.push({ x: this.forge.pos.x, y: 2.4, z: this.forge.pos.z, icon: '⚒', color: '#ffb35a', text: 'READY', size: 'small' });
     const left = this.bodies.filter((b) => b.alive); if (this.left <= 0 && left.length && left.length <= 2 && this.round > 1) for (const b of left) if (flat(b.pos, p.pos) > 12) out.push({ x: b.pos.x, y: b.pos.y + 2.1, z: b.pos.z, icon: '▾', color: '#ff7a5a', text: '', size: 'small' });
   }
+  // joining late: only the rounds you were there for count for your record and XP
+  ownRounds(n) { return this.joined > 2 ? Math.max(0, n - this.joined + 1) : n; }
   finish(n) {
     const g = this.game, d = g.profile.data, team = [{ me: true, name: g.myName(), pts: this.total || 0, k: g.stats.kills, d: g.stats.deaths }, ...g.ai.allies.filter((b) => !b.away).map((b) => ({ name: b.name, pts: b.remote ? b.earned | 0 : null, k: b.remote ? (b.net && b.net.k) | 0 : b.kills | 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths | 0 }))];
-    this.result = { rounds: n, points: this.total || 0, best: Math.max(d.zmBest || 0, n), record: n > (d.zmBest || 0), team, online: this.link.on, secret: this.quest.step === 5 }; d.zmBest = this.result.best; g.zmResult = this.result; g.player.alive = true; g.player.down = false; g.endMatch(false, `You survived ${n} round${n === 1 ? '' : 's'}`);
+    const own = this.ownRounds(n); this.result = { rounds: n, own, points: this.total || 0, best: Math.max(d.zmBest || 0, own), record: own > (d.zmBest || 0), team, online: this.link.on, secret: this.quest.step === 5 }; d.zmBest = this.result.best; g.zmResult = this.result; g.player.alive = true; g.player.down = false; g.endMatch(false, `You survived ${n} round${n === 1 ? '' : 's'}`);
   }
   // points, round, perks, tonic, running power-ups, teammates and the Warden's health
   paint(force) {
