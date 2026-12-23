@@ -54,7 +54,7 @@ function place(m, name, c, s) {
     case 'cyl': pos.set(-0.022, 0.0, -0.012); return grab(s, H.cyl);
     case 'rod': pos.copy(c.cyl).add(_b.set(-0.002, 0, -0.05)); return grab(s, H.rod);
     case 'loader': pos.copy(m.mag.position).add(_b.set(-0.003, 0, 0.018)); return grab(s, H.loader);
-    case 'clip': pos.copy(m.mag.position).add(_b.set(-0.002, 0.04, 0.012)); return grab(s, H.clip);
+    case 'clip': pos.copy(m.mag.position).add(_b.set(-0.002, m.clipH ? m.clipH * (1 - 0.8 * (c.press || 0)) : 0.04, 0.012)); return grab(s, H.clip);
     case 'shell': pos.copy(m.mag.position).add(_b.set(0, -0.002, 0.012)); return grab(s, H.shell);
     case 'barrels': fitted(s, A.fit.left); if (m.barrels) { pos.sub(m.barrels.position).applyAxisAngle(_b.set(1, 0, 0), m.barrels.rotation.x).add(m.barrels.position); s.rot.premultiply(_q.setFromAxisAngle(_b, m.barrels.rotation.x * 0.8)); } return s;
     case 'away': fitted(s, A.fit.left); pos.x -= 0.1; pos.y -= 0.24; pos.z += 0.14; s.pose = POSES.relaxed; return s;
@@ -259,7 +259,8 @@ const TIMELINES = {
       right: [[0, 'home', 0], [0.02, 'home', 0], [0.09, bolt ? 'bolt' : 'rack', 0.4], [0.11, bolt ? 'bolt' : 'rack', 0], [0.21, bolt ? 'bolt' : 'rack', 0], [0.3, 'home', 0], [0.68, 'home', 0], [0.79, bolt ? 'bolt' : 'rack', 0.4], [0.81, bolt ? 'bolt' : 'rack', 0], [bolt ? 0.92 : 0.85, bolt ? 'bolt' : 'rack', 0.1], [0.985, 'home', 0]],
       charge: hold, bolt: bolt ? [0.1, 0.2, 0.82, 0.92] : null,
       gun: [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.03, -0.012, 0.01, 0.08, 0.02, 0.18], [0.2, -0.028, -0.018, 0.035, 0.06, 0.02, 0.22], [0.36, -0.06, -0.03, 0.02, -0.04, -0.06, 0.16], [0.58, -0.06, -0.026, 0.02, -0.02, -0.06, 0.16], [0.7, -0.06, -0.05, 0.02, -0.06, -0.06, 0.18], [0.76, -0.055, -0.034, 0.02, -0.02, -0.05, 0.18], [0.83, -0.03, -0.018, 0.03, 0.06, 0.02, 0.22], [0.92, -0.024, -0.012, 0.005, 0.06, 0.02, 0.18], [1, 0, 0, 0, 0, 0, 0]],
-      loader: [[0.36, -0.12, -0.28, 0.12], [0.5, -0.02, 0.07, 0.02], [0.58, 0, 0.0, 0], [0.63, 0, -0.012, 0], [0.71, 0, -0.05, 0], [0.75, 0.0, -0.05, 0], [0.79, 0.05, 0.1, 0.03], [0.84, 0.16, 0.02, 0.05]],
+      // some rifles swallow the clip whole, the others only the rounds from it
+      loader: [[0.36, -0.12, -0.28, 0.12], [0.5, -0.02, 0.07, 0.02], [0.58, 0, 0.0, 0], ...(m.clipH ? [[0.75, 0, 0, 0], [0.79, 0.05, 0.1, 0.03], [0.84, 0.16, 0.02, 0.05]] : [[0.63, 0, -0.012, 0], [0.71, 0, -0.05, 0], [0.84, 0, -0.05, 0]])],
       events: [[0.12, 'boltBack'], [0.57, 'clipIn'], [0.66, 'clipPush'], [0.7, 'clipPush'], [0.77, 'clipOut'], [0.89, 'boltFwd']]
     };
   },
@@ -315,6 +316,8 @@ export function reloadPose(m, p, empty, o) {
     m.mag.position.set(base.x + r[0], base.y + r[1], base.z + r[2]);
     m.mag.rotation.set(m.crane ? 0 : clamp01((p - 0.77) * 12) * 1.4, 0, m.crane ? 0.4 * clamp01((p - t.seat) * 25) : 0);
     if (t.clip || m.crane) for (const q of m.magRounds) q.visible = p < (t.clip ? 0.715 : t.seat + 0.02);
+    // the thumb strips the rounds down out of the clip; the empty clip stays put until it is flicked away
+    if (t.clip && m.clipH) { c.press = track(p, [0.6, 0, 0.645, 0.4, 0.665, 0.42, 0.712, 1]); for (const q of m.magRounds) q.position.y = -c.press * m.clipH; }
     m.mag.visible = p > t.loader[0][0] && p < t.loader[t.loader.length - 1][0];
   } else {
     const r = rows(p, t.mag, _m), lean = m.magHomeRot.x;

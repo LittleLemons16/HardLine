@@ -146,7 +146,7 @@ export class WeaponManager {
     m.mag.position.copy(m.magHome);
     m.mag.rotation.copy(m.magHomeRot);
     m.mag.visible = m.magIdleVisible;
-    for (const q of m.magRounds) q.visible = true;
+    for (const q of m.magRounds) { q.visible = true; if (m.clipH) q.position.y = 0; }
     for (const k of ['pump', 'bolt', 'charge', 'charge2', 'slide', 'belt']) if (m[k]) m[k].position.copy(m[k + 'Home']);
     if (m.bolt) m.bolt.rotation.z = 0;
     if (m.cover) m.cover.rotation.x = 0;

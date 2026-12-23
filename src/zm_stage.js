@@ -54,7 +54,9 @@ export class Stage {
   makeMachines() { this.machines = SITE.perks.map((s) => ({ ...s, kind: 'perk', pos: V(s.x, 0, s.z), P: ZPERKS[s.id], ...this.stand(this.kit.perk(ZPERKS[s.id]), s) })); this.showPower(); }
   showPower() { for (const m of this.machines) m.on(this.power || m.P.free ? 1 : 0); const map = this.game.map; if (!this.lights) { this.lights = []; map.group.traverse((o) => { if (o.isPointLight) { o.userData.full ??= o.intensity; this.lights.push(o); } }); } }
   makeBox() { this.crate = this.kit.crate(); this.root.add(this.crate.gr); this.shown = this.crate.shown; this.box = { kind: 'box', pos: V(), state: 'idle', t: 0, uses: 0, spot: 0, gun: '', user: '' }; this.moveBox(1); }
-  moveBox(i) { const s = SITE.boxes[i], b = this.box; b.spot = i; b.uses = 0; b.state = 'idle'; b.pos.set(s.x, 0, s.z); this.crate.gr.position.set(s.x, 0, s.z); this.crate.gr.rotation.y = (s.r * Math.PI) / 2; this.crate.gr.visible = true; this.showGun(null); }
+  moveBox(i) { const s = SITE.boxes[i], b = this.box; b.spot = i; b.uses = 0; b.state = 'idle'; b.pos.set(s.x, 0, s.z); this.crate.gr.position.set(s.x, 0, s.z); this.crate.gr.rotation.y = (s.r * Math.PI) / 2; this.crate.gr.visible = true; this.showGun(null);
+    // only the spot the crate stands on is solid
+    for (const c of this.game.physics.boxes) { const n = c.type === 'crateSpot' ? SITE.boxes.findIndex((o) => Math.hypot(o.x - (c.min.x + c.max.x) / 2, o.z - (c.min.z + c.max.z) / 2) < 0.1) : -1; if (n >= 0) c.active = n === i; } }
   // the gun turning over the open crate, or the raven that flies off with it
   showGun(id) {
     if (this.shownId === id) return; this.shownId = id; this.shown.clear(); if (!id) return; if (id === 'raven') { const r = this.kit.raven(); r.gr.scale.setScalar(2.4); r.gr.rotation.y = Math.PI; this.shown.add(r.gr); return; }

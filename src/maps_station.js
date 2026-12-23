@@ -94,8 +94,8 @@ export function buildFrostholt(k) {
   k.lampPost(-18.5, -9.4, { h: 4.4, dir: 0, glowOpacity: 0.5, size: 1.5 }); k.lampPost(19, -21.5, { h: 4.4, dir: Math.PI, glowOpacity: 0.5, size: 1.5 }); k.lampPost(-10, 23, { h: 4.6, dir: 0, glowOpacity: 0.5, size: 1.5 }); k.lampPost(10, 23, { h: 4.6, dir: Math.PI, glowOpacity: 0.5, size: 1.5 });
 
   // the machines themselves are put there by the mode; here is what you bump into
-  const lump = (o, w, d, h) => { const t = o.r % 2, a = t ? d : w, b = t ? w : d; k.physics.addBox(o.x - a / 2, 0, o.z - b / 2, o.x + a / 2, h, o.z + b / 2, { type: 'prop' }); k.rects.push({ minX: o.x - a / 2, minZ: o.z - b / 2, maxX: o.x + a / 2, maxZ: o.z + b / 2, h, type: 'crate' }); };
-  for (const o of SITE.perks) lump(o, 1.0, 0.76, 2); for (const o of SITE.carts) lump(o, 1.1, 0.7, 2); for (const o of SITE.urns) lump({ ...o, r: 0 }, 0.5, 0.5, 1); for (const o of SITE.boxes) { lump(o, 1.95, 0.84, 0.74); const t = o.r % 2; box(k, t ? 1.1 : 2.2, 0.05, t ? 2.2 : 1.1, o.x, 0.065, o.z, 'plankDark', 1); } lump(SITE.forge, 2.6, 1.2, 2.8);
+  const lump = (o, w, d, h, type = 'prop') => { const t = o.r % 2, a = t ? d : w, b = t ? w : d; k.physics.addBox(o.x - a / 2, 0, o.z - b / 2, o.x + a / 2, h, o.z + b / 2, { type }); k.rects.push({ minX: o.x - a / 2, minZ: o.z - b / 2, maxX: o.x + a / 2, maxZ: o.z + b / 2, h, type: 'crate' }); };
+  for (const o of SITE.perks) lump(o, 1.0, 0.76, 2); for (const o of SITE.carts) lump(o, 1.1, 0.7, 2); for (const o of SITE.urns) lump({ ...o, r: 0 }, 0.5, 0.5, 1); for (const o of SITE.boxes) { lump(o, 1.95, 0.84, 0.74, 'crateSpot'); const t = o.r % 2; box(k, t ? 1.1 : 2.2, 0.05, t ? 2.2 : 1.1, o.x, 0.065, o.z, 'plankDark', 1); } lump(SITE.forge, 2.6, 1.2, 2.8);
   for (const s of SITE.start) k.rawSpawns.push(s);
   // the edge of the world: a fence in the woods
   P.fence(k, -39, 33, 39, 33, 2.4); k.physics.addBox(-40, 0, 32.8, 40, 6, 33.4, { type: 'wall' });

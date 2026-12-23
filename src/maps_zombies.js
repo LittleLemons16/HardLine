@@ -109,8 +109,8 @@ export function buildRavenmoor(k) {
   lamp(0, 9.2); lamp(0, -1.4, 0xffc080, 26, 17); lamp(0, -9.4, 0xffc080, 0); lamp(15, 9.2, 0xffa558, 22, 14); lamp(-15, 9.2, 0xffb878, 20, 14); lamp(15, -5, 0x9fd0ff, 22, 15, 'lampCool'); lamp(-15, -5, 0xffb066, 20, 15); lamp(-5, -11); lamp(5, -11);
   k.lampPost(-20.5, -16.5, { h: 4.2, dir: 0, glowOpacity: 0.5, size: 1.4 }); k.lampPost(20.5, -30.5, { h: 4.2, dir: Math.PI, glowOpacity: 0.5, size: 1.4 }); k.lampPost(-9, 19, { h: 4.6, dir: 0, glowOpacity: 0.5, size: 1.5 }); k.lampPost(10, 19, { h: 4.6, dir: Math.PI, glowOpacity: 0.5, size: 1.5 });
   // the machines themselves are put there by the mode; here is what you bump into
-  const lump = (o, w, d, h) => { const t = o.r % 2, a = t ? d : w, b = t ? w : d; k.physics.addBox(o.x - a / 2, 0, o.z - b / 2, o.x + a / 2, h, o.z + b / 2, { type: 'prop' }); k.rects.push({ minX: o.x - a / 2, minZ: o.z - b / 2, maxX: o.x + a / 2, maxZ: o.z + b / 2, h, type: 'crate' }); };
-  for (const o of SITE.perks) lump(o, 1.0, 0.76, 2); for (const o of SITE.carts) lump(o, 1.1, 0.7, 2); for (const o of SITE.urns) lump({ ...o, r: 0 }, 0.5, 0.5, 1); for (const o of SITE.boxes) { lump(o, 1.95, 0.84, 0.74); const t = o.r % 2; box(k, t ? 1.1 : 2.2, 0.05, t ? 2.2 : 1.1, o.x, 0.065, o.z, 'plankDark', 1); } lump(SITE.forge, 2.6, 1.2, 2.8);
+  const lump = (o, w, d, h, type = 'prop') => { const t = o.r % 2, a = t ? d : w, b = t ? w : d; k.physics.addBox(o.x - a / 2, 0, o.z - b / 2, o.x + a / 2, h, o.z + b / 2, { type }); k.rects.push({ minX: o.x - a / 2, minZ: o.z - b / 2, maxX: o.x + a / 2, maxZ: o.z + b / 2, h, type: 'crate' }); };
+  for (const o of SITE.perks) lump(o, 1.0, 0.76, 2); for (const o of SITE.carts) lump(o, 1.1, 0.7, 2); for (const o of SITE.urns) lump({ ...o, r: 0 }, 0.5, 0.5, 1); for (const o of SITE.boxes) { lump(o, 1.95, 0.84, 0.74, 'crateSpot'); const t = o.r % 2; box(k, t ? 1.1 : 2.2, 0.05, t ? 2.2 : 1.1, o.x, 0.065, o.z, 'plankDark', 1); } lump(SITE.forge, 2.6, 1.2, 2.8);
   for (const s of SITE.start) k.rawSpawns.push(s);
 }
 // Everything that makes the rooms feel lived in, and then left in a hurry.

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 
 const EPS = 1e-4;
 const CELL = 4, REACH = 1.2, NONE = [];
+// People are round, not square: true when a circle stays clear of a box, so corners can be brushed past.
+const clear = (b, x, z, r) => { const dx = Math.max(b.min.x - x, 0, x - b.max.x), dz = Math.max(b.min.z - z, 0, z - b.max.z); return dx * dx + dz * dz >= r * r; };
 const cellKey = (i, j) => (i + 4096) * 8192 + j + 4096;
 
 export class Physics {
@@ -131,7 +133,7 @@ export class Physics {
       const b = list[i];
       if (!b.active) continue;
       if (x + radius <= b.min.x || x - radius >= b.max.x || z + radius <= b.min.z || z - radius >= b.max.z) continue;
-      if (b.max.y > feetY + stepHeight && b.min.y < feetY + height) return true;
+      if (b.max.y > feetY + stepHeight && b.min.y < feetY + height && !clear(b, x, z, radius)) return true;
     }
     for (let i = 0; i < this.ramps.length; i++) {
       const r = this.ramps[i];
@@ -158,13 +160,13 @@ export class Physics {
       const b = list[i];
       if (!b.active) continue;
       if (b.max.y <= pos.y + stepHeight || b.min.y >= pos.y + height) continue;
-      if (pos.x + radius <= b.min.x || pos.x - radius >= b.max.x || pos.z + radius <= b.min.z || pos.z - radius >= b.max.z) continue;
+      if (pos.x + radius <= b.min.x || pos.x - radius >= b.max.x || pos.z + radius <= b.min.z || pos.z - radius >= b.max.z || clear(b, pos.x, pos.z, radius)) continue;
       if (axis === 'x') {
-        const cx = (b.min.x + b.max.x) * 0.5;
-        pos.x = prev < cx ? b.min.x - radius - EPS : b.max.x + radius + EPS;
+        const cx = (b.min.x + b.max.x) * 0.5, o = Math.max(b.min.z - pos.z, 0, pos.z - b.max.z), r = Math.sqrt(radius * radius - o * o);
+        pos.x = prev < cx ? b.min.x - r - EPS : b.max.x + r + EPS;
       } else {
-        const cz = (b.min.z + b.max.z) * 0.5;
-        pos.z = prev < cz ? b.min.z - radius - EPS : b.max.z + radius + EPS;
+        const cz = (b.min.z + b.max.z) * 0.5, o = Math.max(b.min.x - pos.x, 0, pos.x - b.max.x), r = Math.sqrt(radius * radius - o * o);
+        pos.z = prev < cz ? b.min.z - r - EPS : b.max.z + r + EPS;
       }
       blocked = true;
     }
@@ -251,6 +253,16 @@ export class Physics {
     return tmin < 0 ? 0 : tmin;
   }
 
+  // A prop with its own shape (hitshapes.js) is tested piece by piece.
+  rayBox(o, d, b, maxT, res) {
+    if (!b.parts) return Physics.rayAABB(o, d, b.min, b.max, maxT, res);
+    if (Physics.rayAABB(o, d, b.hull.min, b.hull.max, maxT, null) < 0) return -1;
+    let best = -1, axis = 0, sign = 0;
+    for (let i = 0; i < b.parts.length; i++) { const p = b.parts[i], t = Physics.rayAABB(o, d, p.min, p.max, best < 0 ? maxT : best, res); if (t >= 0 && (best < 0 || t < best)) { best = t; axis = res.axis; sign = res.sign; } }
+    if (best >= 0) { res.axis = axis; res.sign = sign; }
+    return best;
+  }
+
   _rayRamp(o, d, r, maxT, res) {
     const box = { axis: 0, sign: 0, tExit: 0 };
     const tEnter = Physics.rayAABB(o, d, r.min, r.max, maxT, box);
@@ -295,7 +307,7 @@ export class Physics {
         if (b.ray === id) continue;
         b.ray = id;
         if (!b.active || b.pass || b === ignore) continue;
-        const t = Physics.rayAABB(origin, dir, b.min, b.max, best, res);
+        const t = this.rayBox(origin, dir, b, best, res);
         if (t >= 0 && t < best) { best = t; bestCol = b; bestAxis = res.axis; bestSign = res.sign; bestPlane = false; }
       }
       if (tx === Infinity && tz === Infinity) break;

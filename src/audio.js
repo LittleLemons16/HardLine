@@ -15,6 +15,7 @@ const PROFILES = {
   magnum: { crackHP: 2000, crack: 0.7, bodyLP: 2100, body: 1.05, bodyDecay: 0.24, thumpF0: 130, thumpF1: 40, thump: 1.1, thumpDecay: 0.18, tail: 0.55 }
 };
 
+const MAX_VOICES = 48;
 export class AudioSys {
   constructor() {
     this.ctx = null;
@@ -24,14 +25,15 @@ export class AudioSys {
   }
 
   init() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      return;
-    }
+    if (this.ctx) { this.wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const ctx = new AC();
-    this.ctx = ctx;
+    // a slightly longer buffer rides out busy moments that would otherwise drop the sound
+    let ctx; try { ctx = new AC({ latencyHint: 'balanced' }); } catch { ctx = new AC(); }
+    this.ctx = ctx; this.voices = new Set();
+    for (const e of ['pointerdown', 'keydown', 'touchend', 'focus', 'pageshow']) window.addEventListener(e, () => this.wake(), { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => this.wake()); ctx.addEventListener?.('statechange', () => this.wake());
+    this._seen = -1; setInterval(() => this.watch(), 1000);
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14;
     this.comp.knee.value = 10;
@@ -71,6 +73,23 @@ export class AudioSys {
     for (let i = 0; i < nlen; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = last * 3.5; }
   }
 
+  // Browsers pause sound on a call, a headset change or a tab switch and do not always start it again.
+  wake() { const c = this.ctx; if (!c || document.hidden || c.state === 'running' || c.state === 'closed') return; const p = c.resume(); if (p && p.catch) p.catch(() => {}); }
+  // Runs every second: restarts a sound clock that says it is running but stands still, and clears finished sounds away.
+  watch() {
+    const c = this.ctx; if (!c) return; const t = c.currentTime; for (const v of this.voices) if (v.end < t - 0.1) this._drop(v);
+    if (document.hidden) { this._seen = -1; return; } if (c.state !== 'running') { this.wake(); this._seen = -1; return; }
+    if (t === this._seen && c.suspend) c.suspend().then(() => c.resume()).catch(() => {}); this._seen = t;
+  }
+  _drop(v) { this.voices.delete(v); for (const n of v.nodes) n.disconnect(); }
+  // Room for one more sound? Past the limit the quietest one gives way, so a big fight never overloads the speakers' thread.
+  _room() {
+    if (this.voices.size < MAX_VOICES) return; const t = this.ctx.currentTime; let low = null; for (const v of this.voices) { if (v.end < t - 0.1) { this._drop(v); continue; } if (!v.fading && (!low || v.loud < low.loud)) low = v; }
+    if (this.voices.size < MAX_VOICES || !low) return; low.fading = true; low.nodes[0].gain.setTargetAtTime(0, t, 0.012); low.end = t + 0.08;
+  }
+  // how long the sound behind this output still has to run
+  _until(dest, end) { if (dest.voice && !dest.voice.fading && end > dest.voice.end) dest.voice.end = end; }
+
   // 0 outdoors, 1 in a small room
   setRoom(k) {
     if (!this.ctx || Math.abs(k - (this.room || 0)) < 0.02) return; this.room = k; const t = this.ctx.currentTime; this.openGain.gain.setTargetAtTime(1 - k * 0.75, t, 0.15); this.roomGain.gain.setTargetAtTime(k * 1.9, t, 0.15); if (this.rainLow) { this.rainLow.frequency.setTargetAtTime(k > 0.3 ? 480 : 6500, t, 0.25); this.rainGain.gain.setTargetAtTime(k > 0.3 ? 0.04 : 0.02, t, 0.25); }
@@ -103,8 +122,9 @@ export class AudioSys {
   }
 
   _out(gain = 1, pan = 0, reverbSend = 0.2, lowpass = 0) {
-    const ctx = this.ctx;
-    const g = ctx.createGain();
+    const ctx = this.ctx; this._room();
+    const g = ctx.createGain(), nodes = [g];
+    if (!Number.isFinite(gain)) gain = 0; if (!Number.isFinite(pan)) pan = 0; // one bad number would silence everything after it
     g.gain.value = gain;
     let node = g;
     if (lowpass > 0) {
@@ -112,28 +132,29 @@ export class AudioSys {
       lp.type = 'lowpass';
       lp.frequency.value = lowpass;
       g.connect(lp);
-      node = lp;
+      node = lp; nodes.push(lp);
     }
     if (ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
       p.pan.value = pan;
       node.connect(p);
-      node = p;
+      node = p; nodes.push(p);
     }
     node.connect(this.master);
     if (reverbSend > 0) {
       const s = ctx.createGain();
       s.gain.value = reverbSend;
       node.connect(s);
-      s.connect(this.reverb);
+      s.connect(this.reverb); nodes.push(s);
     }
+    g.voice = { nodes, loud: gain, end: ctx.currentTime + 0.5, fading: false }; this.voices.add(g.voice);
     return g;
   }
 
   _noise(dest, t, dur, type, freq, q, peak, attack = 0.001, buffer = null) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
-    src.buffer = buffer || this.noise;
+    src.buffer = buffer || this.noise; src.loop = true; // the recording is two seconds long, some sounds are longer
     src.playbackRate.value = 0.9 + Math.random() * 0.2;
     const f = ctx.createBiquadFilter();
     f.type = type;
@@ -145,7 +166,7 @@ export class AudioSys {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(dest);
     src.start(t, Math.random() * 1.5);
-    src.stop(t + dur + 0.05);
+    src.stop(t + dur + 0.05); this._until(dest, t + dur + 0.05);
     return f;
   }
 
@@ -161,7 +182,7 @@ export class AudioSys {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(dest);
     o.start(t);
-    o.stop(t + dur + 0.05);
+    o.stop(t + dur + 0.05); this._until(dest, t + dur + 0.05);
   }
 
   gunshot(kind, suppressed, worldPos = null) {
@@ -371,7 +392,7 @@ export class AudioSys {
     const s = c.createOscillator(), w = c.createOscillator(), wg = c.createGain(), g = c.createGain(); s.type = 'sawtooth'; s.frequency.setValueAtTime(K[0] * pitch * v, t); s.frequency.linearRampToValueAtTime(K[0] * pitch * v * 1.18, t + d * 0.3); s.frequency.exponentialRampToValueAtTime(K[1] * pitch * v, t + d); w.type = 'square'; w.frequency.value = 23 + Math.random() * 14; wg.gain.value = 24 * pitch; w.connect(wg); wg.connect(s.frequency);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + Math.min(0.12, d * 0.25)); g.gain.setValueAtTime(1, t + d * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     for (const [f0, f1, q, k] of [[K[3], K[4], 5, 1], [K[3] * 2.4, K[4] * 1.7, 7, 0.6], [2700, 2300, 5, 0.25]]) { const b = c.createBiquadFilter(), bg = c.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f0 * pitch, t); b.frequency.linearRampToValueAtTime(f1 * pitch, t + d * 0.5); b.frequency.linearRampToValueAtTime(f0 * pitch * 0.9, t + d); bg.gain.value = k * 1.6; s.connect(b); b.connect(bg); bg.connect(g); }
-    g.connect(o); this._noise(o, t, d * 0.8, 'bandpass', 1300 * pitch, 1.2, 0.22, 0.05); s.start(t); w.start(t); s.stop(t + d + 0.05); w.stop(t + d + 0.05);
+    g.connect(o); this._noise(o, t, d * 0.8, 'bandpass', 1300 * pitch, 1.2, 0.22, 0.05); s.start(t); w.start(t); s.stop(t + d + 0.05); w.stop(t + d + 0.05); this._until(o, t + d + 0.05);
   }
 
   weaponSwap() {

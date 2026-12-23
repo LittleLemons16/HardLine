@@ -4,6 +4,7 @@
 // instanced containers/crates, explosive barrels, props, colliders, minimap
 // rects and spawn points.
 import * as THREE from 'three';
+import { shapeProps } from './hitshapes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Ground, wornPaint } from './ground.js';
 
@@ -1407,11 +1408,13 @@ export class MapBuilder {
 
   // Tree with a thin trunk collider. kind: 'palm' | 'pine'
   tree(x, z, kind = 'pine', scale = 1, collide = true) {
+    let hx = x, hz = z;
     if (kind === 'palm') {
       const H = 7.4 * scale;
       // gently curved trunk with ringed leaf scars
       const segs = 7;
       let px = x, py = 0, pz = z;
+      hx = x + Math.sin(1.4 / 7 * 1.8 + (x + z) * 0.05) * 0.5 * scale; hz = z + 0.17 * scale; // where the leaning trunk is at chest height
       for (let i = 1; i <= segs; i++) {
         const t = i / segs;
         const nx = x + Math.sin(t * 1.8 + (x + z) * 0.05) * 0.6 * scale, nz = z + Math.cos(t * 1.3) * 0.22 * scale, ny = H * t;
@@ -1460,7 +1463,7 @@ export class MapBuilder {
         if (this.theme.snowCaps) whorl(r, y + 0.05 * scale, hh, i, 'snow', 0.8, 0.05 * scale);
       }
     }
-    if (collide) this.physics.addBox(x - 0.25, 0, z - 0.25, x + 0.25, 8 * scale, z + 0.25, { type: 'tree' });
+    if (collide) { const r = 0.23 * scale; this.physics.addBox(hx - r, 0, hz - r, hx + r, (kind === 'palm' ? 7.4 : 7.5) * scale, hz + r, { type: 'tree' }); }
     if (collide) this.rects.push({ minX: x - 0.3, minZ: z - 0.3, maxX: x + 0.3, maxZ: z + 0.3, h: 3, type: 'pillar' });
   }
 
@@ -1510,6 +1513,7 @@ export class MapBuilder {
 
   finish() {
     const group = this.group;
+    shapeProps(this.physics, [this.solids, this.decos]);
     this.finishGround();
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
@@ -1671,7 +1675,8 @@ export class MapBuilder {
       g.position.set(x, 0, z);
       g.rotation.y = Math.abs(Math.sin(x * 12.7 + z * 4.3 + bi)) * Math.PI * 2;
       group.add(g);
-      const box = this.physics.addBox(x - 0.38, 0, z - 0.38, x + 0.38, 1.2, z + 0.38, { type: 'barrel', dynamic: true });
+      const box = this.physics.addBox(x - 0.36, 0, z - 0.36, x + 0.36, 1.2, z + 0.36, { type: 'barrel', dynamic: true });
+      { const V = (a, b, c) => new THREE.Vector3(a, b, c), P = (a, c) => ({ min: V(x - a, 0, z - c), max: V(x + a, 1.2, z + c) }); box.parts = [P(0.4, 0.17), P(0.17, 0.4), P(0.3, 0.3)]; box.hull = P(0.4, 0.4); } // round, for bullets
       const barrel = { mesh: g, box, x, z, hp: 30, alive: true, respawn: 0 };
       box.barrel = barrel;
       barrels.push(barrel);

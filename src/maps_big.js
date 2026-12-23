@@ -90,7 +90,7 @@ export function car(k, x, z, alongZ = true, mat = 'carA', big = false) {
     const wreck = mat === 'burn' || mat === 'burnDark';
     const W = 2.5, L = 8.8, mil = wreck || mat === 'olive' || mat === 'oliveDark' || mat === 'paint';
     const hkey = wreck || mat === 'oliveDark' ? 'dark' : 'lampWarm';
-    addCollider(W, L, 3.05);
+    addCollider(W, mil ? L - 0.6 : L - 0.2, 3.05);
     const wheel = (side, az, r) => {
       const tx = side * (W / 2 - (mil ? 0.08 : 0.06));
       const t = new THREE.TorusGeometry(r - 0.16, 0.16, 8, 18); t.rotateY(Math.PI / 2); put(t, 'tire', tx, r, az);
