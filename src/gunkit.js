@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAT, std, box, cyl, vcyl, xcyl, ball, ring, tube } from './gunparts.js';
+import { SKIN_OPT, buildVolume, plateFor, skinFor } from './gunskin.js';
 import { buildOptic, buildMuzzle, buildLaser, buildLight, buildGrip, buildBipod, buildStock, dressBarrel } from './attachments.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -415,22 +416,50 @@ export class Kit {
 }
 
 // ---------------------------------------------------------------- finishing pass
-// Projects texture coordinates in gun space so surface grain keeps one scale,
-// tints edges (worn metal) and undersides, then merges meshes per moving part.
-const vcCache = new Map();
-function tinted(mat) {
-  if (!vcCache.has(mat)) { const m = mat.clone(); m.vertexColors = true; m.userData = { ...mat.userData, base: mat }; vcCache.set(mat, m); }
-  return vcCache.get(mat);
+// Merges meshes per moving part. Guns carried by others get plain projected textures.
+// Guns seen up close also keep every point's place on the finished gun, which the
+// surface shader (gunskin.js) uses for grain, wear, grime and corner shading.
+const volumes = new Map();
+function volumeFor(key, tris) {
+  let v = volumes.get(key); if (v) { volumes.delete(key); volumes.set(key, v); return v; }
+  v = buildVolume(tris, SKIN_OPT.low ? 260000 : 900000); volumes.set(key, v);
+  if (volumes.size > 8) { const [k, old] = volumes.entries().next().value; volumes.delete(k); old.tex.dispose(); }
+  return v;
 }
 const hash = (x, y, z) => { const s = Math.sin(x * 1271.3 + y * 3117.7 + z * 7457.1) * 43758.5; return s - Math.floor(s); };
 
-export function finishGun(root, camo, low) {
-  root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const m4 = new THREE.Matrix4(), local = new THREE.Matrix4(), nm = new THREE.Matrix3(), p = new THREE.Vector3(), n = new THREE.Vector3();
+export function finishGun(out, camo, low, id = '', key = '') {
+  const root = out.group; root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m4 = new THREE.Matrix4(), local = new THREE.Matrix4(), nm = new THREE.Matrix3(), p = new THREE.Vector3(), n = new THREE.Vector3(), tris = [], made = []; let back = 9;
+  const plain = (o, mt) => {
+    const tile = mt === camo ? [0.1, 0.1] : (mt.userData.wood ? [0.1, 0.24] : [mt.userData.tile || 0.09, mt.userData.tile || 0.09]), wood = !!mt.userData.wood, geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    const pos = geo.attributes.position, nor = geo.attributes.normal, cnt = pos.count, uv = new Float32Array(cnt * 2);
+    for (let i = 0; i < cnt; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(m4); n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z); let a, b;
+      if (ax >= ay && ax >= az) { a = p.y; b = p.z; } else if (ay >= az) { a = p.x + 0.37; b = p.z; } else { a = p.x + 0.71; b = p.y; }
+      if (wood) { uv[i * 2] = a / tile[0]; uv[i * 2 + 1] = b / tile[1]; } else { uv[i * 2] = b / tile[0]; uv[i * 2 + 1] = a / tile[1]; }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return geo;
+  };
+  const close = (o) => {
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, cnt = P.length / 3, G = new Float32Array(cnt * 4), Q = new Float32Array(cnt * 3), T = new Float32Array(cnt * 3), edge = o.userData.edge, flip = m4.determinant() < 0;
+    for (let i = 0; i < cnt; i++) {
+      const j = i * 3, mx = Math.max(Math.abs(N[j]), Math.abs(N[j + 1]), Math.abs(N[j + 2]));
+      p.set(P[j], P[j + 1], P[j + 2]).applyMatrix4(m4); n.set(N[j], N[j + 1], N[j + 2]).applyMatrix3(nm).normalize();
+      G[i * 4] = p.x; G[i * 4 + 1] = p.y; G[i * 4 + 2] = p.z; G[i * 4 + 3] = edge && mx < 0.93 ? 0.7 + 0.3 * hash(Math.round(p.z * 40), Math.round(p.y * 60), 3) : 0;
+      Q[j] = n.x; Q[j + 1] = n.y; Q[j + 2] = n.z; T[j] = p.x; T[j + 1] = p.y; T[j + 2] = p.z;
+    }
+    if (!flip) { T.fill = !!(o.userData.fill || o.geometry.parameters?.openEnded); tris.push(T); if (out.stock && !out.stockFixed) for (let q = o; q; q = q.parent) if (q === out.stock) { for (let i = 2; i < T.length; i += 3) if (T[i] < back) back = T[i]; break; } }
+    geo.setAttribute('gpos', new THREE.BufferAttribute(G, 4)); geo.setAttribute('gnor', new THREE.BufferAttribute(Q, 3));
+    return geo;
+  };
   const visit = (part) => {
-    const byMat = new Map(), kids = [], drop = [];
-    const partInv = new THREE.Matrix4().copy(part.matrixWorld).invert();
+    const byMat = new Map(), kids = [], drop = [], partInv = new THREE.Matrix4().copy(part.matrixWorld).invert();
     const walk = (o) => {
       for (const c of o.children) {
         if (c.userData.part) { kids.push(c); continue; }
@@ -445,38 +474,17 @@ export function finishGun(root, camo, low) {
     };
     walk(part);
     for (const [mt, list] of byMat) {
-      const wear = mt.userData.wear ?? 1, tile = mt === camo ? [0.1, 0.1] : (mt.userData.wood ? [0.1, 0.24] : [mt.userData.tile || 0.09, mt.userData.tile || 0.09]), wood = !!mt.userData.wood;
-      const geos = list.map((o) => {
-        const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
-        const pos = geo.attributes.position, nor = geo.attributes.normal, cnt = pos.count;
-        const uv = new Float32Array(cnt * 2), col = new Float32Array(cnt * 3);
-        m4.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m4);
-        const edge = o.userData.edge;
-        for (let i = 0; i < cnt; i++) {
-          n.fromBufferAttribute(nor, i);
-          const mx = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z));
-          p.fromBufferAttribute(pos, i).applyMatrix4(m4); n.applyMatrix3(nm).normalize();
-          const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-          let a, b;
-          if (ax >= ay && ax >= az) { a = p.y; b = p.z; } else if (ay >= az) { a = p.x + 0.37; b = p.z; } else { a = p.x + 0.71; b = p.y; }
-          if (wood) { uv[i * 2] = a / tile[0]; uv[i * 2 + 1] = b / tile[1]; } else { uv[i * 2] = b / tile[0]; uv[i * 2 + 1] = a / tile[1]; }
-          let c = 0.86 + 0.14 * n.y + 0.05 * hash(Math.round(p.x * 90), Math.round(p.y * 90), Math.round(p.z * 60));
-          if (edge && mx < 0.93) c *= 1 + wear * (0.45 + 0.7 * hash(Math.round(p.z * 40), Math.round(p.y * 60), 3));
-          col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
-        }
-        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        if (!low) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        geo.applyMatrix4(local.multiplyMatrices(partInv, o.matrixWorld));
-        return geo;
-      });
-      const merged = mergeGeometries(geos, false);
-      geos.forEach((q) => q.dispose());
-      const mesh = new THREE.Mesh(merged, low ? mt : tinted(mt));
-      part.add(mesh);
+      const skin = !low && mt.userData.skin;
+      const geos = list.map((o) => { m4.multiplyMatrices(inv, o.matrixWorld); nm.getNormalMatrix(m4); const geo = skin ? close(o) : plain(o, mt); geo.applyMatrix4(local.multiplyMatrices(partInv, o.matrixWorld)); return geo; });
+      const merged = mergeGeometries(geos, false); geos.forEach((q) => q.dispose());
+      const mesh = new THREE.Mesh(merged, mt); part.add(mesh); if (skin) made.push(mesh);
     }
     for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
     kids.forEach(visit);
   };
   visit(root);
+  if (low || !made.length) return;
+  // one copy of each finish for this gun, all reading the same voxel copy of its shape
+  const vol = volumeFor(key, tris), plate = plateFor(id, tris, out.rightGrip), mats = new Map(), muzzle = out.muzzle.position.z, open = out.skinOpen = new THREE.Vector2(0, back);
+  for (const mesh of made) { const b = mesh.material; if (!mats.has(b)) mats.set(b, skinFor(b, { vol, plate, muzzle, open })); mesh.material = mats.get(b); mesh.castShadow = mesh.receiveShadow = true; }
 }

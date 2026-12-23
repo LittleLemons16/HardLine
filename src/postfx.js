@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -80,6 +81,16 @@ const GradeShader = {
     }`
 };
 
+// Draws the gun and arms over the finished scene, before bloom and grading, so they get
+// the same smoothing, glow and colour as everything else.
+class GunPass extends Pass {
+  constructor() { super(); this.needsSwap = false; this.enabled = false; this.scene = this.camera = null; }
+  render(renderer, writeBuffer, readBuffer) {
+    const clear = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(readBuffer); renderer.clearDepth();
+    renderer.shadowMap.needsUpdate = true; renderer.render(this.scene, this.camera); renderer.autoClear = clear;
+  }
+}
+
 export class PostFX {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
@@ -100,6 +111,8 @@ export class PostFX {
 
     this.gtao = null; // made on demand by setOptions
 
+    this.gun = new GunPass(); this.composer.addPass(this.gun);
+
     // Bloom picks up the sun, lamps, muzzle flashes and explosions.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.62, 0.92);
     this.composer.addPass(this.bloom);
@@ -113,6 +126,8 @@ export class PostFX {
 
     this.setSize(window.innerWidth, window.innerHeight);
   }
+
+  setGun(scene, camera) { this.gun.scene = scene; this.gun.camera = camera; }
 
   setSize(width, height) {
     const pr = this.renderer.getPixelRatio();

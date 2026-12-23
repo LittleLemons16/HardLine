@@ -2,7 +2,7 @@
 // picker and a rotating 3D preview rendered by its own small renderer.
 import { unlockLevel, unlockKills } from './progression.js';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { studioEnv, studioLights } from './gunlight.js';
 import {
   GUNS, CATEGORIES, SLOTS, ATTACHMENTS, CAMOS, MAX_ATTACHMENTS, STAT_LABELS,
   slotOptions, slotDefault, defaultBuild, attachmentCount, computeStats, ttkMs
@@ -309,20 +309,12 @@ export class Gunsmith {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.25;
+    r.toneMappingExposure = 1.28;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.renderer = r;
     this.scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(r);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.25;
-    pmrem.dispose();
-    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x3a3530, 1.4));
-    const key = new THREE.DirectionalLight(0xfff2dc, 2.4);
-    key.position.set(1.5, 2, 2);
-    this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9fb8d8, 1.4);
-    rim.position.set(-2, 1, -2);
-    this.scene.add(rim);
+    this.scene.environment = studioEnv(r);
+    studioLights(this.scene);
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
     this.pivot = new THREE.Group();
     this.scene.add(this.pivot);

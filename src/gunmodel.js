@@ -7,17 +7,25 @@ import { RECIPES2 } from './gunrecipes2.js';
 import { std, MAT, finishMat, muzzleFlash } from './gunparts.js';
 import { Arms } from './hands.js';
 import { Kit, finishGun } from './gunkit.js';
+import { camoSkin, warpField } from './gunskin.js';
 import { RECIPES } from './gunrecipes.js';
 
 export { MAT };
 
 // ---------------------------------------------------------------- camo textures
 const camoCache = new Map();
+// printed army patterns: shapes get the uneven, ragged outline of a real screen print
+const ORGANIC = new Set(['blobs', 'dots', 'splinter', 'stripes', 'topo']);
+function ragged(d, R, seed) {
+  const src = d.slice(), [u, v] = warpField(R, seed);
+  for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) { const i = y * R + x, a = (((y + Math.round(v[i])) & (R - 1)) * R + ((x + Math.round(u[i])) & (R - 1))) * 4; d[i * 4] = src[a]; d[i * 4 + 1] = src[a + 1]; d[i * 4 + 2] = src[a + 2]; }
+}
 function camoTexture(c, seed = 1) {
-  const S = 256;
+  // drawn in units of 256, at twice that resolution
+  const S = 256, R = 512;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d');
+  cv.width = cv.height = R;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.scale(2, 2);
   const col = c.colors;
   let st = seed * 2654435761 >>> 0;
   const rnd = () => { st = (st + 0x6D2B79F5) >>> 0; let t = st; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -120,7 +128,8 @@ function camoTexture(c, seed = 1) {
     for (let y = 0; y < S; y += cs) for (let x = 0; x < S; x += cs) if (((x + y) / cs) & 1) { g.fillStyle = col[1]; g.fillRect(x, y, cs, cs); }
   }
   // finishing: fine grain + soft vignette banding so large flat areas read as painted metal / cerakote
-  const img = g.getImageData(0, 0, S, S), d = img.data;
+  const img = g.getImageData(0, 0, R, R), d = img.data;
+  if (ORGANIC.has(p)) ragged(d, R, seed);
   const gr = c.grain ?? 14;
   for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * gr; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(img, 0, 0);
@@ -142,6 +151,7 @@ export function camoMat(id) {
     mat = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: c.bump ?? 0.35, metalness: c.metal ?? 0.15, roughness: c.rough ?? 0.7, envMapIntensity: c.metal > 0.5 ? 1.3 : 1 });
     if (c.glow) { mat.emissive = new THREE.Color(c.glow); mat.emissiveMap = map; mat.emissiveIntensity = 0.5; if (c.shine) { mat.userData.glow = mat.emissiveIntensity = c.shine; map.wrapS = map.wrapT = THREE.RepeatWrapping; } }
   }
+  mat.userData.skin = c.pattern === 'solid' ? { ...camoSkin(c, null), color: mat.color.getHex() } : camoSkin(c, mat.map);
   camoCache.set(id, mat);
   return mat;
 }
@@ -151,7 +161,7 @@ export function camoMat(id) {
 export function buildGunModel(gun, build, opts = {}) {
   const camo = build.camo && build.camo !== 'none' ? camoMat(build.camo) : null;
   const fin = gun.model.finish;
-  const M = { body: camo || finishMat(fin.body), furn: camo || finishMat(fin.furn) };
+  const M = { body: camo || finishMat(fin.body, true), furn: camo || finishMat(fin.furn) };
   const out = {
     group: new THREE.Group(), muzzle: new THREE.Object3D(), mag: null, magAnim: 'drop', magIdleVisible: true, magLen: 0.15, magGrab: [0, -0.08, 0],
     bolt: null, stock: null, stockFixed: false, pump: null, slide: null, slideTravel: 0, charge: null, portBolt: null, trigger: null, hammer: null,
@@ -165,7 +175,7 @@ export function buildGunModel(gun, build, opts = {}) {
   out.group.add(out.muzzle);
   out.magHomeRot.copy(out.mag.rotation);
   out.mag.visible = out.magIdleVisible;
-  finishGun(out.group, camo, !!opts.low);
+  finishGun(out, camo, !!opts.low, gun.id, gun.id + JSON.stringify(att));
   out.magRounds = out.mag.children.filter((c) => { const b = c.material?.userData.base || c.material; return b === MAT.brass || b === MAT.copper; });
   out.magInGrip = Math.abs(out.mag.position.z - out.rightGrip[2]) < 0.035 && out.magIdleVisible;
   if (opts.arms !== false) out.arms = new Arms(out, gun.id + JSON.stringify(att), gun.cat === 'pistol');

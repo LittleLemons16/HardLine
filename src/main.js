@@ -32,7 +32,7 @@ import { QuickChat } from './quickchat.js';
 import { Rain, lookOf, lookName, sightOf } from './weather.js';
 import { Challenges } from './challenges.js';
 import { Profile, DEFAULT_PERKS, PERKS, unlockLevel } from './progression.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GunLight } from './gunlight.js';
 
 const SETTINGS_KEY = 'hardline.settings.v1';
 
@@ -164,12 +164,8 @@ class Game {
     this.postfx = new PostFX(renderer, this.scene, this.camera);
     this.worldTime = 0;
 
-    // Studio lighting for the first-person weapon (no external HDR files).
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.vmScene.environment = envTex;
-    this.vmScene.environmentIntensity = 0.72;
-    pmrem.dispose();
+    // The gun in your hands is lit by the map around you (gunlight.js).
+    this.gunLight = new GunLight(this, this.vmScene); this.postfx.setGun(this.vmScene, this.vmCamera);
 
     // ---------- systems ----------
     this.physics = new Physics();
@@ -439,6 +435,7 @@ class Game {
     this.scene.environmentIntensity = th.envInt ?? 0.75;
 
     if (this.postfx) this.postfx.setTheme(th);
+    this.gunLight.setTheme(th);
 
     const big = this.map && this.map.bounds && this.map.bounds.maxZ > 60;
     const sc = this.sun.shadow.camera, r = big ? 44 : 42;
@@ -462,18 +459,6 @@ class Game {
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
-
-    // Weapon studio: soft sky fill, warm key, cool rim and a low bounce.
-    this.vmScene.add(new THREE.HemisphereLight(0xcfe0f2, 0x3d3428, 0.78));
-    const key = new THREE.DirectionalLight(0xfff0d8, 2.15);
-    key.position.set(1.4, 2.4, 1.2);
-    this.vmScene.add(key);
-    const rim = new THREE.DirectionalLight(0x8fb6e6, 1.1);
-    rim.position.set(-2.2, 0.8, -0.8);
-    this.vmScene.add(rim);
-    const bounce = new THREE.DirectionalLight(0xffb877, 0.42);
-    bounce.position.set(-0.4, -1.5, 0.6);
-    this.vmScene.add(bounce);
   }
 
   onResize() {
@@ -1102,17 +1087,16 @@ class Game {
     soldierDetail(this.camera);
     // the scene is drawn more than once a frame, its shadows only need drawing once (every other frame on light settings)
     r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !this.quality.low || (this.frameNo = (this.frameNo || 0) + 1) % 2 === 0;
+    const gun = (this.state === 'playing' || this.state === 'paused') && this.player.alive && !this.weapons.scoped;
+    if (gun) this.gunLight.update(this.lastDt || 1 / 60, this.camera);
     if (this.postfx) {
+      this.postfx.gun.enabled = gun;
       this.postfx.grade.uniforms.uTime.value = this.worldTime;
       this.postfx.render();
     } else {
       r.clear();
       r.render(this.scene, this.camera);
-    }
-    if ((this.state === 'playing' || this.state === 'paused') && this.player.alive && !this.weapons.scoped) {
-      r.setRenderTarget(null);
-      r.clearDepth();
-      r.render(this.vmScene, this.vmCamera);
+      if (gun) { r.clearDepth(); r.render(this.vmScene, this.vmCamera); }
     }
   }
 }

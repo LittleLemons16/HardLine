@@ -1,5 +1,7 @@
 // Graphics options: presets, and applying them to the running game without a reload.
 // Values live in the settings as gfx* keys. They belong to the device, so they are never cloud-saved.
+import { SKIN_OPT } from './gunskin.js';
+
 export const GFX_PRESETS = {
   low: { gfxScale: 0.7, gfxShadows: 'off', gfxAO: false, gfxAA: '0', gfxBloom: 0.5, gfxWorld: 'low', gfxSharpen: 0, gfxGrain: false },
   medium: { gfxScale: 1, gfxShadows: 'low', gfxAO: false, gfxAA: '0', gfxBloom: 0.7, gfxWorld: 'low', gfxSharpen: 0, gfxGrain: false },
@@ -28,10 +30,10 @@ export function applyGraphics(game) {
     sun.shadow.mapSize.set(size, size);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
-  game.postfx.setOptions(s);
+  game.postfx.setOptions(s); game.gunLight.quality(size > 1024 && !game.isMobileDevice);
   if (Math.abs(r.getPixelRatio() - pixelRatio(s, game.isMobileDevice)) > 1e-3) game.onResize();
   // ground, litter and weather are built with the map: swap them at once in the menu, otherwise next match
-  const low = s.gfxWorld === 'low';
+  const low = s.gfxWorld === 'low'; SKIN_OPT.low = low;
   if (game.quality.low !== low) { game.quality.low = low; game.mapStale = true; }
   if (game.mapStale && game.state === 'menu') game.loadMap(game.map.id);
 }

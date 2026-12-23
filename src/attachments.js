@@ -44,7 +44,7 @@ function turn(k, prof, mat, x, y, z, o = {}) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   if (o.knurl) g.computeVertexNormals();
   if (o.axis === Y) g.rotateX(-Math.PI / 2); else if (o.axis === X) g.rotateY(Math.PI / 2);
-  const mesh = new THREE.Mesh(g, mat); mesh.position.set(x, y, z); k.p.add(mesh); return mesh;
+  const mesh = new THREE.Mesh(g, mat); mesh.position.set(x, y, z); mesh.userData.fill = !arc; k.p.add(mesh); return mesh;
 }
 // plain pipe with small chamfers
 const pipe = (z0, z1, ro, ri, c = 0.0007) => [[z0, ro - c], [z0 + c, ro], [z1 - c, ro], [z1, ro - c], [z1, ri], [z0, ri]];

@@ -2,6 +2,7 @@
 // procedural surface textures, hands, optics, muzzle devices and magazines.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { SKINS } from './gunskin.js';
 
 // ---------------------------------------------------------------- textures
 function makeTex(size, draw, srgb = false) {
@@ -212,6 +213,8 @@ Object.assign(MAT, {
 for (const m of ['metal', 'dark', 'blued', 'parked']) MAT[m].userData.wear = 1.7;
 for (const m of ['steel', 'alu']) MAT[m].userData.wear = 0.5;
 MAT.tubeSide = std(0x17181a, 0.55, 0.52, { side: THREE.DoubleSide, envMapIntensity: 0.6 });
+// the close-up version of each material (gunskin.js); the plain one above is for guns seen from afar
+for (const [k, m] of Object.entries(MAT)) if (SKINS[k]) m.userData.skin = SKINS[k];
 
 const worn = (m, wear) => { m.userData.wear = wear; return m; };
 const woodFin = (tint, rough = 0.5) => { const m = new THREE.MeshPhysicalMaterial({ color: tint, map: tex('woodMap'), normalMap: normalFrom('woodBump', 0.4), roughnessMap: roughFrom('woodBump', 0.8, 0.3), roughness: rough, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.32, envMapIntensity: 0.9 }); m.userData.wood = true; m.userData.wear = 0.25; return m; };
@@ -231,10 +234,12 @@ export const FINISH = {
   chrome: () => worn(new THREE.MeshPhysicalMaterial({ color: 0x8b9096, metalness: 1, roughness: 0.2, normalMap: normalFrom('parker', 0.05), clearcoat: 0.4, clearcoatRoughness: 0.1, envMapIntensity: 1.15 }), 0.3),
   nickel: () => worn(new THREE.MeshPhysicalMaterial({ color: 0x74787d, metalness: 0.95, roughness: 0.32, normalMap: normalFrom('parker', 0.06), clearcoat: 0.25, clearcoatRoughness: 0.2, envMapIntensity: 1.1 }), 0.35)
 };
+// body: the metal receiver, where a coloured finish is paint over metal instead of moulded plastic
 const finishCache = new Map();
-export function finishMat(key) {
-  if (!finishCache.has(key)) finishCache.set(key, (FINISH[key] || FINISH.polymer)());
-  return finishCache.get(key);
+export function finishMat(key, body = false) {
+  const k = body && SKINS[key + 'M'] ? key + 'M' : key;
+  if (!finishCache.has(k)) { const m = (FINISH[key] || FINISH.polymer)(); m.userData.skin = SKINS[k] || SKINS.polymer; finishCache.set(k, m); }
+  return finishCache.get(k);
 }
 
 // ---------------------------------------------------------------- primitives
