@@ -80,6 +80,7 @@ export class Controls {
     document.addEventListener('mousemove', (e) => {
       if (!this.active || this.touchMode) return;
       if (!this.locked) return;
+      if (this.spike(e.movementX || 0, e.movementY || 0)) return;
       this.lookDX += e.movementX || 0;
       this.lookDY += e.movementY || 0;
     });
@@ -104,13 +105,23 @@ export class Controls {
     }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
-      if (this.locked) this.wasLocked = true;
+      if (this.locked) { this.wasLocked = true; this.lockedAt = performance.now(); this.pace = 0; }
       if (!this.locked && this.wasLocked && this.game.state === 'playing' && !this.touchMode) {
         this.mouseFire = false; this.mouseAds = false; this.keys.clear();
         this.game.pause();
       }
     });
     document.addEventListener('pointerlockerror', () => { this.locked = false; });
+  }
+
+  // Browsers now and then report one huge mouse movement that never happened, which throws the view to one side.
+  // A real fast turn builds up over several reports, so a lone leap is thrown away.
+  spike(x, y) {
+    const m = Math.hypot(x, y);
+    if (performance.now() - (this.lockedAt || 0) < 60) return true;
+    if (m > 250 && m > (this.pace || 0) * 4 + 100) { this.pace = m / 3; return true; } // a second big one right after is a real flick
+    this.pace = (this.pace || 0) * 0.6 + m * 0.4;
+    return false;
   }
 
   requestLock() {
