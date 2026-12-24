@@ -19,7 +19,7 @@ export function openSpot(g, x, z, reach = 9, room = 2.2) {
 const homeZ = (g, team) => g.map.bounds.maxZ * 0.72 * ((team === 'blue') !== (g.online && g.net.mySide() === 1) ? 1 : -1);
 const nameOf = (o) => (o.isPlayer ? 'You' : o.name);
 
-class Objective {
+export class Objective {
   constructor(game, group) { this.game = game; this.group = new THREE.Group(); group.add(this.group); this.prompt = ''; this.jobT = 0; this.jobs = new Map(); }
   get people() { return [this.game.player, ...this.game.ai.bots]; }
   side(team) { return this.people.filter((o) => (o.isPlayer ? 'blue' : o.team) === team); }
@@ -28,7 +28,7 @@ class Objective {
   score(team, n = 1) { const g = this.game; if (g.endTimer > 0) return; if (team === 'blue') g.teamScore += n; else g.enemyScore += n; g.hud.setScore(g.teamScore, g.enemyScore, g.limit); if ((g.teamScore >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 2; }
   near(list, p) { let b = null, bd = Infinity; for (const o of list) { const d = flat(o.pos, p); if (d < bd) { bd = d; b = o; } } return b; }
   reward(label, xp) { const g = this.game; if (xp >= 150) g.challenges.note('obj'); g.hud.medal(label, xp); g.awardXp(xp); g.stats.score += xp; }
-  clear() { this.group.parent?.remove(this.group); this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.game.hud.setUse('', -1); }
+  clear() { this.group.parent?.remove(this.group); this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map && o.material.map.isCanvasTexture && o.material.map.own) o.material.map.dispose(); o.material.dispose(); } }); this.game.hud.setUse('', -1); }
 }
 
 // ---------------------------------------------------------------- capture the flag

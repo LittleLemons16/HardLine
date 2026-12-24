@@ -506,6 +506,7 @@ export class WeaponManager {
         } else if (res.kind === 'world') {
           this.worldImpact(d, res.hit, damageAt(d, res.hit.t), impacts < 4);
         }
+        if (game.wild.boom && i === 0 && res.kind !== 'none') game.wild.bullet(this._end.clone(), null);
         impacts++;
         if (showTracer && i < 3) game.effects.tracer(this._muzzleWorld, this._end, tracerColor, 420, 3);
       }
@@ -521,6 +522,7 @@ export class WeaponManager {
         this.worldImpact(d, res.hit, d.damage);
       }
       if (d.onShot) d.onShot(); const zm = game.modes.obj; if (zm && zm.onBullet) zm.onBullet(this._origin, this._dir, this._end);
+      if (game.wild.boom && res.kind !== 'none') game.wild.bullet(this._end.clone(), res.kind === 'bot' ? res.hit.bot : null);
       if (d.onHit) d.onHit(this._end, res.kind === 'bot' ? res.hit.bot : null);
       if (showTracer) game.effects.tracer(this._muzzleWorld, this._end, tracerColor, 480, d.bolt ? 9 : 5);
     }
@@ -579,6 +581,7 @@ export class WeaponManager {
 
   applyBotHit(bot, dmg, headshot, point, dist, d) {
     const game = this.game;
+    if (bot.weak) dmg = bot.weak(dmg, point, this._origin);
     const killed = bot.takeDamage(dmg, headshot, d, this._origin);
     game.stats.hits++;
     game.hud.hit(killed, headshot);

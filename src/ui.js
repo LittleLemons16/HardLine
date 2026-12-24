@@ -5,7 +5,9 @@ import { MODES, MODE_ORDER, ONLINE_MODES } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
 import { DEFAULT_SETTINGS } from './main.js';
-import { renderCareer, renderBoard } from './career.js';
+import { renderCareer, renderBoard, renderDaily, dailyRows } from './career.js';
+import { WILD, wildFor } from './wildcards.js';
+import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { Gunsmith } from './gunsmith.js';
@@ -33,8 +35,8 @@ function setHTML(el, html) {
 const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><small>${note}</small></span></button>`;
 
 // What the score in a mode is made of, and how much of it wins.
-const goals = (modes, id) => (id === 'gungame' ? [] : [...new Set((MODES[id].limits ? [20, 30, 50] : [10, 20, 30, 50]))].map((n) => [n, goalText(modes, id, n)]));
-const goalText = (modes, id, n) => `${modes.limitFor(id, n)} ${MODES[id].of || (id === 'hardpoint' ? 'points' : id === 'kc' ? 'tags' : 'kills')}`;
+const goals = (modes, id) => (id === 'gungame' ? [] : [...new Set((MODES[id].limits || MODES[id].aims ? [20, 30, 50] : [10, 20, 30, 50]))].map((n) => [n, goalText(modes, id, n)]));
+const goalText = (modes, id, n) => MODES[id].aims ? MODES[id].aims[n <= 20 ? 0 : n <= 30 ? 1 : 2] : `${modes.limitFor(id, n)} ${MODES[id].of || (id === 'hardpoint' ? 'points' : id === 'kc' ? 'tags' : 'kills')}`;
 
 const pct = (v) => Math.round(v * 100) + '%';
 const num1 = (v) => v.toFixed(1);
@@ -90,6 +92,7 @@ const SETTINGS_SCHEMA = [
   { group: 'HUD', key: 'hudScale', label: 'HUD size', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct, note: 'The game picks the right size for your screen. This makes it bigger or smaller.' },
   { group: 'HUD', key: 'showMinimap', label: 'Minimap', type: 'toggle' },
   { group: 'HUD', key: 'showKillfeed', label: 'Kill feed', type: 'toggle' },
+  { group: 'HUD', key: 'finalCam', label: 'Last kill replay', type: 'toggle', note: 'Every match ends with the last kill in slow motion.' },
   { group: 'HUD', key: 'killCam', label: 'Kill cam', type: 'toggle', note: 'After you die, see it from the view of whoever got you.' },
   { group: 'HUD', key: 'showNames', label: 'Teammate names', type: 'toggle' },
   { group: 'HUD', key: 'damageNumbers', label: 'Damage numbers', type: 'toggle' },
@@ -125,6 +128,7 @@ export class UI {
 
     // title
     on('ts-single', () => this.showMenu('play'));
+    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily'));
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
     on('btn-guns', () => this.gunsmith.open(0));
@@ -248,7 +252,7 @@ export class UI {
 
   // Zombies has its own map and rules, so most of the match options go away.
   aloneMode(on) {
-    for (const id of ['opt-score', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
+    for (const id of ['opt-score', 'opt-wild', 'wild-note', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
     $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
   }
   zombieOptions(m, pick) {
@@ -359,11 +363,12 @@ export class UI {
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
       const m = MODES[s.mode] || MODES.tdm; this.aloneMode(!!m.alone); if (m.alone) { this.zombieOptions(m, pick); return; }
-      this.seg($('opt-score'), [20, 30, 50].map((v, i) => [v, m.limits ? `${m.limits[i]} ${m.of}` : String(v)]), s.scoreLimit, pick('scoreLimit', true));
+      this.seg($('opt-score'), [20, 30, 50].map((v, i) => [v, m.aims ? m.aims[i] : m.limits ? `${m.limits[i]} ${m.of}` : String(v)]), s.scoreLimit, pick('scoreLimit', true));
       const n = Math.min(s.teamSize, MAP_INFO[s.map].max);
-      $('mode-desc').textContent = m.desc;
+      $('mode-desc').textContent = m.desc; const cards = [...wildFor(s.mode).map((id) => [id, id === 'none' ? 'Off' : WILD[id].name]), ['luck', 'Surprise me']], wild = cards.some(([id]) => id === s.wild) ? s.wild : 'none';
+      this.seg($('opt-wild'), cards, wild, pick('wild')); $('wild-note').textContent = wild === 'luck' ? 'A different silly rule every match.' : wild === 'none' ? 'Add one silly rule to the match.' : WILD[wild].desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
-      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
+      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${wild === 'none' ? '' : ` · <em class="wc">${wild === 'luck' ? 'Surprise card' : WILD[wild].name}</em>`}${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
       this.diffNote($('diff-note'), s.difficulty);
       this.seg($('opt-time'), TIMES, s.time, pick('time')); this.seg($('opt-sky'), SKIES, s.sky, pick('sky'));
       const sizes = sizesFor(s.map);
@@ -472,7 +477,7 @@ export class UI {
     const s = this.game.settings;
     for (const item of SETTINGS_SCHEMA) if (item.key && item.key !== 'unlockAll' && item.key in DEFAULT_SETTINGS) s[item.key] = DEFAULT_SETTINGS[item.key];
     usePreset(s, 'auto', this.game.isMobileDevice);
-    s.hudPreset = 'thumbs';
+    s.hudPreset = DEFAULT_SETTINGS.hudPreset;
     this.game.applySettings();
     this.renderSettings(container);
     this.updateHudToggleLabel();
@@ -621,6 +626,8 @@ export class UI {
     this.menu.querySelector('.mbody').scrollTop = 0;
     if (t === 'settings') this.renderSettings($('menu-settings'));
     if (t === 'lobby') this.openLobby(auto);
+    if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
+    if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
     if (t === 'career') { this.pzAsk = false; renderCareer(this, $('tab-career')); }
     if (t === 'social' || t === 'account') { this.renderSocial(); if (t === 'social' && this.game.account) this.game.account.loadProfiles(); }
   }
@@ -782,6 +789,7 @@ export class UI {
         ? `<span>Skill rank</span><b class="sk sk${sk.rank}">${skillLabel(sk.rank)}</b><p>You play best against ${skillLabel(sk.rank)} bots. Everyone can see this rank on your profile. ${sk.rank < 3 ? 'Play well and it goes up.' : 'This is the highest rank.'}</p>`
         : `<span>Skill rank</span><b class="sk">Not ranked yet</b><p>Finish ${PLACEMENT - sk.games} more match${PLACEMENT - sk.games === 1 ? '' : 'es'} against bots to get your rank.</p>`);
     }
+    if (this.showing('daily')) renderDaily(this, $('tab-daily'));
     if (this.showing('social')) {
       setHTML($('fr-requests'), a.incoming.map((r) => `<div class="fr-row req"><b>${esc(r.fromName || 'Player')}</b><button class="primary-btn" data-act="accept" data-id="${esc(r.id)}">Accept</button><button class="ghost-btn" data-act="decline" data-id="${esc(r.id)}">Decline</button></div>`).join(''));
       setHTML($('fr-list'), this.friendRows(false) || `<div class="fr-empty">${a.cloudAvailable ? 'No friends yet. Search for their name to add them.' : a.loaded ? 'Can\'t connect right now. Check your internet and reload.' : 'Loading…'}</div>`);
@@ -815,6 +823,7 @@ export class UI {
     this.onEnter('on-chat-in', send);
     net.onChange = () => { this.updateChip(); if (this.showing('lobby')) this.renderOnline(); this.renderVote(); };
     net.onVote = () => this.renderVote();
+    for (const id of ['go-vote', 'on-wild']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b) { this.click(); const me = net.me(); net.setPresence({ wv: me && me.presence.wv === b.dataset.card ? '' : b.dataset.card }); this.renderVote(); } });
     for (const id of ['go-vote', 'on-vote']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-val]'); if (b) { this.click(); net.vote.pick(b.dataset.val); this.renderVote(); } });
   }
 
@@ -822,7 +831,14 @@ export class UI {
   renderVote() {
     const net = this.game.net, v = net.vote, here = !!net.room && !net.inMatch && this.game.state !== 'playing', mine = v.mine;
     const html = !here ? '' : v.active ? `<h2>Vote for the next map <span class="note">${v.left} s</span></h2><div class="vote-row">${v.maps.map((id) => { const who = v.votes(id); return `<button class="map-card${id === mine ? ' selected' : ''}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><em>${who.length ? who.map((n) => `<i>${esc(n)}</i>`).join('') : 'No votes yet'}</em></span></button>`; }).join('')}</div>` : v.winner && MAPS[v.winner] ? `<p class="vote-won">Next map: <b>${MAPS[v.winner].name}</b></p>` : '';
-    for (const id of ['go-vote', 'on-vote']) { setHTML($(id), html); $(id).classList.toggle('gone', !html); }
+    const rules = here && !net.undead ? this.wildVote() : ''; setHTML($('on-wild'), rules); $('on-wild').classList.toggle('gone', !rules); setHTML($('go-vote'), html + rules); $('go-vote').classList.toggle('gone', !(html + rules));
+    for (const id of ['on-vote']) { setHTML($(id), html); $(id).classList.toggle('gone', !html); }
+  }
+
+  // Everyone in the room can vote for the next match's wild card.
+  wildVote() {
+    const net = this.game.net, h = net.host(), gm = (h && h.presence.gm) || 'tdm', c = net.wildCount(), me = net.me(), mine = (me && me.presence.wv) || '', top = net.wildPick();
+    return `<h2>Wild card <span class="note">${mine ? 'tap again to take your vote back' : 'everyone can vote'}</span></h2><div class="wild-row">${wildFor(gm).map((id) => `<button class="wild-card${id === mine ? ' selected' : ''}${top.includes(id) && c[id] ? ' top' : ''}" data-card="${id}" title="${WILD[id].desc}"><i>${WILD[id].icon}</i><b>${WILD[id].name}</b><em>${c[id] ? `${c[id]} vote${c[id] > 1 ? 's' : ''}` : ''}</em></button>`).join('')}</div>${mine ? `<p class="hint">${WILD[mine].desc}</p>` : ''}`;
   }
 
   playerName() {
@@ -895,13 +911,13 @@ export class UI {
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
-      const aims = goals(this.game.modes, gm); $('on-limit-box').classList.toggle('gone', !aims.length); this.seg($('on-limit'), aims, aims.some(([n]) => n === limit) ? limit : 20, (v) => set({ limit: +v }));
+      const aims = goals(this.game.modes, gm); $('on-limit-box').classList.toggle('gone', !aims.length); $('on-limit-box').firstElementChild.textContent = MODES[gm].aims ? 'Match length' : 'First team to'; this.seg($('on-limit'), aims, aims.some(([n]) => n === limit) ? limit : 20, (v) => set({ limit: +v }));
       this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
       this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
       this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
-      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>First team to <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar
@@ -996,6 +1012,11 @@ export class UI {
     $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
     if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div>`;
 
+    const day = g.dailyResult; if (day) {
+      const p = dailyPlan(), rows = dailyBoard(g); $('go-title').textContent = day.medal ? `${MEDALS[day.medal]} medal` : 'No medal yet'; $('go-title').className = day.medal ? 'win' : 'lose'; $('go-reason').textContent = `${reason}. ${p.text.split('.')[0]} with the ${GUNS[p.gun].name} on ${g.map.name}.`;
+      $('go-score').innerHTML = `<div class="gs-blue"><b>${day.score.toLocaleString()}</b><span>${p.unit}</span></div><div class="gs-red"><b>${Math.max(0, ...rows.filter((q) => q.me).map((q) => q.score)).toLocaleString()}</b><span>${day.record ? 'New best!' : 'Your best today'}</span></div>`;
+    }
+
     // level bar: runs from where you started the match to where you are now
     const up = r.levelAfter > r.levelBefore, from = !up && r.xpBefore.need ? r.xpBefore.into / r.xpBefore.need : 0, to = lv.need ? lv.into / lv.need : 1, gained = r.bonus + Math.max(0, r.killXp);
     $('go-level').innerHTML = `<div class="gl-num">${lv.level}</div><div class="gl-mid"><div class="gl-line"><b>${up ? `Level up! ${r.levelBefore} to ${r.levelAfter}` : `Level ${lv.level}`}</b><span>${r.practice ? 'No XP: practice match' : `+${gained.toLocaleString()} XP`}</span></div>
@@ -1013,7 +1034,7 @@ export class UI {
     $('go-xp').innerHTML = bits.join('');
 
     const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
-    $('go-board').innerHTML = zm ? `<table class="blue"><tr><th>${zm.team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>K</th><th>Downs</th></tr>${zm.team.slice().sort((a, b) => b.k - a.k).map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.pts === null ? '' : p.pts.toLocaleString()}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>` : list('blue', 'Your team') + list('red', 'Enemy'); $('go-board').classList.toggle('one', !!zm);
+    $('go-board').innerHTML = zm ? `<table class="blue"><tr><th>${zm.team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>K</th><th>Downs</th></tr>${zm.team.slice().sort((a, b) => b.k - a.k).map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.pts === null ? '' : p.pts.toLocaleString()}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>` : list('blue', 'Your team') + list('red', 'Enemy'); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again'; this.renderVote();
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }

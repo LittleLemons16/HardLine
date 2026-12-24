@@ -1,5 +1,8 @@
 // The Career page: challenges, prestige and your numbers. Also the friends leaderboard.
 import { GUNS } from './weapondata.js';
+import { plan, record, board, msLeft, MEDALS, MEDAL_XP } from './daily.js';
+import { WILD } from './wildcards.js';
+import { MAP_NAMES } from './mapinfo.js';
 import { MAX_LEVEL, MAX_PRESTIGE, rankName, prestigeBadge, favouriteGun, kdOf } from './progression.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +28,19 @@ export function renderCareer(ui, el) {
 }
 
 const BOARDS = { xp: ['Level', (p) => (p.prestige || 0) * 1e3 + (p.level || 0), (p) => `${prestigeBadge(p.prestige)} ${num(p.level || 1)}`], kills: ['Kills', (p) => p.kills, (p) => num(p.kills)], kd: ['K/D', (p) => p.kd, (p) => (+p.kd || 0).toFixed(2)], acc: ['Accuracy', (p) => p.acc, (p) => (p.acc ? p.acc + '%' : '0%')], zm: ['Zombies', (p) => p.zm, (p) => 'Round ' + num(p.zm)] };
+// Today's challenge: what it is, what it takes, how you did, and how your friends did.
+export function renderDaily(ui, el) {
+  const g = ui.game, p = plan(), r = record(g.profile), rows = board(g), left_ = msLeft(), h = Math.floor(left_ / 36e5), m = Math.floor((left_ % 36e5) / 6e4), a = g.account;
+  const html = `<div class="dc panel" style="--pic:url(maps/${p.map}.jpg)"><div class="dc-main"><span class="dc-day">Daily challenge <em>new one in ${h ? `${h} h ` : ''}${m} min</em></span><h1>${p.text}</h1>
+      <div class="dc-kit"><span><small>Gun</small><b>${GUNS[p.gun].name}</b></span><span><small>Map</small><b>${MAP_NAMES[p.map]}</b></span>${p.wild !== 'none' ? `<span class="wc"><small>Wild card</small><b>${WILD[p.wild].name}</b></span>` : ''}</div>
+      <p>Everyone gets the same today: no perks, no attachments, five bots. Try as often as you like, your best run counts.</p><button id="dc-go" class="primary-btn go">${r.tries ? 'Try again' : 'Play'}</button></div></div>
+    <div class="cols"><div class="panel"><h2>Medals</h2><div class="dc-medals">${p.marks.map((n, i) => `<div class="m${i + 1}${r.medal > i ? ' got' : ''}"><i></i><b>${MEDALS[i + 1]}</b><span>${num(n)} ${p.unit}</span><em>${r.medal > i ? 'Earned' : `+${MEDAL_XP[i + 1].toLocaleString()} XP`}</em></div>`).join('')}</div>
+      <div class="stat-grid tiles two"><div><b>${r.tries ? num(r.best) : '–'}</b><span>Your best today</span></div><div><b>${num(r.tries)}</b><span>Tries</span></div></div></div>
+    <div class="panel"><h2>Leaderboard <span class="note">you and your friends, today</span></h2>${dailyRows(rows)}${a && !a.friends.length ? '<p class="hint">Add friends in the Friends tab to see who does best.</p>' : ''}</div></div>`;
+  if (el._html === html) return; el._html = html; el.innerHTML = html; el.querySelector('#dc-go').addEventListener('click', () => { ui.click(); g.startDaily(); });
+}
+export const dailyRows = (rows) => rows.length ? `<div class="dc-board">${rows.slice(0, 20).map((q, i) => `<div class="${q.me ? 'mine' : ''}"><i>${i + 1}</i><b>${esc(q.name)}</b><span>${num(q.score)}</span></div>`).join('')}</div>` : '<p class="hint">Nobody has played today yet. Be the first.</p>';
+
 export function renderBoard(ui, el) {
   const a = ui.game.account, by = ui.boardBy ||= 'xp', [, val, show] = BOARDS[by], me = { ...a.publicStats(), name: a.name || 'You', me: true }, rows = [me, ...a.friends.map((id) => a.profiles.get(id)).filter(Boolean)].sort((p, q) => (+val(q) || 0) - (+val(p) || 0));
   el.innerHTML = `<div class="seg board-seg">${Object.entries(BOARDS).map(([k, b]) => `<button class="seg-btn${k === by ? ' selected' : ''}" data-by="${k}">${b[0]}</button>`).join('')}</div>` + (rows.length > 1 ? `<div class="podium">${[1, 0, 2].map((i) => { const p = rows[i]; return p ? `<div class="pl${i + 1}${p.me ? ' mine' : ''}"><i class="av">${esc(String(p.name)[0].toUpperCase())}</i><b>${esc(p.name)}</b><strong>${show(p)}</strong><em>${i + 1}</em></div>` : ''; }).join('')}</div>` : '') + rows.map((p, i) => (rows.length > 1 && i < 3 ? '' : `<div class="fr-row bd${p.me ? ' me-row' : ''}"><span class="place">${i + 1}</span><b>${esc(p.name)}</b>${p.gun && GUNS[p.gun] ? `<i>${GUNS[p.gun].name}</i>` : ''}<strong>${show(p)}</strong></div>`)).join('') + (rows.length < 2 ? '<p class="hint">Add friends and you can see who is on top.</p>' : '');

@@ -5,11 +5,14 @@ import { Range } from './range.js';
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
+import { Hardline } from './frontline.js';
+import { Daily } from './daily.js';
 import { Zombies } from './zombies.js';
 import { ModeLink, r1 } from './modes_net.js';
 
 export const MODES = {
   zombies: { name: 'Zombies', short: 'ZM', desc: 'Hold out against endless rounds of the undead. Earn points, buy guns and perks, open the place up.', obj: Zombies, alone: true },
+  line: { name: 'Hardline', short: 'HL', desc: 'Push the glowing line into their base. Kills, holding ground and surges move it. Your own side gives faster reloads and healing.', obj: Hardline, aims: ['Short', 'Normal', 'Long'] },
   tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
   hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
   kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
@@ -22,11 +25,12 @@ export const MODES = {
 // the tutorial, started from the main menu
 MODES.training = { name: 'Training', short: 'TR', desc: 'Learn the controls step by step.', obj: Training };
 MODES.range = { name: 'Shooting Range', short: 'SR', desc: 'Try your guns on standing and moving targets.', obj: Range };
-export const MODE_ORDER = ['zombies', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+MODES.daily = { name: 'Daily Challenge', short: 'DC', desc: 'The same map, gun and goal for everyone today.', obj: Daily };
+export const MODE_ORDER = ['zombies', 'line', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 // what friends can play against each other online, and what has a leader to keep everyone in step
-export const ONLINE_MODES = ['tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
-const LED = ['ctf', 'hardpoint', 'kc'];
+export const ONLINE_MODES = ['line', 'tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+const LED = ['line', 'ctf', 'hardpoint', 'kc'];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
@@ -68,6 +72,7 @@ export class ModeSystem {
 
   // Effective score limit for a mode.
   limitFor(id, base) {
+    if (id === 'line') return 100;
     if (id === 'hardpoint') return base * 4;
     const own = MODES[id].limits; if (own) return own[base <= 20 ? 0 : base <= 30 ? 1 : 2];
     if (id === 'gungame') return this.game.online ? GUN_LADDER.length : Math.max(base, GUN_LADDER.length);
@@ -87,7 +92,7 @@ export class ModeSystem {
   }
 
   clear() {
-    this.link = null;
+    this.link = null; this.game.weapons.tune = null;
     if (this.obj) { this.obj.clear(); this.obj = null; }
     this.hint = '';
     for (const t of this.tags) this.group.remove(t.mesh);
@@ -193,11 +198,13 @@ export class ModeSystem {
 
   // ---------------------------------------------------------- hooks from Game
   onBotDeath(victim, killer) {
+    if (this.obj && this.obj.onDeath) this.obj.onDeath(victim.team);
     if (this.id !== 'kc' || !this.leads) return;
     this.dropTag(victim, killer === 'player' || (killer && killer.team === 'blue'));
   }
 
   onPlayerDeath() {
+    if (this.obj && this.obj.onDeath) this.obj.onDeath('blue');
     if (this.id === 'kc' && this.leads) this.dropTag(this.game.player, false);
   }
 

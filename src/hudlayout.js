@@ -35,7 +35,9 @@ const base = {
   killfeed: ['l', 330, 'b', 64, 1]
 };
 
+// `smart` buttons stay out of sight until they are of use
 export const PRESETS = {
+  starter: { name: 'Extra simple', desc: 'Move, look, fire, aim, jump, crouch and swap. The rest shows up when you need it.', smart: ['t-reload', 't-knife'], at: { ...base, 'joy-base': ['l', 112, 'b', 108, 1.1], 't-fire': ['r', 96, 'b', 124, 1.35], 't-ads': ['r', 214, 'b', 84, 1.2], 't-jump': ['r', 60, 'b', 230, 1.15], 't-crouch': ['r', 106, 'b', 36, 1], 't-swap': ['r', 166, 'b', 194, 1.05], 't-reload': ['r', 244, 'b', 160, 1.1], 't-knife': ['r', 226, 'b', 224, 1], 't-streak': ['r', 134, 'b', 252, 1], 't-use': ['r', 292, 'b', 98, 1.1], 't-prone': null, 't-fire2': null, 't-leanl': null, 't-leanr': null, 't-sprint': null, 't-frag': null, 't-tac': null, streaks: null, killfeed: null } },
   thumbs: { name: 'Two thumbs', desc: 'Everything within reach of two thumbs.', at: base },
   simple: { name: 'Simple', desc: 'Only the buttons you need, nice and clean.', at: { ...base, 't-fire': ['r', 88, 'b', 126, 1.15], 't-ads': ['r', 196, 'b', 74, 1.1], 't-jump': ['r', 58, 'b', 226, 1], 't-crouch': ['r', 88, 'b', 42, 0.95], 't-reload': ['r', 190, 'b', 152, 1], 't-swap': ['r', 134, 'b', 212, 1], 't-streak': ['r', 206, 'b', 212, 1], 't-knife': ['r', 110, 'b', 266, 0.95], 't-frag': ['r', 248, 'b', 134, 0.95], 't-tac': ['r', 262, 'b', 186, 0.9], 't-use': ['r', 264, 'b', 66, 1.05], 't-prone': null, 't-fire2': null, 't-leanl': null, 't-leanr': null, 't-sprint': null } },
   big: { name: 'Big buttons', desc: 'Larger buttons that are easy to hit.', at: { ...base, 't-fire': ['r', 92, 'b', 142, 1.3], 't-ads': ['r', 210, 'b', 92, 1.3], 't-jump': ['r', 56, 'b', 48, 1.2], 't-crouch': ['r', 134, 'b', 46, 1.2], 't-reload': ['r', 212, 'b', 176, 1.3], 't-swap': ['r', 152, 'b', 230, 1.3], 't-streak': ['r', 72, 'b', 238, 1.2], 't-knife': ['r', 284, 'b', 150, 1.1], 't-frag': ['r', 278, 'b', 214, 1.1], 't-tac': ['r', 218, 'b', 246, 1.05], 't-use': ['r', 290, 'b', 84, 1.15], 't-prone': null, 't-fire2': ['l', 58, 'b', 214, 1.05], 't-leanl': null, 't-leanr': null, 't-sprint': null } },
@@ -49,8 +51,9 @@ export const slotName = (id) => 'My HUD ' + (SLOTS.indexOf(id) + 1);
 export function resolveLayout(s, fit) {
   const mine = SLOTS.includes(s.hudPreset) ? s.huds && s.huds[s.hudPreset] : null;
   const from = PRESETS[mine ? mine.base : s.hudPreset] || PRESETS.thumbs;
-  const out = {};
+  const out = {}, smart = from.smart || [];
   for (const id of Object.keys(PARTS)) out[id] = toFraction(from.at[id] || base[id], fit, !from.at[id]);
+  for (const id of smart) out[id].smart = true;
   if (mine) for (const [id, c] of Object.entries(mine.at)) if (out[id]) out[id] = { ...out[id], ...c };
   return out;
 }
@@ -70,6 +73,7 @@ export function placeHud(layout, fit, touch) {
     if (!button && !touch) { el.classList.remove('placed', 'off'); el.style.left = el.style.top = ''; el.style.removeProperty('--s'); continue; }
     el.classList.add('placed');
     el.classList.toggle('off', !!c.off);
+    el.classList.toggle('smart', !!c.smart);
     el.style.setProperty('--s', c.s);
     const half = button ? ({ 't-fire': 42, 't-fire2': 36, 't-ads': 33, 'joy-base': 58 }[id] || 26) * fit.k * fit.btnScale * c.s : 0;
     const X = Math.max(half + fit.safe.l * 0.6, Math.min(fit.w - half - fit.safe.r * 0.6, c.x * fit.w)), Y = Math.max(half, Math.min(fit.h - half, c.y * fit.h));
@@ -83,7 +87,7 @@ export function layoutPreview(layout, w = 160, h = 74) {
   const r = { 't-fire': 7.4, 't-fire2': 6, 't-ads': 5.8, 'joy-base': 10.5, 't-jump': 5, 't-crouch': 5, minimap: 0 };
   let s = '';
   for (const [id, c] of Object.entries(layout)) {
-    if (c.off) continue;
+    if (c.off || c.smart) continue;
     const x = (c.x * w).toFixed(1), y = (c.y * h).toFixed(1);
     if (id === 'minimap') s += `<rect x="${x - 8}" y="${y - 8}" width="16" height="16" rx="2" class="w"/>`;
     else if (id === 'scorebar') s += `<rect x="${x - 16}" y="${y - 3}" width="32" height="6" rx="2" class="w"/>`;

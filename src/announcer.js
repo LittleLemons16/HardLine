@@ -14,7 +14,7 @@ const STALE = 5.5, GAP = 0.25;
 export class Announcer {
   constructor(game) { this.game = game; this.queue = []; this.busy = 0; this.quiet(); }
   // Zombies, training and the range have no announcer
-  get on() { const g = this.game; return !g.training && g.modeId !== 'zombies' && g.settings.announcerVol > 0; }
+  get on() { const g = this.game; return !g.training && !g.daily && g.modeId !== 'zombies' && g.settings.announcerVol > 0; }
   quiet() { this.queue.length = 0; this.side = 0; this.sideAt = -99; this.half = this.us1 = this.them1 = false; this.clock = 1e9; }
 
   load() {
@@ -44,13 +44,13 @@ export class Announcer {
   watch() {
     const g = this.game; if (!this.on || !g.limit || g.endTimer > 0) return;
     const us = g.teamScore, them = g.enemyScore, L = g.modeId === 'gungame' ? g.modes.limitFor('gungame', g.settings.scoreLimit) : g.limit, few = L < 10, close = g.modeId === 'hardpoint' ? 10 : 1;
-    const side = Math.sign(us - them), round = !!(g.modes.obj && g.modes.obj.noRespawn);
-    if (L > 3 && us === L - close && !this.us1 || (close > 1 && us >= L - close && !this.us1)) { this.us1 = true; if (close === 1) this.say('usone', 4); }
-    if (L > 3 && them >= L - close && them < L && !this.them1) { this.them1 = true; this.say('themone', 4); }
+    const line = g.modeId === 'line', side = line && Math.abs(us - them) < 16 ? this.side : Math.sign(us - them), round = !!(g.modes.obj && g.modes.obj.noRespawn);
+    if (!line && L > 3 && us === L - close && !this.us1 || (close > 1 && us >= L - close && !this.us1)) { this.us1 = true; if (close === 1) this.say('usone', 4); }
+    if (!line && L > 3 && them >= L - close && them < L && !this.them1) { this.them1 = true; this.say('themone', 4); }
     if (!round && !this.us1 && !this.them1 && Math.max(us, them) >= (few ? 1 : 3)) {
       if (side && side !== this.side && g.time - this.sideAt > 9) { if (this.side || g.time > 8) this.say(side > 0 ? 'lead' : 'behind', 2); this.side = side; this.sideAt = g.time; }
     }
-    if (!few && !this.half && us >= L / 2) { this.half = true; if (us < L * 0.7) this.say('half', 1); }
+    if (!line && !few && !this.half && us >= L / 2) { this.half = true; if (us < L * 0.7) this.say('half', 1); }
     const t = g.matchTime; if (!round) { if (this.clock > 60 && t <= 60 && t > 55) this.say('min1', 3); if (this.clock > 30 && t <= 30 && t > 25) this.say('sec30', 3); } this.clock = t;
   }
   start() { this.quiet(); this.load(); if (!(this.game.modes.obj && this.game.modes.obj.noRespawn)) this.say('start', 1, 1); }

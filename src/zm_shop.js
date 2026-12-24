@@ -4,13 +4,14 @@ import { GUNS, defaultBuild } from './weapondata.js';
 import { ZPERKS, POWERUPS, MODS, MOD_IDS, TONICS, TONIC_BAG, TONIC_COST, WONDERS, FORGED, FORGE_COST, BOX_COST, BOX_GUNS, TRAP_COST, PAD_COST, PERK_LIMIT, BOARD, BOARDS, healthFor } from './zm_data.js';
 import { camoMat } from './gunmodel.js';
 import { ring, jewel } from './zm_relics.js';
+import { PRIZES } from './zm_boss.js';
 
 const HARDER = [1, 2.3, 4.6];
 export class Shop extends Stage {
   // ------------------------------------------------------------ what your guns do
   tune(d, s) {
     const W = WONDERS[s.wonder], mk = s.mk || 0, up = (k) => { d.damage *= k; d.damageFar *= k; };
-    if (W) { Object.assign(d, { name: mk ? W.up + (mk > 1 ? ' ★' : '') : W.name, mode: 'semi', pellets: 1, hipSpread: 0.6, tracerEvery: 1, quiet: true, bolt: false, pump: false, ...W.tune([1, 2.2, 4][mk]) }); d.onHit = (at, bot) => (s.wonder === 'storm' ? this.chain(at, bot, mk) : s.wonder === 'sun' ? this.flare(at, bot, d.damage) : 0); if (s.wonder === 'gale') d.onShot = () => this.blow(mk); }
+    if (W) { Object.assign(d, { name: mk ? W.up + (mk > 1 ? ' ★' : '') : W.name, mode: 'semi', pellets: 1, hipSpread: 0.6, tracerEvery: 1, quiet: true, bolt: false, pump: false, ...W.tune([1, 2.2, 4][mk]) }); d.onHit = (at, bot) => (s.wonder === 'storm' ? this.chain(at, bot, mk) : s.wonder === 'sun' ? this.flare(at, bot, d.damage) : s.wonder === 'pull' ? PRIZES.pull(this, mk, at) : 0); if (s.wonder === 'gale') d.onShot = () => this.blow(mk); if (s.wonder === 'lance' || s.wonder === 'pyre') d.onShot = () => PRIZES[s.wonder](this, mk); }
     else if (s.saw) Object.assign(d, { name: 'Meat Grinder', damage: healthFor(Math.max(8, this.round)) * 0.4, damageFar: healthFor(Math.max(8, this.round)) * 0.4, mag: 999, reserve: 999, beam: 0xff5a3a, tracerAll: true, recoilV: d.recoilV * 0.4, recoilH: d.recoilH * 0.4, swapTime: 0.3 });
     else d.reserve = Math.round(d.reserve * 1.35);
     if (mk && !W) { up(HARDER[mk]); if (d.mag > 2) d.mag = Math.round(d.mag * (mk > 1 ? 1.8 : 1.5)); d.reserve = Math.round(d.reserve * (mk > 1 ? 2 : 1.6)); d.name = (FORGED[s.id] || `${d.name} Reborn`) + (mk > 1 ? ' ★' : ''); d.tracerAll = true; d.beam = MODS[s.mod] ? MODS[s.mod].hex : 0xffa050; }
@@ -20,10 +21,11 @@ export class Shop extends Stage {
     return d;
   }
   build(id) { return this.game.getBuild(id) || defaultBuild(id); }
-  get slots() { return this.has('arm') ? 3 : 2; }
+  // a gun won from a boss does not take up a place
+  get slots() { return (this.has('arm') ? 3 : 2) + this.game.weapons.slots.filter((s) => WONDERS[s.wonder] && WONDERS[s.wonder].prize).length; }
   give(id) {
     const w = this.game.weapons, W = WONDERS[id], s = w.slots.find((q) => (W ? q.wonder === id : q.id === id && !q.wonder && !q.saw)); if (s) { s.reserve = s.def.reserve; s.mag = s.def.mag; return; }
-    w.giveGun(W ? { ...defaultBuild(W.base), camo: W.camo } : this.build(id), W ? { wonder: id } : {}, this.slots); if (W) { jewel(w.slot, id); this.game.hud.notify(W.name.toUpperCase(), { storm: 'Lightning that jumps between them', sun: 'Every bolt bursts', gale: 'One blast clears the whole room' }[id], 3, 'streak'); }
+    w.giveGun(W ? { ...defaultBuild(W.base), camo: W.camo } : this.build(id), W ? { wonder: id } : {}, this.slots + (W && W.prize ? 1 : 0)); if (W) { jewel(w.slot, id); this.game.hud.notify(W.name.toUpperCase(), { storm: 'Lightning that jumps between them', sun: 'Every bolt bursts', gale: 'One blast clears the whole room' }[id] || POWERUPS[id].sub, 3, 'streak'); }
   }
   fill() { const g = this.game; for (const s of g.weapons.slots) { s.reserve = s.def.reserve; if (s.reloadTimer <= 0) s.mag = s.def.mag; } g.gear.frags = g.gear.fragMax; if (g.gear.tacs) g.gear.tacs = 3; }
 
@@ -40,7 +42,7 @@ export class Shop extends Stage {
     // forgotten guns come back by themselves
     if (f.state === 'ready' && f.t > 22 && g.player.alive && !g.player.down) this.collect();
   }
-  collect() { const f = this.forge, s = f.slot, w = this.game.weapons; f.state = 'idle'; f.gun.clear(); f.slot = null; const loan = w.slots.find((q) => q.loan); w.putBack(s, this.slots, loan); this.game.hud.notify(s.def.name.toUpperCase(), s.mod ? `${MODS[s.mod].name}: ${MODS[s.mod].desc}` : 'Hits much harder and holds more', 3, 'streak'); this.game.challenges.note?.('forge'); }
+  collect() { const f = this.forge, s = f.slot, w = this.game.weapons; f.state = 'idle'; f.gun.clear(); f.slot = null; const loan = w.slots.find((q) => q.loan); w.putBack(s, this.slots + (WONDERS[s.wonder] && WONDERS[s.wonder].prize ? 1 : 0), loan); this.game.hud.notify(s.def.name.toUpperCase(), s.mod ? `${MODS[s.mod].name}: ${MODS[s.mod].desc}` : 'Hits much harder and holds more', 3, 'streak'); this.game.challenges.note?.('forge'); }
   newMod(old) { return pick(MOD_IDS.filter((m) => m !== old)); }
   // now and then a forged bullet does something extra
   special(b, amount) {
@@ -86,7 +88,7 @@ export class Shop extends Stage {
 
   // ------------------------------------------------------------ power-ups, for everyone at once
   take(e, mine) {
-    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t; if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
+    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; if (P.prize) { g.audio.power(); if (g.player.alive && !this.out) this.give(id); else this.earn(1000); return; } g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t; if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
     if (id === 'boards') { for (const w of this.windows) { w.boards = BOARDS; w.moving = true; } this.earn(200); } if (id === 'saw' && mine) this.grind();
     if (id === 'blast') { g.effects.flashAt(g.player.pos, 20, 0.4, 0xfff0c0, 40); g.player.addShake(1); this.earn(400); if (this.lead) { let i = 0; for (const b of this.bodies) if (b.alive && !b.big) { b.hp = 0; b.die(i++ % 3 === 0, null); } } }
   }
@@ -129,9 +131,9 @@ export class Shop extends Stage {
   roll(e, from) { const b = this.box; if (b.state !== 'idle') { this.refund(from, e.c); return; } b.user = from ? from.peerId : this.link.me; b.own = Array.isArray(e.own) ? e.own : []; b.paid = e.c; b.uses++; this.boxTo('roll'); }
   settle() {
     const b = this.box, own = b.own || []; if (this.timers.sale <= 0 && b.uses > 3 && Math.random() < 0.3) { this.refund(this.link.peer(b.user), b.paid || BOX_COST); this.boxTo('raven'); return; }
-    let r = Math.random(), id = ''; for (const [k, W] of Object.entries(WONDERS)) { if (!id && r < W.odds && !own.includes(k)) id = k; r -= W.odds; } if (!id && r < 0.07 && r > 0 && !own.includes('lure')) id = 'lure'; b.gun = id || pick(BOX_GUNS.filter((i) => !own.includes(i))); this.boxTo('ready');
+    let r = Math.random(), id = ''; for (const [k, W] of Object.entries(WONDERS)) { if (!id && W.odds && r < W.odds && !own.includes(k)) id = k; r -= W.odds; } if (!id && r < 0.07 && r > 0 && !own.includes('lure')) id = 'lure'; b.gun = id || pick(BOX_GUNS.filter((i) => !own.includes(i))); this.boxTo('ready');
   }
-  get reel() { return (this._reel ||= [...BOX_GUNS, ...Object.keys(WONDERS), 'lure']); }
+  get reel() { return (this._reel ||= [...BOX_GUNS, ...Object.keys(WONDERS).filter((k) => WONDERS[k].odds), 'lure']); }
   jump(o) { const g = this.game, p = g.player, to = this.pads[1 - o.i], from = p.pos.clone(); this.whirl(from); p.pos.set(to.x, 0.12, to.z); p.vel.set(0, 0, 0); p.yaw = p.pitch = 0; p.yaw = to.yaw; p.spawnProtect = 0.8; for (const q of this.pads) q.cool = 25; this.whirl(p.pos); this.link.send('rift', { x: from.x, z: from.z, i: to.i }); this.warp = 1; for (const b of g.ai.allies) if (!b.remote && b.alive && flat(b.pos, from) < 6) { b.pos.set(to.x + rnd(-0.8, 0.8), 0.1, to.z + rnd(-0.8, 0.8)); b.path = null; } }
   whirl(p) { const g = this.game, at = V(p.x, 1, p.z); g.effects.flashAt(at, 14, 0.4, 0xa88aff, 14); this.burstOf(at, 0xa88aff, 40, 7); g.audio.rift(at); }
   use(dt) {

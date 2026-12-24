@@ -20,7 +20,9 @@ export const ZPERKS = {
 export const POWERUPS = {
   touch: { name: 'DEATH TOUCH', sub: 'One hit kills for 30 seconds', glyph: '☠', t: 30 }, double: { name: 'DOUBLE POINTS', sub: 'For 30 seconds', glyph: '×2', t: 30 },
   ammo: { name: 'FULL AMMO', sub: 'Every gun and grenade refilled', glyph: '▮▮▮' }, blast: { name: 'CLEAN SWEEP', sub: 'Every zombie dropped', glyph: '✸' }, boards: { name: 'PATCH UP', sub: 'All windows boarded again', glyph: '▤' },
-  sale: { name: 'CRATE FAIR', sub: 'The mystery crate costs 10 for 30 seconds', glyph: '?', t: 30 }, saw: { name: 'MEAT GRINDER', sub: 'A gun that never runs dry, for 30 seconds', glyph: '✇', t: 30 }, bonus: { name: 'BONUS POINTS', sub: '+500 for everyone', glyph: '+' }, sip: { name: 'FREE PERK', sub: 'On the house, even past the limit', glyph: '♛', rare: true }
+  sale: { name: 'CRATE FAIR', sub: 'The mystery crate costs 10 for 30 seconds', glyph: '?', t: 30 }, saw: { name: 'MEAT GRINDER', sub: 'A gun that never runs dry, for 30 seconds', glyph: '✇', t: 30 }, bonus: { name: 'BONUS POINTS', sub: '+500 for everyone', glyph: '+' }, sip: { name: 'FREE PERK', sub: 'On the house, even past the limit', glyph: '♛', rare: true },
+  // left behind by bosses
+  lance: { name: 'BELL LANCE', sub: 'One shot goes through everything', glyph: '✦', prize: true }, pyre: { name: 'PYRE', sub: 'Burns everything in front of you', glyph: '♨', prize: true }, pull: { name: 'UNDERTOW', sub: 'Drags them together, then crushes them', glyph: '◉', prize: true }
 };
 // what forged bullets can do on top of hitting harder
 export const MODS = {
@@ -41,7 +43,10 @@ export const BOX_GUNS = ['ak47', 'fal', 'scarh', 'g36', 'aug', 'famas', 'acr', '
 export const WONDERS = {
   storm: { name: 'Storm Coil', up: 'Tempest Coil', base: 'p90', camo: 'zstorm', odds: 0.035, tune: (k) => ({ damage: 1100 * k, damageFar: 1100 * k, rpm: 150, mag: k > 1 ? 16 : 10, reserve: k > 1 ? 80 : 50, tracerAll: true, beam: 0x5fd8ff }) },
   sun: { name: 'Sunspitter', up: 'Daybreaker', base: 'deagle', camo: 'zsun', odds: 0.045, tune: (k) => ({ damage: 900 * k, damageFar: 900 * k, rpm: 210, mag: k > 1 ? 40 : 20, reserve: k > 1 ? 200 : 160, tracerAll: true, beam: 0x7dff5a }) },
-  gale: { name: 'Gale Horn', up: 'Hurricane Horn', base: 'spas12', camo: 'zgale', odds: 0.03, tune: (k) => ({ damage: 200, damageFar: 200, rpm: 70, mag: k > 1 ? 4 : 2, reserve: k > 1 ? 24 : 12, reloadType: 'mag', reload: 2.6, reloadEmpty: 2.6, noTracer: true, beam: 0xffffff }) }
+  gale: { name: 'Gale Horn', up: 'Hurricane Horn', base: 'spas12', camo: 'zgale', odds: 0.03, tune: (k) => ({ damage: 200, damageFar: 200, rpm: 70, mag: k > 1 ? 4 : 2, reserve: k > 1 ? 24 : 12, reloadType: 'mag', reload: 2.6, reloadEmpty: 2.6, noTracer: true, beam: 0xffffff }) },
+  lance: { name: 'Bell Lance', up: 'Cathedral Lance', base: 'l96', camo: 'zlance', odds: 0, prize: true, tune: (k) => ({ damage: 200, damageFar: 200, rpm: 85, mag: k > 1 ? 10 : 6, reserve: k > 1 ? 80 : 48, reload: 2.2, reloadEmpty: 2.2, noTracer: true, beam: 0xc090ff }) },
+  pyre: { name: 'Pyre', up: 'Funeral Pyre', base: 'aa12', camo: 'zpyre', odds: 0, prize: true, tune: (k) => ({ mode: 'auto', damage: 20, damageFar: 20, rpm: 420, mag: k > 1 ? 120 : 70, reserve: k > 1 ? 600 : 350, noTracer: true, recoilV: 0.12, recoilH: 0.1, beam: 0xff8a35 }) },
+  pull: { name: 'Undertow', up: 'Maelstrom', base: 'ksg', camo: 'zpull', odds: 0, prize: true, tune: (k) => ({ damage: 200, damageFar: 200, rpm: 55, mag: k > 1 ? 5 : 3, reserve: k > 1 ? 30 : 18, reloadType: 'mag', reload: 2.6, reloadEmpty: 2.6, tracerAll: true, beam: 0xb060ff }) }
 };
 // what the Forge renames things to
 export const FORGED = { m1911: 'Widow and Son', ak47: 'Red Winter', m4: 'Four Horsemen', mp5: 'Hush Now', uzi: 'Uncle Uzi', ksg: 'Knock Knock', kar98: 'Last Letter', tar21: 'Tarnation', p90: 'Ninety Winks', deagle: 'Judge and Jury', python: 'Snakebite', m249: 'Long Speech', mg42: 'Bone Zipper', aa12: 'Door Prize', spas12: 'Spasm', m82: 'Far Away Friend', fal: 'Fallen Angel', scarh: 'Scar Tissue', vector: 'Vexed', thompson: 'Speakeasy', g18: 'Hail Mary', negev: 'Sandstorm', pkm: 'Pack of Lies', svd: 'Cold Shoulder', l96: 'Whisper' };

@@ -8,6 +8,9 @@ const KEY = 'hardline-account-v1';
 const NAME_RE = /^[A-Za-z0-9_]{3,14}$/;
 const STAMP = 'hardline-updated';
 
+// today's challenge from two devices: the newer day, or the better run of the same day
+const laterDaily = (a, b) => (!a || !b ? a || b : a.d !== b.d ? (a.d > b.d ? a : b) : { d: a.d, best: Math.max(a.best, b.best), tries: Math.max(a.tries, b.tries), medal: Math.max(a.medal, b.medal) });
+
 export class Account {
   constructor(game) {
     this.game = game;
@@ -176,7 +179,7 @@ export class Account {
           const kills = { ...(parsed.profile?.gunKills || {}) };
           for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
           const heads = { ...theirs.gunHeads }; for (const [id, n] of Object.entries(mine.gunHeads || {})) heads[id] = Math.max(heads[id] || 0, n);
-          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0) };
+          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily) };
           if ((theirs.skill.games || 0) < (mineSkill.games || 0)) g.profile.data.skill = mineSkill;
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
@@ -217,7 +220,7 @@ export class Account {
   }
 
   // What friends can see about you.
-  publicStats() { const p = this.game.profile, d = p.data; return { level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d) }; }
+  publicStats() { const p = this.game.profile, d = p.data; return { level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d), dd: d.daily && d.daily.best ? d.daily.d : '', ds: (d.daily && d.daily.best) || 0 }; }
   publishPlayer() {
     if (!this.cloudAvailable || !this.hasName) return;
     this.db.doc('players/' + this.uid).set({ name: this.data.name, nameLower: this.data.name.toLowerCase(), uid: this.uid, ...this.publicStats() }).catch(() => {});
@@ -256,7 +259,7 @@ export class Account {
       if (this.profiles.has(id) && Date.now() - this.profiles.get(id).at < 6e4) { return; }
       try {
         const s = await this.db.doc('players/' + id).get();
-        if (s.exists) { const p = s.data(); this.profiles.set(id, { at: Date.now(), name: p.name, level: p.level, skill: p.skill ?? -1, prestige: p.prestige | 0, kills: +p.kills || 0, kd: +p.kd || 0, acc: +p.acc || 0, zm: +p.zm || 0, gun: String(p.gun || '') }); }
+        if (s.exists) { const p = s.data(); this.profiles.set(id, { at: Date.now(), name: p.name, level: p.level, skill: p.skill ?? -1, prestige: p.prestige | 0, kills: +p.kills || 0, kd: +p.kd || 0, acc: +p.acc || 0, zm: +p.zm || 0, dd: String(p.dd || ''), ds: Math.max(0, Math.round(+p.ds) || 0), gun: String(p.gun || '') }); }
       } catch (e) { /* ignore */ }
     }));
     this.changed();

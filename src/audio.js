@@ -541,6 +541,8 @@ export class AudioSys {
     this._noise(out, t, 0.05, 'bandpass', 2500, 3, 0.4);
   }
 
+  // an explosive bullet
+  pop(worldPos) { if (!this.ctx) return; const s = this.spatial(worldPos); if (s.dist > 60) return; const o = this._out(0.55 / (1 + s.dist * 0.07), s.pan * 0.8, 0.25, Math.max(700, 6000 - s.dist * 70)), t = this.ctx.currentTime; this._noise(o, t, 0.05, 'highpass', 1500, 0.7, 0.6); this._noise(o, t, 0.32, 'lowpass', 900 + Math.random() * 500, 0.7, 1); this._tone(o, t, 'sine', 120, 38, 0.22, 0.9); }
   impact(worldPos) {
     if (!this.ctx) return;
     const s = this.spatial(worldPos);

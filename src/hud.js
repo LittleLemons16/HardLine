@@ -148,6 +148,7 @@ export class HUD {
     const pz = (player.pos.z - this.mapOrigin.z) * this.mapScale;
     if (this.mapImage) g.drawImage(this.mapImage, -px, -pz);
 
+    const field = this.game.modes.obj; if (field && field.chart) field.chart(g, (x) => (x - this.mapOrigin.x) * this.mapScale - px, (z) => (z - this.mapOrigin.z) * this.mapScale - pz);
     // barrels
     g.fillStyle = '#c0392b';
     for (const b of this.game.map.barrels) {
@@ -183,7 +184,7 @@ export class HUD {
     }
     // enemies that fired unsuppressed recently show up
     for (const b of bots) {
-      if (b.alive && b.team === 'red' && now - b.lastShotTime < 1.5) dot(b.pos.x, b.pos.z, 1 - (now - b.lastShotTime) / 1.5);
+      if (b.alive && b.team === 'red' && now - b.lastShotTime < 1.5) dot(b.pos.x, b.pos.z, 1 - (now - b.lastShotTime) / 1.5); else if (field && field.seen && b.alive && field.seen(b)) dot(b.pos.x, b.pos.z, 0.85);
     }
     // flags, bombs and zones
     for (const m of this.game.marks) {

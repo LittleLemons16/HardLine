@@ -59,6 +59,8 @@ export class Training {
   get step() { return STEPS[this.i]; }
   next() {
     if (this.over) return; const g = this.game; if (this.i >= 0) g.audio.killConfirm(); this.i++; this.late = 0; this.last = g.player.yaw; this.again = 0; this.shown = '';
+    // nothing to teach about a button your touch layout does not have
+    while (g.touching && this.step && this.step.glow && document.querySelector(`#touch-ui [data-action="${this.step.glow}"]`)?.classList.contains('off')) this.i++;
     if (this.i >= STEPS.length) { this.finish(); return; } if (this.step.on) this.step.on(this, g.player, g.weapons); this.draw();
   }
   finish() {

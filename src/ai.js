@@ -402,6 +402,7 @@ class Bot {
 
   takeDamage(amount, headshot, weaponDef, fromPos, attacker = null) {
     if (!this.alive) return false;
+    amount = this.game.wild.hit(amount, headshot, !!weaponDef || !!attacker);
     if (this.remote) {
       const g = this.game;
       if (this.team === 'red' && attacker === null) g.net.sendHit(this, amount, headshot, g.weapons.def.id);
@@ -901,7 +902,7 @@ class Bot {
     // ----- movement -----
     const dl = Math.hypot(desired.x, desired.z);
     let tvx = 0, tvz = 0;
-    if (dl > 0.001 && speed > 0) { tvx = desired.x / dl * speed; tvz = desired.z / dl * speed; }
+    speed *= this.game.wild.speed; if (dl > 0.001 && speed > 0) { tvx = desired.x / dl * speed; tvz = desired.z / dl * speed; }
     const k = 1 - Math.exp(-10 * dt);
     this.vel.x += (tvx - this.vel.x) * k;
     this.vel.z += (tvz - this.vel.z) * k;
@@ -1087,6 +1088,7 @@ class Bot {
         game.audio.bulletWhiz(s.pan);
       }
     }
+    if (game.wild.boom) game.wild.botBullet(end.clone(), this);
     game.breakables.shot(muzzle, this._eye.subVectors(end, muzzle).normalize(), muzzle.distanceTo(end));
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
     game.audio.gunshot(this.weapon.sound, false, muzzle);
@@ -1112,6 +1114,7 @@ class Bot {
       pitch: this.aimPitch,
       reload: this.reloadT > 0 && this.reloadTotalT > 0 ? 1 - this.reloadT / this.reloadTotalT : -1, empty: this.ammo <= 0
     };
+    if (this.headK !== this.game.wild.head) rig.wear(this.headK = this.game.wild.head);
     cam.note(this, act); if (!cam.on) rig.update(dt, act);
     if (this.tag) {
       const p = this.game.player.pos;
@@ -1404,22 +1407,23 @@ export class AIManager {
 
   raycastBots(o, d, maxT, team = 'red') {
     let best = maxT, hitBot = null, region = '';
-    const res = this._hitRes;
+    const res = this._hitRes, hugeHeads = this.game.wild.head > 1;
     for (const b of this.bots) {
       if (!b.alive || b.team !== team) continue;
       const px = b.pos.x - o.x, py = b.pos.y + 1 - o.y, pz = b.pos.z - o.z;
       const along = px * d.x + py * d.y + pz * d.z;
       if (along < 0 || along > best + 1) continue;
       const perp2 = px * px + py * py + pz * pz - along * along;
-      if (perp2 > 2.0) continue;
+      if (perp2 > (hugeHeads || b.bodyScale > 1.2 ? 7 : 2.0)) continue;
       if (b.prone) { const q = this.rayProne(b, o, d, best, res); if (q) { best = q.t; hitBot = b; region = q.region; } continue; }
       const bs = b.bodyScale || 1, dr = b.crouching ? b.rig.drop * bs : 0;
-      this._hmin.set(b.pos.x - 0.15, b.pos.y + 1.62 * bs - dr, b.pos.z - 0.15);
-      this._hmax.set(b.pos.x + 0.15, b.pos.y + 1.94 * bs - dr, b.pos.z + 0.15);
+      const wide = bs > 1.2 ? bs : 1, hk = b.zombie ? wide : this.game.wild.head, hw = 0.15 * hk;
+      this._hmin.set(b.pos.x - hw, b.pos.y + 1.62 * bs - dr, b.pos.z - hw);
+      this._hmax.set(b.pos.x + hw, b.pos.y + (1.62 + 0.32 * (b.zombie ? 1 : hk)) * bs - dr, b.pos.z + hw);
       const th = Physics.rayAABB(o, d, this._hmin, this._hmax, best, res);
       if (th >= 0 && th < best) { best = th; hitBot = b; region = 'head'; }
-      this._bmin.set(b.pos.x - 0.3, b.pos.y, b.pos.z - 0.3);
-      this._bmax.set(b.pos.x + 0.3, b.pos.y + 1.62 * bs - dr, b.pos.z + 0.3);
+      this._bmin.set(b.pos.x - 0.3 * wide, b.pos.y, b.pos.z - 0.3 * wide);
+      this._bmax.set(b.pos.x + 0.3 * wide, b.pos.y + 1.62 * bs - dr, b.pos.z + 0.3 * wide);
       const tb = Physics.rayAABB(o, d, this._bmin, this._bmax, best, res);
       if (tb >= 0 && tb < best) {
         best = tb; hitBot = b;

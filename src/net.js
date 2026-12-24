@@ -4,6 +4,7 @@
 import { MapVote } from './mapvote.js';
 import { GUNS } from './weapondata.js';
 import { isZm } from './mapinfo.js';
+import { WILD, wildFor } from './wildcards.js';
 
 const SEND_HZ = 12;
 const TOPICS = ['start', 'hit', 'kill'];
@@ -165,6 +166,8 @@ export class Net {
     const me = this.me();
     if (me) this.myId = me.peer;
     if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
+    // team against team with everybody on one side: every other player goes to the other one, once for each group of people, so you can still choose yourself
+    if (me && !this.inMatch) { const all = this.roster(), ids = all.map((p) => p.peer).sort(), key = this.botsOn || all.length < 2 ? '' : ids.join(); if (key !== this.sorted) { this.sorted = key; if (key && all.every((p) => this.sideOf(p) === this.sideOf(me)) && ids.indexOf(me.peer) % 2) { const t = this.sideOf(me) ? 0 : 1; this.mine.t = t; this.room.presence({ t }); } } }
     this.keepHost(me);
     if (this.inMatch) this.syncRemotes();
     else {
@@ -182,19 +185,19 @@ export class Net {
   keepHost(me) {
     const h = this.peers.find((p) => !p.isMe && p.presence && p.presence.host);
     if (this.isHost) { if (h && me && h.peer < me.peer) { this.isHost = false; this.setPresence({ host: 0, live: 0 }); } return; }
-    if (h) { clearTimeout(this.heirT); this.heirT = 0; this.hadHost = this.code; const q = h.presence; this.hostCfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm }; return; }
+    if (h) { clearTimeout(this.heirT); this.heirT = 0; this.hadHost = this.code; const q = h.presence; this.hostCfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm, wc: q.wc }; return; }
     if (this.heirT || this.hadHost !== this.code || !me) return;
     this.heirT = setTimeout(() => {
       this.heirT = 0; if (!this.room || this.isHost || this.host()) return; const all = this.roster(), busy = all.filter((p) => p.presence.im), ids = (busy.length ? busy : all).map((p) => p.peer).sort();
       if (ids[0] !== this.myId) { this.keepHost(this.me()); return; } // the one in line may be gone too, so look again
-      const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true; this.setPresence({ host: 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '' }); this.onPeers(this.room.peers());
+      const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true; this.setPresence({ host: 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '', wc: c.wc || 'none' }); this.onPeers(this.room.peers());
     }, 2500);
   }
 
   joinLive() {
     const p = this.host().presence;
     this.joining = true;
-    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, tod: p.tod, wx: p.wx, gm: p.gm, late: true });
+    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, tod: p.tod, wx: p.wx, gm: p.gm, wc: p.wc, late: true });
     this.joining = false;
   }
 
@@ -203,11 +206,14 @@ export class Net {
     if (!this.room || !this.isHost || this.game.state === 'loading') return;
     this.vote.finish(true); // starting early ends the vote
     const s = this.game.settings;
-    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' };
-    this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
+    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' }; const top = this.wildPick(); cfg.wc = isZm(cfg.gm) ? 'none' : top[(Math.random() * top.length) | 0] || 'none';
+    this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit, wc: cfg.wc });
     try { this.room.emit('start', cfg); } catch (e) { /* players already in the lobby will see the live room */ }
     this.game.startOnline(cfg);
   }
+  // ----- wild cards: how many people want each, and which are ahead
+  wildCount() { const c = {}; for (const p of this.roster()) if (WILD[p.presence.wv]) c[p.presence.wv] = (c[p.presence.wv] || 0) + 1; return c; }
+  wildPick() { const c = this.wildCount(), h = this.host(), l = wildFor((h && h.presence.gm) || 'tdm').filter((id) => c[id]), top = Math.max(0, ...l.map((id) => c[id])); return l.filter((id) => c[id] === top); }
   // ----- lobby helpers
   setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '') { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) ? gm !== m.gm : map !== m.map);
     this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx, gm, ...(picked && { vm: '' }) }); if (picked) this.onPeers(this.room.peers()); // the host chose one, so there is nothing left to vote on
@@ -247,7 +253,7 @@ export class Net {
 
   onStart(d) {
     if (!d || this.inMatch) return;
-    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd, tod: d.tod, wx: d.wx, gm: d.gm });
+    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd, tod: d.tod, wx: d.wx, gm: d.gm, wc: d.wc });
   }
 
   // ----- match lifecycle
@@ -257,7 +263,7 @@ export class Net {
     this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm);
     this.myK = 0; this.myD = 0;
     this.shots = 0;
-    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1 });
+    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '' });
     this.syncRemotes();
   }
   endMatchNet() {
@@ -374,7 +380,7 @@ export class Net {
       if (victim) g.onBotKilled(victim, { headshot: !!d.hs, weapon: gunName, distance: g.player.pos.distanceTo(victim.pos) });
     } else if (d.v !== this.myId) {
       const killer = this.remotes.get(d.k);
-      if (victim) g.modes.onBotDeath(victim, killer);
+      if (victim) { g.modes.onBotDeath(victim, killer); if (killer) g.killcam.mark(killer, victim, gunName, !!d.hs); }
       const cls = killer && killer.team === 'blue' ? 'ally' : 'enemy';
       g.hud.feed(d.kn || '?', d.vn || '?', gunName, !!d.hs, cls);
     }

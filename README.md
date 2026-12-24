@@ -53,6 +53,11 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 
 ## Modes, large maps, accounts
 - **Modes** (`src/modes.js`): Team Deathmatch, Hardpoint (moving zone), Kill Confirmed (dog tags), Gun Game (12-gun ladder), Snipers Only, Shotguns Only.
+- **Hardline** (`src/frontline.js`): a glowing line splits the map; kills, headcount and surges push it into the enemy base.
+- **Wild cards** (`src/wildcards.js`): one silly rule per match, picked alone or voted for in a room.
+- **Daily challenge** (`src/daily.js`): the same map, gun and goal for everyone each day (UTC), with medals and a friends leaderboard.
+- **Last kill replay** (`src/killcam.js`): every match ends with the last kill in slow motion.
+- **Zombies bosses** (`src/zm_boss.js`): one of three every seventh round, each with its own attack, a moving core and a prize gun.
 - **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).
 - **Accounts** (`src/account.js`): callsign, optional cloud save and friends list/invites. Cloud features use the artifact `db`, `user` and `room` capabilities and fall back to device-only saving.
 - More optics (reflex, micro dot, hybrid, 6x), more muzzles/grips/barrels/stocks/ammo, and 20 new camos.

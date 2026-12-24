@@ -3,9 +3,10 @@ import { SITE } from './maps_zombies.js';
 import * as THREE from 'three';
 import { UndeadRig } from './undead.js';
 import { BOARDS, HIT, ENC, healthFor } from './zm_data.js';
+import { act, weigh, stageOf, BOSS_KINDS } from './zm_boss.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const KINDS = ['', 'burner', 'brute', 'boss'], PHASES = ['gone', 'rise', 'walk', 'climb', 'chase', 'dead'];
+const KINDS = ['', 'burner', 'brute', ...BOSS_KINDS], PHASES = ['gone', 'rise', 'walk', 'climb', 'chase', 'dead'];
 const two = (v) => { const n = cl(Math.round((v + 40) * 40), 0, 4095); return ENC[n >> 6] + ENC[n & 63]; }, back = (s, i) => ((ENC.indexOf(s[i]) << 6) + ENC.indexOf(s[i + 1])) / 40 - 40;
 
 let shared = 0;
@@ -14,21 +15,24 @@ export class Zombie {
     Object.assign(this, { z, game: z.game, name: 'Zombie', team: 'red', zombie: true, isPlayer: false, alive: false, prone: false, crouching: false, climbing: false, blind: 0, seeing: false, state: 'patrol', bodyScale: 1, pos: V(), vel: V(), lastKnown: V(), path: null, weapon: { name: 'Claws', gunId: '' }, kills: 0, deaths: 0, phase: 'gone', n: shared++, yaw: 0, aimPitch: 0, grounded: true, lastShotTime: -99, flash: { visible: false }, gen: 0, kind: '', win: null, t: 0, swing: -1, cold: 0, fire: 0, fling: V(), hp: 0, maxHp: 1, ghost: 0, to: V(), toYaw: 0, hitAt: -9 });
     const q = this.game.quality; this.rig = new UndeadRig({ shadows: q.shadows && !q.mobile, low: q.mobile || q.low }); this.mesh = new THREE.Group(); this.mesh.add(this.rig.group); this.mesh.visible = false; this.game.scene.add(this.mesh); this.s = { speed: 0, reach: 0, swipe: -1, hand: 1, crawl: false, climb: 0, rise: -1 };
   }
-  get big() { return this.kind === 'brute' || this.kind === 'boss'; }
+  get isBoss() { return this.kind.startsWith('boss'); }
+  get big() { return this.kind === 'brute' || this.isBoss; }
+  // what a bullet of yours is worth, by where it lands
+  weak(dmg, point, from) { return this.isBoss ? weigh(this, dmg, point, from) : dmg; }
   eyePosition(o) { return o.set(this.pos.x, this.pos.y + 1.7 * this.bodyScale - this.rig.drop, this.pos.z); }
   chestPosition(o) { return o.set(this.pos.x, this.pos.y + Math.max(0.22, 1.38 * this.bodyScale - this.rig.drop), this.pos.z); }
   investigate() {}
   // the looks and strength that follow from the kind, the same on every screen
   look(kind, round) {
-    this.kind = kind; const burner = kind === 'burner', g = this.gen; this.bodyScale = kind === 'boss' ? 1.5 : kind === 'brute' ? 1.24 : 0.95 + ((g * 7) % 11) / 100; const w = this.big ? 1.16 : 1; this.mesh.scale.set(this.bodyScale * w, this.bodyScale, this.bodyScale * w);
-    const team = 1 + (this.z.crowd - 1) * 0.6; this.maxHp = healthFor(round) * (burner ? 0.55 : kind === 'brute' ? 6 : kind === 'boss' ? 24 * team + 6 : 1); this.dmg = kind === 'boss' ? 85 : kind === 'brute' ? 80 : burner ? 32 : 45;
-    this.rig.reset(); this.rig.dress(g % 4, kind); this.rig.group.position.y = 0; Object.assign(this.s, { swipe: -1, climb: 0, crawl: false, rise: -1 }); Object.assign(this, { cold: 0, fire: 0, ghost: 0, swing: -1, headless: false, t: 0, crawl: false, crouching: false, slamT: 0 }); this.fling.set(0, 0, 0);
+    this.kind = kind; const burner = kind === 'burner', g = this.gen; this.bodyScale = this.isBoss ? 1.62 : kind === 'brute' ? 1.24 : 0.95 + ((g * 7) % 11) / 100; const w = this.big ? 1.16 : 1; this.mesh.scale.set(this.bodyScale * w, this.bodyScale, this.bodyScale * w);
+    const team = 1 + (this.z.crowd - 1) * 0.6; this.maxHp = healthFor(round) * (burner ? 0.55 : kind === 'brute' ? 6 : this.isBoss ? 24 * team + 6 : 1); this.dmg = this.isBoss ? 80 : kind === 'brute' ? 80 : burner ? 32 : 45;
+    this.rig.reset(); this.rig.dress(g % 4, kind); this.rig.group.position.y = 0; Object.assign(this.s, { swipe: -1, climb: 0, crawl: false, rise: -1 }); Object.assign(this, { cold: 0, fire: 0, ghost: 0, swing: -1, headless: false, t: 0, crawl: false, crouching: false, stage: 0, stun: 0, wind: 0, charge: null }); this.fling.set(0, 0, 0);
   }
   wake(spot, kind, round) {
     this.gen = (this.gen + 1) & 63; this.look(kind, round); this.hp = this.maxHp; const burner = kind === 'burner', brute = kind === 'brute';
-    Object.assign(this, { alive: true, win: spot.win || null, slot: 0, cool: 0, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: !spot.win, grow: rnd(2, 9), slamCool: 6, phase: spot.rise ? 'rise' : 'walk' });
+    Object.assign(this, { alive: true, win: spot.win || null, slot: 0, cool: 0, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: !spot.win, grow: rnd(2, 9), specialCool: 5, phase: spot.rise ? 'rise' : 'walk' });
     // slow walkers at first; joggers come in bit by bit, and runners only after round ten
-    const r = Math.random() + (round - 1) * 0.035; this.speed = kind === 'boss' ? 2.1 : burner ? rnd(3.3, 3.9) : brute ? rnd(1.4, 1.8) : r > 1.3 ? rnd(2.9, 3.6) : r > 0.96 ? rnd(1.7, 2.3) : rnd(0.8, 1.2);
+    const r = Math.random() + (round - 1) * 0.035; this.speed = this.isBoss ? 2.1 : burner ? rnd(3.3, 3.9) : brute ? rnd(1.4, 1.8) : r > 1.3 ? rnd(2.9, 3.6) : r > 0.96 ? rnd(1.7, 2.3) : rnd(0.8, 1.2);
     this.pos.set(spot.x, 0, spot.z); this.vel.set(0, 0, 0); this.yaw = Math.random() * 6; this.s.rise = spot.rise ? 0 : -1; this.mesh.visible = true;
   }
   // a hit from this player's own gun, knife or blast; `attacker` is a bot teammate
@@ -47,7 +51,7 @@ export class Zombie {
   fallen(headshot, from) {
     const z = this.z; this.alive = false; this.phase = 'dead'; this.t = 0; if (headshot && !this.big && !this.headless) { this.headless = true; this.rig.pop(); z.game.effects.blood(this.eyePosition(V()), V(0, 1, 0)); z.game.effects.blood(this.eyePosition(V()), V(0.6, 0.6, 0.2)); }
     const a = from ? Math.atan2(from.x - this.pos.x, from.z - this.pos.z) : 0; this.dir = this.crawl ? 1 : Math.cos(a - this.yaw - Math.PI) > 0 ? (Math.random() < 0.75 ? -1 : 1) : 1; if (z.gust && from) { const d = flat(this.pos, from) || 1; this.fling.set((this.pos.x - from.x) / d * rnd(9, 14), rnd(3.5, 6), (this.pos.z - from.z) / d * rnd(9, 14)); }
-    z.voice(this, 'die'); if (this.kind === 'burner') z.burst(this.pos); if (this.kind === 'boss') z.bossDown(this);
+    z.voice(this, 'die'); if (this.kind === 'burner') z.burst(this.pos); if (this.isBoss) z.bossDown(this);
   }
   die(headshot, from) { if (this.win) this.leave(); this.fallen(headshot, from); this.z.fell(this); }
   // a copy goes down at once when your own shot should have done it; the host has the last word
@@ -77,23 +81,16 @@ export class Zombie {
     if (this.phase === 'rise') { s.rise = cl(this.t / 1.9); move = false; this.dirt(dt); if (this.t > 1.9) this.phase = this.win ? 'walk' : 'chase'; this.vel.set(0, 0, 0); }
     else if (this.phase === 'walk') this.toWindow(dt);
     else if (this.phase === 'climb') { move = false; const w = this.win, k = cl(this.t / (this.speed > 2.8 ? 1.0 : 1.5)); this.overWindow(w, k); if (k >= 1) { this.pos.y = 0; this.leave(); this.phase = 'chase'; this.inside = true; this.vel.set(0, 0, 0); this.best = 1e9; } }
-    else reach = this.chase(dt);
-    if (this.kind === 'boss' && this.phase === 'chase') this.rage(dt);
+    else { this.stun -= dt; reach = this.isBoss && act(this, dt) ? 0 : this.chase(dt); }
     if (this.swing >= 0) {
       this.swing += dt / (this.big ? 1.15 : 0.82) * (this.cold > 0 ? 0.35 : 1); reach = 1;
-      if (!this.struck && this.swing > 0.48) { this.struck = true; const v = this.victim, far = this.kind === 'boss' ? 2.5 : this.big ? 2.0 : 1.65; if (v && v.alive && !v.down && flat(v.pos, this.pos) < far && Math.abs(v.pos.y - this.pos.y) < 1.7 && this.blind <= 0) z.claw(this, v); else g.audio.whoosh(0.4, this.pos); }
+      if (!this.struck && this.swing > 0.48) { this.struck = true; const v = this.victim, far = this.isBoss ? 2.5 : this.big ? 2.0 : 1.65; if (v && v.alive && !v.down && flat(v.pos, this.pos) < far && Math.abs(v.pos.y - this.pos.y) < 1.7 && this.blind <= 0) z.claw(this, v); else g.audio.whoosh(0.4, this.pos); }
       if (this.swing >= 1) { this.swing = -1; this.cool = 0.35; }
     }
     s.swipe = this.swing >= 0 ? Math.min(1, this.swing) : -1; if (move) this.slide(dt); this.show(dt, reach);
   }
-  show(dt, reach) { const s = this.s; s.speed = Math.hypot(this.vel.x, this.vel.z) / this.bodyScale; s.reach = reach; s.crawl = this.crawl; this.rig.update(dt, s); this.mesh.position.copy(this.pos); this.mesh.rotation.y = this.yaw; this.rig.detail(this.game.camera); }
+  show(dt, reach) { const s = this.s; s.speed = Math.hypot(this.vel.x, this.vel.z) / this.bodyScale; s.reach = reach; s.crawl = this.crawl; if (this.stun > 0) this.rig.hit = 1.1 + Math.sin(this.game.time * 9) * 0.25; this.rig.update(dt, s); if (this.isBoss) this.rig.glow(stageOf(this), this.game.time); this.mesh.position.copy(this.pos); this.mesh.rotation.y = this.yaw; this.rig.detail(this.game.camera); }
   hit(v) { this.swing = 0; this.struck = false; this.victim = v; this.s.hand = Math.random() < 0.5 ? -1 : 1; this.z.voice(this, 'attack'); }
-  // the Warden: stamps the ground now and then, and speeds up once badly hurt
-  rage(dt) {
-    const z = this.z; this.speed = this.hp < this.maxHp * 0.4 ? 3.1 : 2.3; this.slamCool -= dt;
-    if (this.slamT > 0) { this.slamT -= dt; this.vel.x *= 0.7; this.vel.z *= 0.7; if (this.slamT <= 0) z.tell('slam', { x: this.pos.x, z: this.pos.z }); return; }
-    if (this.slamCool <= 0 && z.live().some((p) => flat(p.pos, this.pos) < 6)) { this.slamCool = this.hp < this.maxHp * 0.4 ? 5 : 8; this.slamT = 1.0; this.swing = 0; this.struck = true; z.tell('wind', { x: this.pos.x, z: this.pos.z }); }
-  }
   toWindow(dt) {
     const w = this.win, z = this.z; if (!w.queue.includes(this)) w.queue.push(this);
     if (w.yard && z.open.has('yard') && z.live().some((p) => p.pos.z < SITE.yardZ)) { this.leave(); this.phase = 'chase'; return; }
@@ -108,7 +105,7 @@ export class Zombie {
   chase(dt) {
     const z = this.z, n = z.flow, lure = z.lures.find((l) => l.t > 0); let tgt = null, bd = 1e9; if (lure && !this.big) { tgt = lure; bd = flat(lure.pos, this.pos); if (bd < 1.5) { this.vel.x *= 0.8; this.vel.z *= 0.8; this.face(lure.pos.x, lure.pos.z, dt); return 1; } } else for (const p of z.live()) { const d = flat(p.pos, this.pos) + Math.abs(p.pos.y - this.pos.y); if (d < bd) { bd = d; tgt = p; } }
     if (!tgt) { this.vel.x *= 0.9; this.vel.z *= 0.9; return 0; }
-    const range = this.kind === 'boss' ? 2.1 : this.big ? 1.75 : 1.35, body = tgt !== lure;
+    const range = this.isBoss ? 2.1 : this.big ? 1.75 : 1.35, body = tgt !== lure;
     if (body && bd < range && this.blind <= 0) { this.vel.x *= 0.75; this.vel.z *= 0.75; this.face(tgt.pos.x, tgt.pos.z, dt, 9); if (this.swing < 0 && this.cool <= 0) this.hit(tgt); this.far = 0; return 1; }
     const nav = this.game.ai.nav, k = nav.nearest(this.pos.x, this.pos.z, this.pos.y), slow = this.swing >= 0 ? 0.45 : 1;
     if (bd < 3.2 && (n.dist[k] < 5.5)) this.go(tgt.pos.x, tgt.pos.z, dt, slow);
@@ -134,7 +131,7 @@ export class Zombie {
     return i + 9;
   }
   copy(dt) {
-    if (this.phase === 'gone') return; this.t += dt; this.ghost -= dt; this.glaze(dt); const s = this.s, k = 1 - Math.exp(-11 * dt); if (this.phase === 'dead') { this.corpse(dt); return; }
+    if (this.phase === 'gone') return; this.t += dt; this.ghost -= dt; this.stun -= dt; this.glaze(dt); const s = this.s, k = 1 - Math.exp(-11 * dt); if (this.phase === 'dead') { this.corpse(dt); return; }
     if ((this.grow = (this.grow || rnd(2, 8)) - dt) <= 0) { this.grow = rnd(3, 9); this.z.voice(this, 'groan'); }
     s.climb = 0; s.rise = -1; const ox = this.pos.x, oz = this.pos.z, far = flat(this.to, this.pos); if (this.phase === 'rise') { s.rise = cl(this.t / 1.9); this.dirt(dt); this.pos.copy(this.to); }
     else if (this.phase === 'climb') { let w = null, bd = 9; for (const q of this.z.windows) { const d = Math.hypot(q.x - this.to.x, q.z - this.to.z); if (d < bd) { bd = d; w = q; } } if (w) this.overWindow(w, cl(this.t / 1.35)); }
@@ -143,6 +140,6 @@ export class Zombie {
     if (this.swing >= 0) { this.swing += dt / (this.big ? 1.15 : 0.82); if (this.swing >= 1) this.swing = -1; } s.swipe = this.swing; const near = this.z.live().some((p) => flat(p.pos, this.pos) < 9); this.show(dt, this.phase === 'chase' ? (near ? 1 : 0.55) : 0);
   }
   // this screen has just become the host: carry on from what the copy knew
-  adopt() { if (this.phase === 'gone') return; if (this.phase === 'dead') return; Object.assign(this, { cool: 0.3, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: this.phase === 'chase', slamCool: 5, slamT: 0, speed: this.kind === 'boss' ? 2.1 : this.kind === 'burner' ? 3.6 : this.kind === 'brute' ? 1.6 : cl(Math.hypot(this.vel.x, this.vel.z) || 1, 0.8, 3.6) }); if (this.phase === 'walk' || this.phase === 'climb') { let w = null, bd = 1e9; for (const q of this.z.windows) { const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z); if (d < bd) { bd = d; w = q; } } this.win = w; if (this.phase === 'climb') { if (w.climber) this.phase = 'walk'; else w.climber = this; } } if (this.phase === 'rise' && !this.win) this.inside = true; }
+  adopt() { if (this.phase === 'gone') return; if (this.phase === 'dead') return; Object.assign(this, { cool: 0.3, blind: 0, far: 0, best: 1e9, hurtT: 0, inside: this.phase === 'chase', specialCool: 5, wind: 0, charge: null, stage: stageOf(this), speed: this.isBoss ? 2.1 : this.kind === 'burner' ? 3.6 : this.kind === 'brute' ? 1.6 : cl(Math.hypot(this.vel.x, this.vel.z) || 1, 0.8, 3.6) }); if (this.phase === 'walk' || this.phase === 'climb') { let w = null, bd = 1e9; for (const q of this.z.windows) { const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z); if (d < bd) { bd = d; w = q; } } this.win = w; if (this.phase === 'climb') { if (w.climber) this.phase = 'walk'; else w.climber = this; } } if (this.phase === 'rise' && !this.win) this.inside = true; }
 }
 export const PACKED = 9, FULL = BOARDS;

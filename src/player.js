@@ -113,7 +113,7 @@ export class Player {
 
   takeDamage(amount, fromPos, attackerName) {
     if (!this.alive || this.spawnProtect > 0) return false;
-    const obj = this.game.modes.obj; if (this.down) return false; if (obj && obj.hurt) { amount = obj.hurt(amount, attackerName); if (amount <= 0) return false; }
+    const obj = this.game.modes.obj; if (this.down) return false; if (obj && obj.hurt) { amount = obj.hurt(amount, attackerName); if (amount <= 0) return false; } amount = this.game.wild.hurt(amount, attackerName); if (amount <= 0) return false;
     this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1) * (this.game.perkOn('flak') ? (this.health < 40 ? 0.8 : 0.93) : 1);
     this.lastDamageTime = this.game.time;
     this.flinchPitch += (Math.random() * 0.6 + 0.4) * 0.02 * Math.min(2, amount / 20);
@@ -239,7 +239,7 @@ export class Player {
     else if (this.prone) speed = 1.05;
     else if (this.crouching) speed = 2.3;
     else speed = 4.6;
-    speed *= mobility * (game.perkOn('lightweight') ? 1.08 : 1) * (this.rushT > 0 ? 1.15 : 1);
+    speed *= mobility * (game.perkOn('lightweight') ? 1.08 : 1) * (this.rushT > 0 ? 1.15 : 1) * game.wild.speed;
     if (this.rushT > 0) this.rushT -= dt;
     speed *= 1 - weapons.adsEase * (weapons.def.scope ? 0.6 : 0.45);
     if (game.weapons.reloading && !this.sprinting) speed *= 0.92;
@@ -292,7 +292,7 @@ export class Player {
     this.pos.z = Math.max(b.minZ + RADIUS, Math.min(b.maxZ - RADIUS, this.pos.z));
 
     // ----- health regen -----
-    const qf = game.perkOn('quickfix');
+    const field = game.modes.obj, qf = game.perkOn('quickfix') || !!(field && field.heals && field.heals());
     if (game.time - this.lastDamageTime > (qf ? 1.8 : 4.0) && this.health < 100) {
       this.health = Math.min(100, this.health + (qf ? 70 : 45) * dt);
     }

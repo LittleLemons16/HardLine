@@ -466,7 +466,8 @@ export function ttkMs(d) {
 // looks that only the Zombies machines can give a gun
 export const RELICS = {
   zforge: { name: 'Forged', pattern: 'marble', colors: ['#120806', '#3a1206', '#ff5a12', '#ffb040'], metal: 0.75, rough: 0.3, glow: '#ff7a2a', shine: 1.5 }, zforge3: { name: 'Twice forged', pattern: 'marble', colors: ['#0c0616', '#241046', '#8a3cff', '#ffd27a'], metal: 0.85, rough: 0.22, glow: '#b06aff', shine: 1.8 },
-  zstorm: { name: 'Storm', pattern: 'marble', colors: ['#0a1016', '#1c2a36', '#2f86b8', '#bff2ff'], metal: 0.9, rough: 0.24, glow: '#4fc8ff', shine: 1.0 }, zsun: { name: 'Sun', pattern: 'marble', colors: ['#3a1210', '#7a1f1a', '#b8402a', '#e8c07a'], metal: 0.7, rough: 0.28, glow: '#ff6a3a', shine: 0.35 }, zgale: { name: 'Gale', pattern: 'marble', colors: ['#2a2418', '#6a5228', '#a8843c', '#e8dcb0'], metal: 0.95, rough: 0.26, glow: '#bfe8ff', shine: 0.3 }
+  zstorm: { name: 'Storm', pattern: 'marble', colors: ['#0a1016', '#1c2a36', '#2f86b8', '#bff2ff'], metal: 0.9, rough: 0.24, glow: '#4fc8ff', shine: 1.0 }, zsun: { name: 'Sun', pattern: 'marble', colors: ['#3a1210', '#7a1f1a', '#b8402a', '#e8c07a'], metal: 0.7, rough: 0.28, glow: '#ff6a3a', shine: 0.35 }, zgale: { name: 'Gale', pattern: 'marble', colors: ['#2a2418', '#6a5228', '#a8843c', '#e8dcb0'], metal: 0.95, rough: 0.26, glow: '#bfe8ff', shine: 0.3 },
+  zlance: { name: 'Lance', pattern: 'marble', colors: ['#0c0a16', '#241c40', '#6a4ab0', '#e0c8ff'], metal: 0.9, rough: 0.22, glow: '#a060ff', shine: 1.0 }, zpyre: { name: 'Pyre', pattern: 'marble', colors: ['#140a06', '#33150a', '#d04a12', '#ffcf6a'], metal: 0.7, rough: 0.34, glow: '#ff6a1a', shine: 1.2 }, zpull: { name: 'Undertow', pattern: 'marble', colors: ['#050309', '#160a26', '#4a1a7a', '#c08aff'], metal: 0.85, rough: 0.2, glow: '#b060ff', shine: 1.1 }
 };
 export const CAMOS = {
   none: { name: 'Factory', colors: null },

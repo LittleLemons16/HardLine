@@ -60,6 +60,7 @@
         <div class="enemy"><b id="score-enemy">0</b><div class="sbar"><i id="bar-enemy"></i></div></div>
       </div>
 
+      <div id="wild-tag" class="hidden"></div>
       <div id="killfeed"></div>
 
       <div id="banner" class="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
@@ -132,6 +133,7 @@
     </div>
 
     <!-- ================= TITLE ================= -->
+    <div id="finale" class="hidden"><i></i><div><small>Last kill</small><b></b><span></span><em></em></div></div>
     <div id="train" class="hidden"></div>
     <div id="range-panel" class="hidden"></div>
     <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
@@ -140,6 +142,7 @@
         <div class="ts-logo">HARDLINE</div>
         <nav class="ts-buttons">
           <button id="ts-single" class="ts-btn"><b>Single Player</b><span>Play against bots</span></button>
+          <button id="ts-daily" class="ts-btn"><b>Daily Challenge</b><span>Beat your friends today</span></button>
           <div class="ts-pair"><button id="ts-train" class="ts-btn"><b>Training <i id="ts-new" class="badge hidden">Start here</i></b></button><button id="ts-range" class="ts-btn"><b>Shooting Range</b></button></div>
           <button id="ts-multi" class="ts-btn"><b>Multiplayer</b><span>Play online with friends</span></button>
           <button id="ts-loadout" class="ts-btn"><b>Loadout</b><span>Guns, attachments, perks</span></button>
@@ -175,6 +178,7 @@
       </header>
       <main class="mbody">
         <section class="tabpane" id="tab-play">
+          <button id="play-daily" class="play-daily"></button>
           <div class="cols wide-left">
             <div class="panel">
               <h2>Map</h2>
@@ -188,7 +192,7 @@
                   <li><b>The Forge</b> Turns any gun into something stronger, with a new name and a special effect. Twice.</li>
                   <li><b>Perks</b> Ten machines, and you can carry four. Second Wind gets you up when you play alone.</li>
                   <li><b>Tonics</b> A surprise drink from the cart. Keep it for the right moment, then press 4.</li>
-                  <li><b>The boss</b> Comes every tenth round. And every map hides a secret.</li>
+                  <li><b>Bosses</b> One comes every few rounds. Shoot the glowing core, and take its weapon. And every map hides a secret.</li>
                   <li><b>Friends</b> Host a room in Multiplayer and pick Zombies to play together online.</li>
                 </ul>
               </div>
@@ -204,6 +208,9 @@
               <div class="seg" id="opt-team"></div>
               <h3>Score to win</h3>
               <div class="seg" id="opt-score"></div>
+              <h3>Wild card</h3>
+              <div class="seg" id="opt-wild"></div>
+              <p id="wild-note" class="hint"></p>
               <h3>Time of day</h3>
               <div class="seg" id="opt-time"></div>
               <h3>Weather</h3>
@@ -229,6 +236,7 @@
           </div>
           <div id="online-lobby" class="hidden">
             <section id="on-vote" class="panel vote gone"></section>
+            <section id="on-wild" class="panel vote gone"></section>
             <div class="panel room-head">
               <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
               <button id="on-copy" class="primary-btn">Copy invite link</button>
@@ -279,6 +287,7 @@
           </div>
         </section>
 
+        <section class="tabpane hidden" id="tab-daily"></section>
         <section class="tabpane hidden" id="tab-career"></section>
         <section class="tabpane hidden" id="tab-social">
           <div class="cols">
@@ -382,7 +391,7 @@
               <div class="kv"><kbd>Jump</kbd><span>At a window, low wall or crate it lights up: tap to climb</span></div>
               <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
               <div class="kv"><kbd>Buttons</kbd><span>Frag, smoke and knife sit next to Fire. A Use button appears at doors, guns, boards and bombs</span></div>
-              <div class="kv"><kbd>Layouts</kbd><span>Pick a claw, simple or big layout in Settings, Touch, or make your own</span></div>
+              <div class="kv"><kbd>Layouts</kbd><span>You start with the extra simple one. Pick one with more buttons in Settings, Touch, or make your own</span></div>
             </div>
             <p class="hint">Teammates wear olive with blue goggles and blue name tags (no friendly fire); enemies wear black with red goggles. Killstreaks: 3 kills → UAV sweep · 5 kills → Mortar Strike. Shoot red barrels for explosions. Clicking or tapping the game goes fullscreen.</p>
             <p class="hint">Zombies: earn points by hitting zombies, then spend them on doors, wall guns, perks and the mystery crate. Turn on the power, keep the windows boarded and revive teammates. It ends when everyone is down.</p>

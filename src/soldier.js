@@ -515,6 +515,8 @@ export class SoldierRig {
   }
 
   // Falling after a fatal hit. t: seconds since, dir: +1 forwards, -1 backwards
+  // how big the head is drawn
+  wear(k = 1) { this.bones[B.head].scale.setScalar(k); }
   die(t, dir) {
     const b = this.bones, P = b[B.pelvis];
     this.drop ||= 0; if (!this.dead) {
