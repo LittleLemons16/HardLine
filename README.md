@@ -67,6 +67,7 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 - **Controllers** (`src/gamepad.js`): five button layouts, swapped sticks, dead zone, and aim help that slows down near an enemy and can follow them a little.
 - **Zombies bosses** (`src/zm_boss.js`): one of three every seventh round, each with its own attack, a moving core and a prize gun.
 - **Candlewick** (`src/maps_fair.js`, `src/zm_fair.js`): the third Zombies map, a fairground with a carousel trap, its own secret (the organ tune, the hungry carousel, five candles) and The Ringmaster.
+- **Heronmere** (`src/maps_lake.js`, `src/lake.js`, `src/vehicles.js`, `src/vehicle_models.js`): a lake valley, by far the biggest map, with buggies and patrol boats. Driver, gun on top and passengers; bots drive too. Online, whoever drove a vehicle last decides where it is (`vs` and `vh` in the player's presence).
 - **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).
 - **Accounts** (`src/account.js`): callsign, optional cloud save and friends list/invites. Cloud features use the artifact `db`, `user` and `room` capabilities and fall back to device-only saving.
 - More optics (reflex, micro dot, hybrid, 6x), more muzzles/grips/barrels/stocks/ammo, and 20 new camos.

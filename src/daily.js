@@ -20,7 +20,7 @@ let made = null;
 export function plan(key = today()) {
   if (made && made.key === key) return made; let h = 2166136261; for (const c of 'daily' + key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   const roll = (l) => { h = Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9; h ^= h >>> 13; return l[(h >>> 0) % l.length]; };
-  const map = roll(Object.keys(MAP_INFO).filter((m) => !ZMAPS[m])), kind = roll(Object.keys(GOALS)), gun = roll(Object.values(GUNS).filter((g) => g.id !== 'minigun' && !(kind === 'far' && g.cat === 'shotgun')).map((g) => g.id)), wild = roll([0, 1, 2]) === 0 ? roll(CARDS) : 'none', G = GOALS[kind], k = (HARD[GUNS[gun].cat] || 1) * (kind === 'far' ? Math.min(1.5, MAP_INFO[map].max / 9) : 1);
+  const map = roll(Object.keys(MAP_INFO).filter((m) => !ZMAPS[m] && !MAP_INFO[m].giant)), kind = roll(Object.keys(GOALS)), gun = roll(Object.values(GUNS).filter((g) => g.id !== 'minigun' && !(kind === 'far' && g.cat === 'shotgun')).map((g) => g.id)), wild = roll([0, 1, 2]) === 0 ? roll(CARDS) : 'none', G = GOALS[kind], k = (HARD[GUNS[gun].cat] || 1) * (kind === 'far' ? Math.min(1.5, MAP_INFO[map].max / 9) : 1);
   return (made = { key, map, kind, gun, wild, ...G, marks: G.marks.map((n) => (kind === 'far' ? Math.round((n * k) / 10) * 10 : Math.max(2, Math.round(n * k)))) });
 }
 export const medalOf = (p, score) => p.marks.filter((m) => score >= m).length;

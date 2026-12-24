@@ -35,7 +35,7 @@ export function rankName(level) {
 // perks sit about eight levels apart, and each class of gun turns up about every seven levels
 // with the easy all-rounders first and the hard-hitting or very fast guns last.
 const LADDER = [
-  'm4 mp5 m870 m1911 map:dock perk:scavenger perk:marathon', 'm9', 'map:outpost', 'sks', 'ak47', 'perk:hardline', 'uzi', 'map:killhouse', 'p226', 'mosin',
+  'm4 mp5 m870 m1911 map:dock perk:scavenger perk:marathon', 'm9 map:heronmere', 'map:outpost', 'sks', 'ak47', 'perk:hardline', 'uzi', 'map:killhouse', 'p226', 'mosin',
   'm249', 'perk:flak', 'm16', 'map:oldtown', 'spas12', 'makarov', 'thompson', 'perk:fasthands', 'garand', 'g36',
   'map:city', 'usp', 'rpk', 'perk:ghost', 'sten', 'kar98', 'overunder', 'map:whiteout', 'ak74', 'deagle',
   'perk:plate', 'ump45', 'svd', 'pkm', 'map:resort', 'galil', 'luger', 'perk:quickfix', 'm1014', 'mp40',

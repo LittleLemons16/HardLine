@@ -185,6 +185,21 @@ export class AudioSys {
     o.stop(t + dur + 0.05); this._until(dest, t + dur + 0.05);
   }
 
+  // a running engine: two buzzing tones and some air, kept going until it is given null
+  engine(id, o) {
+    const E = (this.engines ||= new Map()), c = this.ctx; let e = E.get(id); if (!o || !c) { if (e) { E.delete(id); e.g.gain.setTargetAtTime(0, c.currentTime, 0.12); for (const s of e.src) s.stop(c.currentTime + 0.8); } return; }
+    const t = c.currentTime; if (!e) {
+      const osc = (type) => { const s = c.createOscillator(); s.type = type; s.start(); return s; }, vol = (v) => { const g = c.createGain(); g.gain.value = v; return g; }, a = osc('sawtooth'), b = osc('square'), n = c.createBufferSource(); n.buffer = this.noise; n.loop = true; n.start(); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.1; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7; const g = vol(0), pan = c.createStereoPanner ? c.createStereoPanner() : vol(1), ng = vol(0), ga = vol(0.34), gb = vol(0.3);
+      a.connect(ga).connect(lp); b.connect(gb).connect(lp); n.connect(bp).connect(ng).connect(g); lp.connect(g); g.connect(pan).connect(this.master); e = { a, b, lp, bp, ng, g, pan, src: [a, b, n] }; E.set(id, e);
+    }
+    const s = o.pos ? this.spatial(o.pos) : { dist: 0, pan: 0 }, hz = (o.boat ? 46 : 38) + o.rev * (o.boat ? 74 : 104), near = o.pos ? 1 / (1 + s.dist * 0.075) : 0.62, wob = 1 + (Math.random() - 0.5) * 0.03, k = 0.07;
+    e.a.frequency.setTargetAtTime(hz * wob, t, k); e.b.frequency.setTargetAtTime(hz * 0.5 * wob, t, k); e.lp.frequency.setTargetAtTime((240 + o.rev * 620 + o.load * 420) * (o.pos ? Math.max(0.35, 1 - s.dist / 100) : 1), t, k); e.bp.frequency.setTargetAtTime(o.boat ? 700 : 1500 + o.rev * 900, t, k); e.ng.gain.setTargetAtTime(0.05 + o.rev * (o.boat ? 0.26 : 0.1), t, k); e.g.gain.setTargetAtTime(0.27 * near * (0.6 + o.load * 0.4), t, k); if (e.pan.pan) e.pan.pan.setTargetAtTime(s.pan * 0.8, t, k);
+  }
+  door(pos) { if (!this.ctx) return; const o = this._at(pos, 0.5, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.05, 'bandpass', 1700, 2, 0.5); this._tone(o, t + 0.02, 'triangle', 190, 90, 0.09, 0.5); this._noise(o, t + 0.09, 0.08, 'lowpass', 420, 1, 0.7); }
+  crash(pos, k, metal) { if (!this.ctx) return; const o = this._at(pos, 0.9 * k + 0.1, 0.25), t = this.ctx.currentTime; this._tone(o, t, 'sine', 120, 42, 0.2, 0.9); this._noise(o, t, 0.16 + k * 0.2, 'lowpass', 900, 0.8, 0.9); if (metal) { this._noise(o, t, 0.22, 'bandpass', 2600, 2, 0.5); this._tone(o, t + 0.01, 'triangle', 540, 330, 0.24, 0.2); } }
+  thud(pos) { if (!this.ctx) return; const o = this._at(pos, 0.9, 0.05), t = this.ctx.currentTime; this._tone(o, t, 'sine', 130, 48, 0.16, 1); this._noise(o, t, 0.09, 'lowpass', 700, 1, 0.9); }
+  splash(pos, k = 1) { if (!this.ctx) return; const o = this._at(pos, 0.42 * k, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.13, 'bandpass', 900 + Math.random() * 500, 0.8, 0.6); this._noise(o, t + 0.05, 0.22, 'highpass', 2400, 0.7, 0.22, 0.03); }
+
   gunshot(kind, suppressed, worldPos = null) {
     if (!this.ctx) return;
     const ctx = this.ctx;

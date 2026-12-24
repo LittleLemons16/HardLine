@@ -6,7 +6,7 @@ import { SoldierRig } from './soldier.js';
 const STAND_EYE = 1.62, CROUCH_EYE = 1.05, SLIDE_EYE = 0.82, PRONE_EYE = 0.42, CLIMB_EYE = 0.72;
 const STAND_H = 1.8, CROUCH_H = 1.2, PRONE_H = 0.62;
 const CLIMB_MAX = 1.55, CLIMB_GAP = 1.0; // highest ledge you can pull yourself over, and the opening you fit through
-const RADIUS = 0.35, STEP = 0.45;
+const RADIUS = 0.35, STEP = 0.45, RIDE_EYE = 1.08;
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 
 export class Player {
@@ -39,7 +39,7 @@ export class Player {
     const b = this.body, w = this.game.weapons;
     if (!b) return;
     b.group.visible = this.alive;
-    if (!this.alive) return;
+    if (!this.alive || this.ride) { b.group.visible = false; return; }
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = this.vel;
     b.update(dt, {
       fwd: -v.x * s - v.z * c, side: v.x * c - v.z * s, crouch: this.crouching && !this.prone, prone: this.prone, climb: this.climb ? this.climb.t : 0, slide: this.sliding, grounded: this.grounded,
@@ -63,7 +63,7 @@ export class Player {
     this.crouching = false;
     this.sliding = false;
     this.prone = false; this.down = false;
-    this.climb = null; this.ledge = null; this.ledgeT = 0;
+    this.climb = null; this.ledge = null; this.ledgeT = 0; this.ride = null;
     this.slideTimer = 0;
     this.slideCooldown = 0;
     this.sprinting = false;
@@ -113,6 +113,7 @@ export class Player {
 
   takeDamage(amount, fromPos, attackerName) {
     if (!this.alive || this.spawnProtect > 0) return false;
+    if (this.ride) amount = this.game.vehicles.shield(this, amount, this.game.ai.bots.find((b) => b.name === attackerName) || null); if (!this.alive) return true;
     const obj = this.game.modes.obj; if (this.down) return false; if (obj && obj.hurt) { amount = obj.hurt(amount, attackerName); if (amount <= 0) return false; } amount = this.game.wild.hurt(amount, attackerName); if (amount <= 0) return false;
     this.health -= amount * (this.game.perkOn('plate') ? 0.88 : 1) * (this.game.perkOn('flak') ? (this.health < 40 ? 0.8 : 0.93) : 1);
     this.lastDamageTime = this.game.time;
@@ -146,7 +147,10 @@ export class Player {
     }
 
     if (this.frozen > 0) { this.frozen -= dt; input.moveX = input.moveY = 0; input.jumpPressed = false; }
+    if (this.ride) { this.updateRide(dt, input); return; }
     if (this.climb) { this.updateClimb(dt, input); return; }
+    // up to the knees in water there is no lying down, and no crouching once it reaches the waist
+    const wet = physics.water(this.pos.x, this.pos.z, this.pos.y); if (wet > 0.3) { input.pronePressed = false; if (this.prone) this.standUp(); if (wet > 0.55) { input.crouchPressed = false; if (this.crouching && !this.prone) this.crouching = !this.fits(STAND_H); } }
 
     // ----- look -----
     const fovRatio = this.fov / settings.fov;
@@ -225,7 +229,7 @@ export class Player {
           this.crouching = false;
           this.vel.x *= 0.85; this.vel.z *= 0.85;
         }
-        this.vel.y = 5.6;
+        this.vel.y = 5.6 * (1 - Math.min(0.3, wet * 0.3));
         this.grounded = false;
       }
     }
@@ -244,6 +248,7 @@ export class Player {
     if (this.rushT > 0) this.rushT -= dt;
     speed *= 1 - weapons.adsEase * (weapons.def.scope ? 0.6 : 0.45);
     if (game.weapons.reloading && !this.sprinting) speed *= 0.92;
+    speed *= 1 - Math.min(0.6, wet * 0.58);
 
     if (this.sliding) {
       this.slideTimer += dt;
@@ -287,7 +292,7 @@ export class Player {
       if (res.impactSpeed > 13) this.takeDamage((res.impactSpeed - 13) * 8, this.pos, 'Gravity');
     }
     if (!this.alive) return;
-    game.ai.pushOutOfBots(this.pos, RADIUS);
+    game.ai.pushOutOfBots(this.pos, RADIUS); game.vehicles.pushOut(this.pos, RADIUS);
     const b = game.map.bounds;
     this.pos.x = Math.max(b.minX + RADIUS, Math.min(b.maxX - RADIUS, this.pos.x));
     this.pos.z = Math.max(b.minZ + RADIUS, Math.min(b.maxZ - RADIUS, this.pos.z));
@@ -305,7 +310,8 @@ export class Player {
       const step = Math.floor(this.bobPhase / Math.PI);
       if (step !== this.lastStepPhase) {
         this.lastStepPhase = step;
-        if (this.prone) game.audio.cloth(0.5);
+        if (wet > 0.06) { game.audio.splash(null, Math.min(1, 0.35 + wet * 0.6)); for (let i = 0; i < 5; i++) game.effects.smoke.emit(this.pos.x + (Math.random() - 0.5) * 0.5, physics.bed.level + 0.02, this.pos.z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.6 + this.vel.x * 0.3, 1 + Math.random(), (Math.random() - 0.5) * 1.6 + this.vel.z * 0.3, 0.4, 0.07, 0.93, 0.97, 1, 0.4, 8, 1, 0.8); }
+        else if (this.prone) game.audio.cloth(0.5);
         else if (!this.crouching) {
           const quiet = game.perkOn('silence');
           game.audio.footstep(null, (this.sprinting ? 1.2 : 0.8) * (quiet ? 0.2 : 1));
@@ -319,6 +325,25 @@ export class Player {
 
     this.updateCamera(dt, input);
     this.updateBody(dt);
+  }
+
+  // In a vehicle: at the wheel you see it from behind and look around freely, in the other seats you see and shoot as on foot.
+  updateRide(dt, input) {
+    const g = this.game, s = g.settings, v = this.ride.v, w = g.weapons, wheel = this.ride.seat === 0, moved = Math.abs(input.lookDX) + Math.abs(input.lookDY) + Math.abs(input.padYaw) * 400 + Math.abs(input.padPitch) * 400, ads = wheel ? 0 : w.adsEase, k = (input.touchMode ? 0.0042 * s.touchSens : 0.0022 * (s.sens / 5)) * (ads > 0.5 ? s.adsSens : 1);
+    const turned = v.yaw - this.rideYaw; this.rideYaw = v.yaw; if (Math.abs(turned) < 1) this.yaw += turned;
+    this.yaw -= input.lookDX * k + input.padYaw * (ads > 0.5 ? s.padAds : 1); this.pitch = Math.max(wheel ? -0.85 : -1.3, Math.min(wheel ? 0.6 : 1.3, this.pitch - input.lookDY * k * (s.invertY ? -1 : 1) - input.padPitch * (ads > 0.5 ? s.padAds : 1)));
+    this.sprinting = this.tacSprint = this.sliding = this.prone = this.crouching = false; this.ledge = null; this.grounded = true; this.lookT = moved > 0.5 || g.time - (v.cool > -0.6 ? g.time : -9) < 0.6 ? 0 : (this.lookT || 0) + dt; this.bobAmount = damp(this.bobAmount, 0, 10, dt); this.landDip = damp(this.landDip, 0, 8, dt);
+    if (g.time - this.lastDamageTime > (g.perkOn('quickfix') ? 1.8 : 4) && this.health < 100) this.health = Math.min(100, this.health + 45 * dt);
+    this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); if (this.body) this.body.group.visible = false;
+    if (!wheel) { input.sprintHeld = input.sprintPressed = false; this.updateCamera(dt, input); return; }
+    // left alone, the view swings back behind the vehicle
+    if (this.lookT > (input.touchMode || g.pad.on ? 1.1 : 2.6) && v.speed > 4) { const back = v.fwd() < -2 ? 0 : 1; this.yaw += Math.atan2(Math.sin(v.yaw - this.yaw), Math.cos(v.yaw - this.yaw)) * (1 - Math.exp(-2.4 * dt)) * back; this.pitch = damp(this.pitch, -0.14, 2, dt); }
+    this.shake = damp(this.shake, 0, 4, dt); this.recoilPitch = damp(this.recoilPitch, 0, 7, dt); this.recoilYaw = damp(this.recoilYaw, 0, 7, dt); this.flinchPitch = damp(this.flinchPitch, 0, 9, dt); this.flinchYaw = damp(this.flinchYaw, 0, 9, dt); this.eyeHeight = damp(this.eyeHeight, RIDE_EYE, 12, dt);
+    const cam = this.camera, [far, up] = v.K.cam, A = this._ca ||= new THREE.Vector3(), D = this._cd ||= new THREE.Vector3(), c = Math.cos(this.pitch), L = far + Math.min(1.6, v.speed * 0.07); A.set(v.pos.x, v.pos.y + up, v.pos.z); this.camY = damp(this.camY === undefined || Math.abs(this.camY - A.y) > 4 ? A.y : this.camY, A.y, 9, dt); A.y = this.camY;
+    D.set(Math.sin(this.yaw) * c, -Math.sin(this.pitch) + 0.1, Math.cos(this.yaw) * c).normalize(); const hit = g.physics.raycast(A, D, L + 0.3), room = hit ? Math.max(1.4, hit.t - 0.3) : L; this.camR = !this.camR || room < this.camR ? room : damp(this.camR, room, 3, dt); cam.position.copy(A).addScaledVector(D, this.camR);
+    const low = g.physics.groundHeight(cam.position.x, cam.position.z, 0.1, cam.position.y) + 0.35; if (cam.position.y < Math.max(low, g.physics.bed ? g.physics.bed.level + 0.3 : 0)) cam.position.y = Math.max(low, g.physics.bed ? g.physics.bed.level + 0.3 : 0);
+    const q = this.shake * (s.screenShake ?? 1) * 0.035; cam.rotation.order = 'YXZ'; cam.rotation.set(this.pitch + this.flinchPitch + (Math.random() - 0.5) * q, this.yaw + this.flinchYaw + (Math.random() - 0.5) * q, -v.steer * Math.min(1, v.speed / 18) * 0.03);
+    this.fov = damp(this.fov, s.fov + Math.min(12, v.speed * 0.55) * (s.fovKick ?? 1), 5, dt); if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
   }
 
   // Room above for a body of this height where you are.
@@ -414,7 +439,7 @@ export class Player {
     this.flinchYaw = damp(this.flinchYaw, 0, 9, dt);
     this.shake = damp(this.shake, 0, 4, dt);
 
-    const eyeTarget = this.climb ? CLIMB_EYE + (STAND_EYE - CLIMB_EYE) * Math.max(0, 1 - this.climb.t * 3.2, this.climb.t * 4 - 3) : this.prone ? PRONE_EYE : this.sliding ? SLIDE_EYE : this.crouching ? CROUCH_EYE : STAND_EYE;
+    const eyeTarget = this.ride ? RIDE_EYE : this.climb ? CLIMB_EYE + (STAND_EYE - CLIMB_EYE) * Math.max(0, 1 - this.climb.t * 3.2, this.climb.t * 4 - 3) : this.prone ? PRONE_EYE : this.sliding ? SLIDE_EYE : this.crouching ? CROUCH_EYE : STAND_EYE;
     this.eyeHeight = damp(this.eyeHeight, eyeTarget, this.prone ? 8 : 12, dt);
 
     const ads = weapons.adsEase;
@@ -422,7 +447,7 @@ export class Player {
     const bobY = Math.abs(Math.sin(this.bobPhase)) * bobA - bobA * 0.5;
     const bobX = Math.cos(this.bobPhase) * bobA * 0.5;
 
-    const rollTarget = this.prone ? Math.sin(this.bobPhase) * 0.035 * this.bobAmount : this.sliding ? 0.08 : this.tacSprint ? -0.015 * input.moveX : -0.01 * input.moveX;
+    const rollTarget = this.ride ? (this.ride.v.roll + this.ride.v.sway) * 0.6 : this.prone ? Math.sin(this.bobPhase) * 0.035 * this.bobAmount : this.sliding ? 0.08 : this.tacSprint ? -0.015 * input.moveX : -0.01 * input.moveX;
     this.roll = damp(this.roll, rollTarget, 8, dt);
 
     // lean: shift the head sideways (stopped by walls) and tilt the view

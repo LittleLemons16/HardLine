@@ -25,7 +25,7 @@ export const mergeEvents = (a, b) => ({ ev: !a.ev || !b.ev ? a.ev || b.ev : a.ev
 
 // what the next event match is played on: any map you like, a different one each time
 export function eventSetup(game) {
-  const e = eventNow(), l = Object.keys(MAP_INFO).filter((m) => !ZMAPS[m] && m !== game.lastEventMap && MAP_INFO[m].max >= 6 && !(e.mode === 'snipers' && m === 'killhouse')), map = l[(Math.random() * l.length) | 0]; game.lastEventMap = map;
+  const e = eventNow(), l = Object.keys(MAP_INFO).filter((m) => !ZMAPS[m] && !MAP_INFO[m].giant && m !== game.lastEventMap && MAP_INFO[m].max >= 6 && !(e.mode === 'snipers' && m === 'killhouse')), map = l[(Math.random() * l.length) | 0]; game.lastEventMap = map;
   return { event: e.name, map, mode: e.mode, wild: e.wild, teamSize: 6, scoreLimit: 30 };
 }
 // a kill while this weekend's mix is being played, alone or online

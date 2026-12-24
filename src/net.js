@@ -8,7 +8,7 @@ import { WILD, wildFor } from './wildcards.js';
 import { tagged } from './clan.js';
 import { packed, unpack, isCustom } from './custommap.js';
 
-const SEND_HZ = 12;
+const SEND_HZ = 12, ODD = { veh: 'Vehicle gun', ram: 'Run over' }; // hits that do not come from a gun you carry
 const TOPICS = ['start', 'hit', 'kill'];
 
 class LocalRoom {
@@ -237,6 +237,7 @@ export class Net {
     if (!this.inMatch || !d || d.f === this.myId) return;
     const g = this.game, from = this.remotes.get(d.f);
     if (d.k === 'b') { g.breakables.smash(d.i | 0); return; }
+    if (d.k === 'v') { const n = +d.d; if (Number.isFinite(n) && n > 0) g.vehicles.netHurt(g.vehicles.list[d.i | 0], Math.min(700, n), from, d.f); return; }
     if (d.k !== 'g' || !from || !['frag', 'smoke', 'flash', 'lure'].includes(d.g) || !Array.isArray(d.p) || !Array.isArray(d.v)) return;
     const n = [...d.p, ...d.v, d.t].map(Number); if (!n.every(Number.isFinite)) return;
     // the thrower's own game deals the damage; this copy is only seen and heard
@@ -269,7 +270,7 @@ export class Net {
     this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm);
     this.myK = 0; this.myD = 0;
     this.shots = 0;
-    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '' });
+    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '', vh: '', vs: '' });
     this.syncRemotes();
   }
   endMatchNet() {
@@ -277,7 +278,7 @@ export class Net {
     this.lobbyOpen = false; // whoever quits stays out until they ask to rejoin or the next match starts
     this.clearRemotes();
     if (this.isHost) this.setPresence({ live: 0 });
-    this.setPresence({ a: 0, im: 0, ob: '' });
+    this.setPresence({ a: 0, im: 0, ob: '', vh: '', vs: '' });
   }
 
   mySide() { const me = this.me(); return me ? this.sideOf(me) : 0; }
@@ -329,7 +330,7 @@ export class Net {
       this.room.presence({
         x: r1(p.pos.x), y: r1(p.pos.y), z: r1(p.pos.z), yw: Math.round(p.yaw * 100) / 100, p: Math.round(p.pitch * 100) / 100,
         g: g.weapons.def.id, a: p.alive ? 1 : 0, sc: this.shots, k: this.myK, d: this.myD,
-        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : g.modes.link ? g.modes.link.fields() : null)
+        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...g.vehicles.fields(), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : g.modes.link ? g.modes.link.fields() : null)
       });
     }
     this.hitT -= dt;
@@ -361,8 +362,9 @@ export class Net {
     const g = this.game, from = this.remotes.get(d.f);
     if (!from || from.team === 'blue') return; // no friendly fire
     const dmg = Math.max(0, Math.min(250, +d.dmg || 0));
-    this.lastAttacker = { id: d.f, name: from.name, w: from.netGun || d.w, hs: !!d.hs };
-    if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name);
+    this.lastAttacker = { id: d.f, name: from.name, w: ODD[d.w] ? d.w : from.netGun || d.w, hs: !!d.hs };
+    if (ODD[d.w]) g.fragKill = ODD[d.w];
+    if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name); if (ODD[d.w]) g.fragKill = null;
   }
 
   // called by Game.onPlayerKilled
@@ -380,7 +382,7 @@ export class Net {
     const g = this.game;
     const victim = this.remotes.get(d.v);
     if (victim && victim.alive) victim.netDie();
-    const gunName = GUNS[d.w] ? GUNS[d.w].name : 'Rifle';
+    const gunName = ODD[d.w] || (GUNS[d.w] ? GUNS[d.w].name : 'Rifle');
     if (d.k === this.myId) {
       this.myK++;
       if (victim) g.onBotKilled(victim, { headshot: !!d.hs, weapon: gunName, distance: g.player.pos.distanceTo(victim.pos) });

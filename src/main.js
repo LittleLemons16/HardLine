@@ -9,6 +9,7 @@ import { MAP_INFO, ZMAPS, isZm, zmMap } from './mapinfo.js';
 import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
 import { Gear } from './gear.js';
 import { Breakables } from './breakables.js';
+import { Vehicles } from './vehicles.js';
 import { ModeSystem, MODES, GUN_LADDER, ONLINE_MODES } from './modes.js';
 import * as THREE from 'three';
 import { Physics } from './physics.js';
@@ -202,7 +203,7 @@ class Game {
     this.ai = new AIManager(this);
     this.net = new Net(this);
     this.gear = new Gear(this);
-    this.breakables = new Breakables(this);
+    this.breakables = new Breakables(this); this.vehicles = new Vehicles(this);
     this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
     this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.highlights = new Highlights(this); this.quickChat = new QuickChat(this); this.board = new Board(this);
     this.audio.blocked = (p) => { const L = this.audio.listener, a = this._fa ||= new THREE.Vector3(), b = this._fb ||= new THREE.Vector3(); return !this.physics.lineOfSight(a.set(L.x, L.y, L.z), b.set(p.x, p.y + 1, p.z)); };
@@ -438,7 +439,7 @@ class Game {
     yield [0.72, 'Planning routes for the bots'];
     if (this.map.theme.rain) { this.rain = new Rain(this.physics, this.map.bounds, this.quality.low); this.scene.add(this.rain.object); }
     this.applyTheme(this.map.theme);
-    this.hud.buildMinimap(this.map.minimapRects, this.map.bounds);
+    this.hud.buildMinimap(this.map.minimapRects, this.map.bounds, this.map);
     this.ai.buildNav();
   }
 
@@ -566,7 +567,7 @@ class Game {
     const site = undead ? this.nextMap() : '';
     this.loadMap(this.nextMap()); this.spectator.reset();
     for (const b of this.map.barrels) this.resetBarrel(b);
-    this.breakables.reset(); this.gear.reset(); this.gear.refill();
+    this.breakables.reset(); this.vehicles.clear(); this.gear.reset(); this.gear.refill();
 
     this.finale = null; this.modeId = this.daily ? 'daily' : this.training ? this.nextMap() : undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.daily ? dailyPlan().marks[2] : this.modes.limitFor(this.modeId, s.scoreLimit);
@@ -592,7 +593,7 @@ class Game {
     this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
-    this.modes.begin(); if (!undead) this.weapons.retune(); this.wild.deal();
+    this.modes.begin(); this.vehicles.reset(); if (!undead) this.weapons.retune(); this.wild.deal();
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
 
@@ -677,7 +678,7 @@ class Game {
 
   pause() {
     if (this.state !== 'playing') return;
-    this.state = 'paused';
+    this.state = 'paused'; if (!this.online) this.vehicles.quiet();
     this.controls.resetAll();
     this.controls.exitLock();
     this.ui.showPause();
@@ -701,7 +702,7 @@ class Game {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
     if (this.ranked && this.state !== 'gameover') this.leftRanked(); this.ranked = false;
     this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.highlights.drop(); this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
-    this.modes.clear(); this.modes.id = 'tdm';
+    this.modes.clear(); this.modes.id = 'tdm'; this.vehicles.clear();
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
     this.effects.clear();
@@ -731,7 +732,7 @@ class Game {
     if (this.state === 'paused') this.ui.hideAll();
     this.state = 'gameover'; this.finale = null; this.killcam.stopFinal(); this.spectator.reset(); if (this.modeId !== 'zombies') this.announcer.end(this.teamScore === this.enemyScore ? 'draw' : win ? 'victory' : 'defeat');
     const voteOn = this.online && this.net.isHost, played = this.online && isZm(this.onlineCfg.gm) ? '' : this.settings.map;
-    const board = this.scoreboard();
+    const board = this.scoreboard(); this.vehicles.quiet();
     this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); if (voteOn) this.net.vote.open(played); }
     this.controls.resetAll();
@@ -970,7 +971,7 @@ class Game {
     }
     if (zm) zm.blasting = false;
     if (anyHit) { this.hud.hit(false, false); this.audio.hitmarker(); }
-    this.breakables.blast(pos, radius, maxDmg);
+    this.breakables.blast(pos, radius, maxDmg); this.vehicles.blast(pos, radius, maxDmg, by, ghost);
     // enemy grenades hurt; your own mortars, grenades and barrel blasts never do (only the shake reaches you)
     if (by && !ghost && by.team === 'red' && player.alive) {
       const d = player.chestPosition(tmp).distanceTo(from);
@@ -1068,7 +1069,8 @@ class Game {
   updatePlaying(dt) {
     this.time += dt;
     const c = this.controls;
-    c.poll(); if (this.finale) { this.updateFinale(dt, c); return; }
+    c.poll(); if (this.finale) { this.vehicles.quiet(); this.updateFinale(dt, c); return; }
+    this.vehicles.update(dt, c);
     this.player.update(dt, c);
     this.gear.update(dt, c);
     this.weapons.update(dt, c, this.player, this.camera);
@@ -1124,6 +1126,12 @@ class Game {
     if (up) for (let i = 0; i < 6; i++) { const h = this.physics.raycast(o, d.set(Math.cos(i * 1.047), 0, Math.sin(i * 1.047)), 14); near += h ? 1 - h.t / 20 : 0; } this.audio.setRoom(up ? Math.min(1, near / 5) : 0);
   }
 
+  // health, speed and the heat of the gun while you are in a vehicle
+  hudRide() {
+    const v = this.vehicles.mine, E = this.rideEls ||= { box: document.getElementById('ride'), name: document.getElementById('ride-name'), hp: document.getElementById('ride-hp'), kmh: document.getElementById('ride-kmh'), heat: document.getElementById('ride-heat'), tip: document.getElementById('ride-tip') }, key = v ? `${v.id}|${this.vehicles.driving}|${this.pad.on}|${this.touching}` : '';
+    if (key !== this.rideKey) { this.rideKey = key; document.body.classList.toggle('riding', !!v); document.body.classList.toggle('driving', this.vehicles.driving); if (v) { E.name.textContent = v.K.name; E.tip.textContent = this.touching ? '' : `${this.key('use')} exit · ${this.key('crouch')} seat${this.vehicles.driving ? ` · ${this.key('jump')} brake` : ''}`; } }
+    if (!v) return; const q = Math.max(0, v.hp / v.K.hp); E.hp.style.transform = `scaleX(${q.toFixed(3)})`; E.hp.classList.toggle('low', q < 0.35); const n = String(Math.round(v.speed * 3.6)); if (E.kmh.textContent !== n) E.kmh.textContent = n; E.heat.style.transform = `scaleX(${v.heat.toFixed(3)})`; E.heat.classList.toggle('jam', v.jam);
+  }
   updateHUD(dt) {
     const hud = this.hud, w = this.weapons, p = this.player;
     hud.setHealth(p.health);
@@ -1135,17 +1143,17 @@ class Game {
     const spread = w.crosshairDeg(p);
     const h = window.innerHeight;
     const px = Math.tan(THREE.MathUtils.degToRad(spread)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (h / 2);
-    hud.setCrosshair(px, p.alive && w.adsEase < 0.5 && !p.sprinting && !w.swapping);
+    hud.setCrosshair(this.vehicles.driving ? 9 : px, p.alive && w.adsEase < 0.5 && !p.sprinting && !w.swapping);
     hud.setStreak(this.streak, this.uavTime > 0, this.mortarReady, this.uavTime > 0);
     hud.setTac(p.tacMeter, p.tacSprint || p.tacMeter < 1);
     hud.setGear(this.gear, dt);
     let prompt = '';
     const c0 = this.controls;
     prompt = this.modes.prompt;
-    (this.useBtn ||= document.getElementById('t-use')).classList.toggle('ready', !!(this.modes.obj && this.modes.obj.canUse && p.alive));
+    (this.useBtn ||= document.getElementById('t-use')).classList.toggle('ready', !!((this.modes.obj && this.modes.obj.canUse || this.vehicles.offer || p.ride) && p.alive)); this.hudRide(); const ride = this.vehicles.prompt();
     if (!this.isTouchUI() && !this.controls.locked && !this.pad.on) prompt = 'CLICK TO CAPTURE MOUSE';
     else if (p.alive) {
-      if (this.modes.obj && this.modes.obj.prompt) prompt = this.modes.obj.prompt;
+      if (this.modes.obj && this.modes.obj.prompt) prompt = this.modes.obj.prompt; else if (ride) prompt = ride; else if (this.vehicles.driving) prompt = '';
       else if (w.reloading) prompt = 'RELOADING';
       else if (a.mag === 0 && a.reserve === 0) prompt = 'NO AMMO — SWAP WEAPON';
       else if (p.ledge && p.ledge.h > 0.85 && c0.moveY > -0.2) prompt = this.touching ? 'TAP JUMP TO CLIMB' : `${this.key('jump')} TO CLIMB`;
@@ -1164,7 +1172,7 @@ class Game {
     }
     this.marks.length = 0;
     const frag = p.alive && this.gear.danger; if (frag) this.marks.push({ x: frag.pos.x, y: frag.pos.y + 0.35, z: frag.pos.z, icon: '✹', color: '#ff5a4a', text: 'GRENADE', ping: true });
-    if (this.modes.marks) this.modes.marks(this.marks);
+    if (this.modes.marks) this.modes.marks(this.marks); this.vehicles.marks(this.marks);
     hud.markers.draw(this.camera, this.marks, p.pos);
     hud.drawMinimap(p, this.ai.bots, this.uavTime > 0, dt);
     hud.update(dt, this.camera, p);
@@ -1188,7 +1196,7 @@ class Game {
     soldierDetail(this.camera);
     // the scene is drawn more than once a frame, its shadows only need drawing once (every other frame on light settings)
     r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !this.quality.low || (this.frameNo = (this.frameNo || 0) + 1) % 2 === 0;
-    const gun = (this.state === 'playing' || this.state === 'paused') && this.player.alive && !this.weapons.scoped && !this.finale;
+    const gun = (this.state === 'playing' || this.state === 'paused') && this.player.alive && !this.weapons.scoped && !this.finale && !this.vehicles.driving;
     if (gun) this.gunLight.update(this.lastDt || 1 / 60, this.camera);
     if (this.postfx) {
       this.postfx.gun.enabled = gun;

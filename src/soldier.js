@@ -390,7 +390,7 @@ export class SoldierRig {
     if (this.first) for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) { if (!this.shadows) o.visible = false; else o.traverse((q) => { if (q.isMesh) shadowOnly(q); }); }
   }
   reset() {
-    Object.assign(this, { phase: 0, crouch: 0, prone: 0, climb: 0, move: 0, run: 0, aim: 0, kick: 0, kickV: 0, fwd: 0, side: 0, air: 0, slide: 0, rel: 0, t: Math.random() * 20, dead: null, drop: 0 });
+    Object.assign(this, { phase: 0, crouch: 0, prone: 0, climb: 0, move: 0, run: 0, aim: 0, kick: 0, kickV: 0, fwd: 0, side: 0, air: 0, slide: 0, rel: 0, sit: 0, t: Math.random() * 20, dead: null, drop: 0 });
     this.group.position.y = 0; this.gun.visible = true;
   }
   shot() { this.kickV += 5; }
@@ -420,7 +420,7 @@ export class SoldierRig {
   update(dt, s) {
     const b = this.bones, G = this.G; this.t += dt; const t = this.t;
     this.crouch = damp(this.crouch, s.crouch ? 1 : 0, 9, dt); this.aim = damp(this.aim, s.aiming ? 1 : 0, s.aiming ? 13 : 5, dt); this.slide = damp(this.slide, s.slide ? 1 : 0, 11, dt); const sl = this.slide; this.air = damp(this.air, s.grounded === false ? 1 : 0, 10, dt);
-    this.prone = damp(this.prone, s.prone ? 1 : 0, 7, dt); this.climb = damp(this.climb, s.climb ? 1 : 0, 12, dt); const pn = this.prone, cb = this.climb;
+    this.prone = damp(this.prone, s.prone ? 1 : 0, 7, dt); this.climb = damp(this.climb, s.climb ? 1 : 0, 12, dt); this.sit = damp(this.sit, s.sit ? 1 : 0, 14, dt); const pn = this.prone, cb = this.climb, st = this.sit;
     this.fwd = damp(this.fwd, s.fwd || 0, 9, dt); this.side = damp(this.side, s.side || 0, 9, dt); this.rel = damp(this.rel, s.reload >= 0 ? 1 : 0, 9, dt);
     const speed = Math.hypot(this.fwd, this.side), mv = this.move = sstep(0.15, 1.1, speed) * (1 - sl) * (1 - cb), run = this.run = sstep(2.6, 5.6, speed), cr = this.crouch;
     this.kickV += (-this.kick * 260 - this.kickV * 24) * Math.min(dt, 0.03); this.kick += this.kickV * Math.min(dt, 0.03); const kick = Math.max(0, this.kick);
@@ -439,6 +439,9 @@ export class SoldierRig {
       P.position.set(mix(P.position.x, Math.sin(ph) * 0.03 * mv, pn), mix(P.position.y, 0.135, pn), mix(P.position.z, 0.50, pn));
       P.quaternion.slerp(_q.setFromEuler(_eu.set(-1.50, 0, Math.sin(ph) * 0.13 * mv, 'YXZ')), pn);
     }
+    if (st > 0.001) { // in the seat of a vehicle, leaning back a little
+      P.position.set(mix(P.position.x, 0, st), mix(P.position.y, 0.45, st), mix(P.position.z, 0.10, st)); P.quaternion.slerp(_q.setFromEuler(_eu.set(0.12, 0, 0, 'YXZ')), st);
+    }
     for (const sd of [-1, 1]) {
       const u = (this.phase + (sd < 0 ? 0 : 0.5)) % 1; let k, lift = 0, toe = 0;
       if (u < duty) { k = 1 - (2 * u) / duty; toe = sstep(-0.35, -1, k) * -mix(0.35, 0.6, run) + sstep(0.72, 1, k) * 0.24; lift = sstep(-0.45, -1, k) * mix(0.045, 0.075, run); }
@@ -452,6 +455,10 @@ export class SoldierRig {
       }
       if (cb > 0.01) { // climbing: right knee up on the ledge, left leg trailing
         this.leg(sd, sd * 0.15, mix(y, sd > 0 ? 0.52 : 0.16, cb), mix(z, sd > 0 ? -0.20 : 0.34, cb), mix(sToe, sd > 0 ? -0.1 : -0.7, cb), 0.25, 0.2, cb * 0.4); continue;
+      }
+      if (st > 0.01) { // feet on the floor in front of the seat, whichever way the body is turned
+        const tr = s.turn || 0, lx = sd * 0.16, lz = -0.46 + (sd > 0 ? 0.04 : 0), cs = Math.cos(tr), sn = Math.sin(tr);
+        this.leg(sd, mix(x, lx * cs + lz * sn, st), mix(y, ANKLE_Y, st), mix(z, lz * cs - lx * sn, st), 0.1 * st, 0.2, 0.1, st * 1.5); continue;
       }
       if (sl > 0.01) { // sliding: left leg out in front, right leg folded underneath
         this.leg(sd, mix(x, sd < 0 ? -0.13 : 0.10, sl), mix(y, sd < 0 ? 0.13 : 0.10, sl), mix(z, sd < 0 ? -0.68 : -0.22, sl), mix(sToe, sd < 0 ? 0.75 : -0.5, sl), 0.12 + 0.5 * sl, 0.12, sl); continue;
@@ -505,8 +512,13 @@ export class SoldierRig {
       this._sill ||= { pos: V(), rot: new THREE.Quaternion() }; this._sillQ ||= handQuat([0, 0, -1], [0, -1, 0]); _q2.copy(g.quaternion).invert();
       this._sill.pos.set(-0.24, 0.62, -0.42).sub(g.position).applyQuaternion(_q2).lerp(left.pos, 1 - cb); this._sill.rot.copy(_q2).multiply(this._sillQ).slerp(left.rot, 1 - cb); left = this._sill;
     }
+    if (!s.wheel !== !this.wheeled) { this.wheeled = !!s.wheel; this.gunBody.visible = !s.wheel; this.mag.visible = !s.wheel && G.magIdle; }
+    if (s.wheel) { // both hands on the wheel, the gun put away
+      const W = (this._wheel ||= { l: { pos: V(), rot: handQuat([0.25, 0.3, -1], [1, -0.15, 0]) }, r: { pos: V(), rot: handQuat([-0.25, 0.3, -1], [-1, -0.15, 0]) } }), a = (s.steer || 0) * 0.7, [wx, wy, wz] = s.wheel;
+      g.position.set(0, 0, 0); g.quaternion.identity(); W.l.pos.set(wx - Math.cos(a) * 0.17, wy - Math.sin(a) * 0.12, wz + 0.05); W.r.pos.set(wx + Math.cos(a) * 0.17, wy + Math.sin(a) * 0.12, wz + 0.05); left = W.l;
+    }
     for (const h of [this.handL, this.handM]) { h.position.copy(left.pos); h.quaternion.copy(left.rot); }
-    const right = o.right.on && s.reload >= 0 ? o.right : G.fit.right; this.handR.position.copy(right.pos); this.handR.quaternion.copy(right.rot);
+    const right = s.wheel ? this._wheel.r : o.right.on && s.reload >= 0 ? o.right : G.fit.right; this.handR.position.copy(right.pos); this.handR.quaternion.copy(right.rot);
 
     // ---- arms follow the hands
     const wr = (this._w ||= V());

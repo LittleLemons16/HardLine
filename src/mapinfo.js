@@ -11,6 +11,7 @@ export const MAP_INFO = {
   foundry: { name: 'Foundry', max: 12 },
   railyard: { name: 'Railyard', max: 16 },
   airbase: { name: 'Airbase', max: 16 },
+  heronmere: { name: 'Heronmere', max: 16, giant: true },
   ravenmoor: { name: 'Ravenmoor', max: 4 },
   frostholt: { name: 'Frostholt', max: 4 },
   candlewick: { name: 'Candlewick', max: 4 }

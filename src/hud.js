@@ -103,7 +103,7 @@ export class HUD {
 
   show(on) { this.root.classList.toggle('hidden', !on); }
 
-  buildMinimap(rects, bounds) {
+  buildMinimap(rects, bounds, map = {}) {
     this.mapScale = 4; // px per meter on the offscreen canvas
     const pad = 4;
     const w = (bounds.maxX - bounds.minX + pad * 2) * this.mapScale;
@@ -113,6 +113,9 @@ export class HUD {
     const g = c.getContext('2d');
     this.mapOrigin = { x: bounds.minX - pad, z: bounds.minZ - pad };
     g.clearRect(0, 0, w, h);
+    const at = (x, z) => [(x - this.mapOrigin.x) * this.mapScale, (z - this.mapOrigin.z) * this.mapScale];
+    for (const p of map.paths || []) { g.strokeStyle = 'rgba(226,214,180,0.2)'; g.lineWidth = p.w * this.mapScale; g.lineJoin = 'round'; g.beginPath(); for (const q of p.line) g.lineTo(...at(...q)); g.stroke(); }
+    if (map.lake) { const l = map.lake; g.fillStyle = 'rgba(64,140,190,0.5)'; for (let z = l.minZ; z < l.maxZ; z += 0.5) for (let x = l.minX; x < l.maxX; x += 0.5) if (l.f(x, z) < l.level) g.fillRect(...at(x, z), this.mapScale / 2, this.mapScale / 2); }
     const sorted = [...rects].sort((a, b) => a.h - b.h);
     for (const r of sorted) {
       // low cover is faint, walls you cannot see over are bright
@@ -192,8 +195,8 @@ export class HUD {
       g.save(); g.globalAlpha = 1; g.translate(x * q, z * q); g.rotate(-player.yaw); g.fillStyle = m.color; g.font = `bold ${(13 * dpr) / zoom}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.icon, 0, 0); g.restore();
     }
     // teammates are always visible
-    g.fillStyle = '#5fd0ff';
-    for (const b of bots) if (b.alive && b.team === 'blue') dot(b.pos.x, b.pos.z, 1, 3);
+    this.game.vehicles.chart(g, (x) => (x - this.mapOrigin.x) * this.mapScale - px, (z) => (z - this.mapOrigin.z) * this.mapScale - pz, dpr / zoom, uavActive); g.fillStyle = '#5fd0ff';
+    for (const b of bots) if (b.alive && b.team === 'blue' && !b.ride) dot(b.pos.x, b.pos.z, 1, 3);
     g.globalAlpha = 1;
     g.restore();
 

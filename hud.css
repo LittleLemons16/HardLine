@@ -2,7 +2,7 @@
    scale; both come from fit.js, which measures the screen. */
 :root { --hud: 1; --bk: 1; --k: 1; --s: 1; --glass: rgba(8, 11, 13, 0.5); --hair: rgba(255, 255, 255, 0.13); --soft: rgba(255, 255, 255, 0.66); --ts: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.45); }
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 600; }
-#minimap, #streaks, #scorebar, #killfeed, .banner, #medals, #prompt, #bottomleft, #ammo, .death-card { zoom: var(--hud); --sl: calc(var(--safe-l) / var(--hud)); --sr: calc(var(--safe-r) / var(--hud)); }
+#minimap, #streaks, #scorebar, #killfeed, .banner, #medals, #prompt, #bottomleft, #ammo, #ride, .death-card { zoom: var(--hud); --sl: calc(var(--safe-l) / var(--hud)); --sr: calc(var(--safe-r) / var(--hud)); }
 #vignette, #lowhp { position: absolute; inset: 0; opacity: 0; }
 #vignette { background: radial-gradient(ellipse at center, rgba(160, 0, 0, 0) 55%, rgba(170, 14, 10, 0.4) 85%, rgba(130, 0, 0, 0.7) 100%); }
 #lowhp { transition: opacity 0.3s; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 50%, rgba(90, 0, 0, 0.55) 100%); }
@@ -221,3 +221,14 @@ body.touch-mode #zboss { width: 28vw; }
 @media (max-height: 480px) { #range-info { display: flex; gap: 12px; align-items: center; width: auto; right: auto; left: 50%; top: 92px; transform: translateX(-50%); padding: 6px 12px; } #range-info.hidden { display: none; } #range-info canvas { width: 88px; margin: 2px 0; } #range-info small { font-size: 10px; } #range-info table { width: 176px; margin: 0; font-size: 12px; } }
 @media (max-height: 480px) { body.touch-mode:not(.pad-mode) #range-info { left: calc(12px + var(--safe-l, 0px)); top: calc(116px / var(--hud, 1)); transform: none; gap: 8px; padding: 5px 8px; background: rgba(8, 11, 13, 0.55); } body.touch-mode:not(.pad-mode) #range-info canvas { width: 66px; } body.touch-mode:not(.pad-mode) #range-info small, body.touch-mode:not(.pad-mode) #range-info div b { display: none; } body.touch-mode:not(.pad-mode) #range-info table { width: 142px; font-size: 10.5px; line-height: 1.15; } body.touch-mode:not(.pad-mode) #range-info td { padding: 0; } }
 body.touch-mode:not(.pad-mode) #board { pointer-events: auto; }
+
+/* ---- in a vehicle ---- */
+#ride { display: none; position: absolute; right: calc(24px + var(--sr)); bottom: 116px; width: 236px; padding: 9px 13px 10px; border-radius: 10px; background: var(--glass); line-height: 1; }
+body.riding #ride { display: block; } body.driving #ride { bottom: 22px; } body.driving #ammo, body:not(.driving) .rd-heat { display: none; }
+.rd-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 700; } .rd-top span { font-size: 12px; font-weight: 600; color: var(--soft); } .rd-top em { font-family: var(--font-display); font-style: normal; font-weight: 600; font-size: 30px; color: #fff; }
+.rd-bar { height: 6px; margin-top: 3px; border-radius: 3px; overflow: hidden; background: rgba(0, 0, 0, 0.42); } .rd-bar i, .rd-heat i { display: block; height: 100%; border-radius: 3px; transform-origin: 0 50%; background: #f3f5f1; } .rd-bar i.low { background: #ff5a4d; }
+.rd-heat { display: flex; align-items: center; gap: 9px; margin-top: 8px; } .rd-heat small { font-size: 12px; font-weight: 600; color: var(--soft); } .rd-heat div { flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(0, 0, 0, 0.42); } .rd-heat i { background: var(--accent); } .rd-heat i.jam { background: #ff5a4d; }
+#ride-tip { margin: 9px 0 0; font-size: 12px; font-weight: 600; color: var(--soft); } #ride-tip:empty { display: none; }
+body.touch-mode #ride, body.touch-mode.driving #ride { top: 10px; bottom: auto; right: calc(16px + var(--sr)); width: 142px; padding: 6px 10px 8px; } body.touch-mode:not(.driving) #ride { top: 62px; } .touch-mode .rd-top { font-size: 13px; } .touch-mode .rd-top em { font-size: 23px; } .touch-mode .rd-bar { margin-top: 1px; height: 5px; }
+body.driving :is(#t-ads, #t-reload, #t-swap, #t-frag, #t-tac, #t-knife, #t-fire2, #t-sprint), body.riding :is(#t-prone, #t-leanl, #t-leanr) { display: none !important; }
+body.riding :is(#t-use, #t-crouch) svg, body.driving #t-jump svg { display: none; } body.riding :is(#t-use, #t-crouch)::after, body.driving #t-jump::after { content: 'Exit'; font: 700 14px/1 Rajdhani, sans-serif; } body.riding #t-crouch::after { content: 'Seat'; } body.driving #t-jump::after { content: 'Brake'; }

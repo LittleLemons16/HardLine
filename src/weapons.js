@@ -429,6 +429,7 @@ export class WeaponManager {
     const wDist = wHit ? wHit.t : range;
     game.breakables.shot(origin, dir, wDist);
     const bHit = game.ai.raycastBots(origin, dir, wDist);
+    const vHit = game.vehicles.raycast(origin, dir, bHit ? bHit.t : wDist); if (vHit) { this._end.copy(vHit.point); return { kind: 'vehicle', hit: vHit }; }
     if (bHit) { this._end.copy(bHit.point); return { kind: 'bot', hit: bHit }; }
     if (wHit) { this._end.copy(wHit.point); return { kind: 'world', hit: wHit }; }
     this._end.copy(origin).addScaledVector(dir, Math.min(range, 160));
@@ -505,7 +506,7 @@ export class WeaponManager {
           if (impacts < 3) game.effects.blood(bh.point, this._pdir);
         } else if (res.kind === 'world') {
           this.worldImpact(d, res.hit, damageAt(d, res.hit.t), impacts < 4);
-        }
+        } else if (res.kind === 'vehicle') game.vehicles.shot(res.hit, damageAt(d, res.hit.t));
         if (game.wild.boom && i === 0 && res.kind !== 'none') game.wild.bullet(this._end.clone(), null);
         impacts++;
         if (showTracer && i < 3) game.effects.tracer(this._muzzleWorld, this._end, tracerColor, 420, 3);
@@ -520,7 +521,7 @@ export class WeaponManager {
         this.applyBotHit(bh.bot, dmg, bh.region === 'head', bh.point, bh.t, d);
       } else if (res.kind === 'world') {
         this.worldImpact(d, res.hit, d.damage);
-      }
+      } else if (res.kind === 'vehicle') game.vehicles.shot(res.hit, damageAt(d, res.hit.t) * (d.bolt ? 1.6 : 1));
       if (d.onShot) d.onShot(); const zm = game.modes.obj; if (zm && zm.onBullet) zm.onBullet(this._origin, this._dir, this._end);
       if (game.wild.boom && res.kind !== 'none') game.wild.bullet(this._end.clone(), res.kind === 'bot' ? res.hit.bot : null);
       if (d.onHit) d.onHit(this._end, res.kind === 'bot' ? res.hit.bot : null);

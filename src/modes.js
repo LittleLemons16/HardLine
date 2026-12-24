@@ -114,7 +114,7 @@ export class ModeSystem {
     for (let i = 0; i < 40; i++) {
       const k = nav.validList[(Math.random() * nav.validList.length) | 0];
       const p = nav.pos(k, new THREE.Vector3());
-      if (Math.abs(p.z) > b.maxZ * 0.55 || Math.abs(p.x) > b.maxX * 0.7) continue;
+      if (Math.abs(p.z) > b.maxZ * 0.55 || Math.abs(p.x) > b.maxX * 0.7 || (g.map.lake && g.map.lake.reach(p.x, p.z) > -4.5)) continue;
       // keep the zone clear of walls: need open ground in a ring around it
       let open = 0;
       for (let a = 0; a < 8; a++) if (!g.physics.footprintBlocked(p.x + Math.cos(a * 0.785) * 4.5, p.z + Math.sin(a * 0.785) * 4.5, 0.4, p.y, 1.6, 0.45)) open++;

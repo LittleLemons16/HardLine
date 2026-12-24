@@ -83,7 +83,7 @@ class NavGrid {
         const x = this.cx(i), z = this.cz(j);
         const k = this.idx(i, j);
         const { maxTop, minTop } = p.topSurface(x, z, 0.45);
-        const ok = maxTop - minTop < 0.75 && maxTop < 3.0 && !p.footprintBlocked(x, z, RADIUS, maxTop, HEIGHT, 0.1);
+        const ok = maxTop - minTop < 0.75 && maxTop < 3.0 && maxTop > -0.35 && !p.footprintBlocked(x, z, RADIUS, maxTop, HEIGHT, 0.1);
         this.valid[k] = ok ? 1 : 0;
         this.height[k] = maxTop;
         if (ok) this.validList.push(k);
@@ -365,7 +365,7 @@ class Bot {
     this.reloadT = 0;
     this.holding = false;
     this.flankPoint = null;
-    this.lastAttacker = null; this.blind = 0; this.shotPause = 0; this.climb = null; this.climbing = this.crouching = this.prone = false; this.stanceT = 0; this.noProne = 0;
+    this.ride = this.boarding = null; this.rideT = 0; this.lastAttacker = null; this.blind = 0; this.shotPause = 0; this.climb = null; this.climbing = this.crouching = this.prone = false; this.stanceT = 0; this.noProne = 0;
     this.posTimer = rand(0.5, 2);
     this.seeing = false;
     this.target = null;
@@ -393,9 +393,9 @@ class Bot {
     this.reloadTotalT = 0;
   }
 
-  eye(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.42 : this.crouching ? 1.18 : 1.72) * (this.bodyScale || 1), this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + (this.ride ? 1.22 : this.prone ? 0.42 : this.crouching ? 1.18 : 1.72) * (this.bodyScale || 1), this.pos.z); }
   eyePosition(out) { return this.eye(out); }
-  chestPosition(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.26 : this.crouching ? 0.95 : 1.42) * (this.bodyScale || 1), this.pos.z); }
+  chestPosition(out) { return out.set(this.pos.x, this.pos.y + (this.ride ? 0.92 : this.prone ? 0.26 : this.crouching ? 0.95 : 1.42) * (this.bodyScale || 1), this.pos.z); }
 
   get accuracyMul() { return this.team === 'red' ? this.mgr.accuracyMul : 0.9; }
   get reactionMul() { return this.team === 'red' ? this.mgr.reactionMul : 1.05; }
@@ -405,10 +405,11 @@ class Bot {
     amount = this.game.wild.hit(amount, headshot, !!weaponDef || !!attacker);
     if (this.remote) {
       const g = this.game;
-      if (this.team === 'red' && attacker === null) g.net.sendHit(this, amount, headshot, g.weapons.def.id);
+      if (this.team === 'red' && attacker === null) g.net.sendHit(this, amount, headshot, g.vehicles.tag || g.weapons.def.id);
       return false;
     }
-    this.hp -= amount;
+    if (this.ride) amount = this.game.vehicles.shield(this, amount, attacker || this.game.player);
+    this.hp -= amount; if (!this.alive) return false;
     this.lastDamaged = this.game.time;
     const src = attacker || this.game.player;
     this.lastAttacker = src;
@@ -433,6 +434,7 @@ class Bot {
   }
 
   die(headshot) {
+    if (this.ride && !this.remote) this.game.vehicles.leave(this); this.ride = this.boarding = null;
     if (this.climb) { this.climb = null; this.climbing = false; this.pos.y = this.game.physics.groundHeight(this.pos.x, this.pos.z, 0.2, this.pos.y + 0.3); }
     this.alive = false;
     this.dying = true;
@@ -667,12 +669,14 @@ class Bot {
   netShot() {
     const game = this.game;
     this.mesh.updateMatrixWorld(true);
-    const muzzle = this.muzzle.getWorldPosition(this._v);
+    const car = this.ride && this.ride.seat === 0 ? this.ride.v : null, muzzle = car ? car.muzzle(this._v) : this.muzzle.getWorldPosition(this._v);
     const pitch = this.net.p || 0;
     const dir = this._v2.set(-Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.yaw) * Math.cos(pitch));
+    if (car) game.vehicles.bark(car, muzzle);
     const hit = game.physics.raycast(this.eye(this._eye), dir, 150);
     const end = hit ? hit.point.clone() : this.eye(this._eye).clone().addScaledVector(dir, 150);
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
+    if (car) { this.lastShotTime = game.time; return; }
     game.audio.gunshot(this.weapon.sound, false, muzzle);
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * 3;
@@ -686,9 +690,7 @@ class Bot {
     const p = this.net;
     const k = 1 - Math.exp(-14 * dt);
     const ox = this.pos.x, oz = this.pos.z;
-    this.pos.x += (p.x - this.pos.x) * k;
-    this.pos.y += (p.y - this.pos.y) * k;
-    this.pos.z += (p.z - this.pos.z) * k;
+    if (!this.ride) { this.pos.x += (p.x - this.pos.x) * k; this.pos.y += (p.y - this.pos.y) * k; this.pos.z += (p.z - this.pos.z) * k; }
     let dy = p.yw - this.yaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     this.yaw += dy * k;
@@ -733,6 +735,8 @@ class Bot {
       this.lostTime += dt;
       if (this.lostTime > 1.2) this.reaction = 0;
     }
+
+    if (this.ride) { this.updateRide(dt); return; }
 
     // ----- state transitions -----
     if (this.seeing && this.state !== 'cover' && this.state !== 'engage') this.setState('engage');
@@ -870,6 +874,13 @@ class Bot {
       this.setState('patrol');
     }
 
+    // on the way to a seat in a vehicle
+    if (this.boarding) {
+      const v = this.boarding, dx = v.pos.x - this.pos.x, dz = v.pos.z - this.pos.z; if (!game.vehicles.free(v, this) || game.time > this.boardT || (this.seeing && v.gap(this.pos) > 4)) this.boarding = null; else if (v.gap(this.pos) < 1.5) { if (game.vehicles.enter(this, v)) return; } else {
+        speed = 6.2; faceYaw = null; if (v.gap(this.pos) < 4) { desired.set(dx, 0, dz); this.path = null; } else { if (!this.path || this.repathTimer <= 0) { this.repathTimer = 2; if (!this.setPathTo(v.pos)) this.boarding = null; } desired.set(0, 0, 0); if (this.path) this.followPath(desired); }
+      }
+    }
+
     // incoming mortar shells: run out of the blast radius
     if (game.mortars && game.mortars.length) {
       for (const m of game.mortars) {
@@ -909,7 +920,7 @@ class Bot {
     const res = game.physics.moveCharacter(this.pos, this.vel, dt, RADIUS, HEIGHT, STEP, this.grounded);
     this.grounded = res.grounded;
     if (res.hitWall && this.state === 'engage') this.strafeDir = -this.strafeDir;
-    this.mgr.separate(this);
+    this.mgr.separate(this); game.vehicles.pushOut(this.pos, RADIUS);
 
     // stuck detection
     this.stuckTimer += dt;
@@ -950,6 +961,16 @@ class Bot {
     }
 
     this.animate(dt, hs);
+  }
+
+  // In a vehicle: look for targets and shoot, everything else is up to the driver.
+  updateRide(dt) {
+    const g = this.game, t = this.target, r = this.ride, diff = this.skill; let want = r.v.yaw, up = 0;
+    if (this.seeing && t && t.alive) { const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z; want = Math.atan2(-dx, -dz); up = Math.atan2(t.pos.y + 1 - this.pos.y - (r.seat ? 1.2 : 2), Math.hypot(dx, dz)); }
+    const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)), turn = 6 * dt; this.yaw += Math.max(-turn, Math.min(turn, d)); this.aimPitch += (up - this.aimPitch) * (1 - Math.exp(-9 * dt));
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.ammo = this.mag; } else if (this.ammo <= 0) this.startReload();
+    if (this.seeing && t && t.alive && this.reaction >= diff.reaction * this.reactionMul) this.updateFire(dt);
+    this.stuckRef.copy(this.pos); this.stuckTimer = 0; this.animate(dt, 0);
   }
 
   followPath(desired) {
@@ -1040,7 +1061,7 @@ class Bot {
     const t = this.target;
     const diff = this.skill;
     this.mesh.updateMatrixWorld(true);
-    const muzzle = this.muzzle.getWorldPosition(this._v);
+    const car = this.ride && this.ride.seat === 0 ? this.ride.v : null, muzzle = car ? car.muzzle(this._v) : this.muzzle.getWorldPosition(this._v);
     t.chestPosition(this._target);
     const dist = muzzle.distanceTo(this._target);
 
@@ -1091,9 +1112,9 @@ class Bot {
     if (game.wild.boom) game.wild.botBullet(end.clone(), this);
     game.breakables.shot(muzzle, this._eye.subVectors(end, muzzle).normalize(), muzzle.distanceTo(end));
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
-    game.audio.gunshot(this.weapon.sound, false, muzzle);
+    if (!car) game.audio.gunshot(this.weapon.sound, false, muzzle);
     this.lastShotTime = game.time;
-    this.mgr.notifyNoise(this.pos, 35, this.team);
+    this.mgr.notifyNoise(this.pos, 35, this.team); if (car) { game.vehicles.bark(car, muzzle); return; }
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * 3;
     this.flashTimer = 0.05;
@@ -1115,6 +1136,7 @@ class Bot {
       reload: this.reloadT > 0 && this.reloadTotalT > 0 ? 1 - this.reloadT / this.reloadTotalT : -1, empty: this.ammo <= 0
     };
     if (this.headK !== this.game.wild.head) rig.wear(this.headK = this.game.wild.head);
+    if (this.ride) this.game.vehicles.pose(this, act);
     cam.note(this, act); if (!cam.on) rig.update(dt, act);
     if (this.tag) {
       const p = this.game.player.pos;
@@ -1246,7 +1268,7 @@ export class AIManager {
 
   separate(bot) {
     for (const o of this.bots) {
-      if (o === bot || !o.alive) continue;
+      if (o === bot || !o.alive || o.ride) continue;
       const dx = bot.pos.x - o.pos.x, dz = bot.pos.z - o.pos.z;
       const d2 = dx * dx + dz * dz;
       const min = RADIUS * 2;
@@ -1258,7 +1280,7 @@ export class AIManager {
       }
     }
     const p = this.game.player;
-    if (p.alive) {
+    if (p.alive && !p.ride) {
       const dx = bot.pos.x - p.pos.x, dz = bot.pos.z - p.pos.z;
       const d2 = dx * dx + dz * dz, min = RADIUS + p.radius;
       if (d2 < min * min && d2 > 1e-6) {
@@ -1271,7 +1293,7 @@ export class AIManager {
 
   pushOutOfBots(pos, radius) {
     for (const b of this.bots) {
-      if (!b.alive) continue;
+      if (!b.alive || b.ride) continue;
       const dx = pos.x - b.pos.x, dz = pos.z - b.pos.z;
       const d2 = dx * dx + dz * dz, min = radius + RADIUS;
       if (Math.abs(pos.y - b.pos.y) > 1.6) continue;
@@ -1416,7 +1438,7 @@ export class AIManager {
       const perp2 = px * px + py * py + pz * pz - along * along;
       if (perp2 > (hugeHeads || b.bodyScale > 1.2 ? 7 : 2.0)) continue;
       if (b.prone) { const q = this.rayProne(b, o, d, best, res); if (q) { best = q.t; hitBot = b; region = q.region; } continue; }
-      const bs = b.bodyScale || 1, dr = b.crouching ? b.rig.drop * bs : 0;
+      const bs = b.bodyScale || 1, dr = b.ride ? 0.5 : b.crouching ? b.rig.drop * bs : 0;
       const wide = bs > 1.2 ? bs : 1, hk = b.zombie ? wide : this.game.wild.head, hw = 0.15 * hk;
       this._hmin.set(b.pos.x - hw, b.pos.y + 1.62 * bs - dr, b.pos.z - hw);
       this._hmax.set(b.pos.x + hw, b.pos.y + (1.62 + 0.32 * (b.zombie ? 1 : hk)) * bs - dr, b.pos.z + hw);

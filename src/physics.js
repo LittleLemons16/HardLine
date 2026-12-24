@@ -13,6 +13,7 @@ export class Physics {
     this.boxes = [];
     this.ramps = [];
     this.gravity = 18;
+    this.bed = null; // a lake (lake.js) that dips below the flat ground
     this.cells = new Map(); // boxes sorted into map squares, so lookups only touch what is nearby
     this._ray = 0;
     this._hit = { t: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), collider: null };
@@ -21,8 +22,13 @@ export class Physics {
   clear() {
     this.boxes.length = 0;
     this.ramps.length = 0;
-    this.cells.clear();
+    this.cells.clear(); this.bed = null;
   }
+
+  // Bare ground: 0, or the bottom of the lake.
+  floor(x, z) { return this.bed ? this.bed.f(x, z) : 0; }
+  // Metres of water over a spot at this height.
+  water(x, z, y) { return this.bed ? Math.max(0, this.bed.f(x, z) < this.bed.level ? this.bed.level - y : 0) : 0; }
 
   addBox(minX, minY, minZ, maxX, maxY, maxZ, data = {}) {
     const box = {
@@ -70,7 +76,7 @@ export class Physics {
 
   // Highest walkable surface below maxY under a square footprint.
   groundHeight(x, z, radius, maxY) {
-    let h = 0;
+    let h = this.floor(x, z);
     const list = this.near(x, z);
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -89,7 +95,7 @@ export class Physics {
 
   // Highest surface of anything at a point (used for nav-grid generation).
   topSurface(x, z, radius) {
-    let maxTop = 0;
+    let maxTop = this.floor(x, z);
     let minTop = Infinity;
     const list = this.near(x, z);
     for (let i = 0; i < list.length; i++) {
@@ -109,7 +115,7 @@ export class Physics {
   }
 
   pointTop(x, z) {
-    let h = 0;
+    let h = this.floor(x, z);
     const list = this.near(x, z);
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -224,7 +230,7 @@ export class Physics {
       }
     }
     // map floor safety
-    if (pos.y < 0) { pos.y = 0; vel.y = 0; out.grounded = true; }
+    const low = this.floor(pos.x, pos.z); if (pos.y < low) { pos.y = low; vel.y = 0; out.grounded = true; }
     return out;
   }
 
@@ -320,8 +326,13 @@ export class Physics {
     }
     // ground plane
     if (dir.y < -1e-6) {
-      const tg = -origin.y / dir.y;
-      if (tg >= 0 && tg < best) { best = tg; bestCol = { kind: 'ground' }; bestAxis = 1; bestSign = 1; bestPlane = false; }
+      let tg = -origin.y / dir.y, kind = 'ground';
+      if (this.bed && (tg < 0 || (tg < best && this.bed.f(origin.x + dir.x * tg, origin.z + dir.z * tg) < 0))) {
+        // over the lake: down to the water, or to the bank if that comes first
+        const L = this.bed, y = origin.y > L.level ? L.level : -L.deep, t0 = Math.max(0, tg); let a = t0, b = (y - origin.y) / dir.y; const under = (t) => origin.y + dir.y * t < L.f(origin.x + dir.x * t, origin.z + dir.z * t);
+        tg = b; kind = 'water'; if (under(b)) { for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (under(m)) b = m; else a = m; } tg = b; kind = 'ground'; }
+      }
+      if (tg >= 0 && tg < best) { best = tg; bestCol = { kind }; bestAxis = 1; bestSign = 1; bestPlane = false; }
     }
     if (!bestCol) return null;
     const hit = this._hit;

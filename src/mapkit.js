@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { shapeProps } from './hitshapes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Ground, wornPaint } from './ground.js';
+import { Lake, lakeMeshes, floorAround } from './lake.js';
 
 export const CONT_L = 6.06, CONT_H = 2.6, CONT_W = 2.44;
 
@@ -1483,7 +1484,8 @@ export class MapBuilder {
   // The surface comes from theme.floorTex; everything else (blending, wear, puddles, litter) is shared.
   buildFloor() {
     const th = this.theme, fw = this.W * 2 + 120, fd = this.D * 2 + 140;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd).rotateX(-Math.PI / 2), this.ground.material(undefined, { color: th.floorColor, rough: th.floorRough, env: th.floorEnv }));
+    if (this.def.lake) { this.lake = this.physics.bed = this.ground.lake = new Lake(this.def.lake); lakeMeshes(this, this.lake); }
+    const floor = new THREE.Mesh(this.lake ? floorAround(fw, fd, this.lake) : new THREE.PlaneGeometry(fw, fd).rotateX(-Math.PI / 2), this.ground.material(undefined, { color: th.floorColor, rough: th.floorRough, env: th.floorEnv }));
     floor.receiveShadow = this.shadows;
     this.group.add(floor);
     if (th.floorTex === 'snow') this.mats.set('snow', this.ground.material('snow', { color: th.floorColor, rough: 0.9, env: 0.4 }));
@@ -1494,7 +1496,7 @@ export class MapBuilder {
     const slabs = [...(this.slabs || [])], box = new THREE.Box3();
     for (const k of ['asph', 'walk']) for (const g of this.decos.get(k) || []) { box.setFromBufferAttribute(g.attributes.position); if (box.min.y < 0.05 && box.max.y < 0.3) slabs.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, maxY: box.max.y }); }
     let seed = 7; for (const c of this.def.id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-    this.ground.finish(this.rects, slabs, seed, this.group);
+    this.ground.paths = this.paths; this.ground.finish(this.rects, slabs, seed, this.group);
   }
 
   // One mesh per material, or one per 52 m square of it when there is a lot, so what is behind you is not drawn.
@@ -1539,7 +1541,7 @@ export class MapBuilder {
       const flat = ['far', 'slate', 'towerface', 'puddle', 'line', 'lineWhite', 'foliageLight', 'pane', 'paneLit', 'glassPane', 'poolWater', 'water'].includes(key);
       for (const mesh of this.meshes(geos, mat)) {
         mesh.receiveShadow = this.shadows && key !== 'far' && key !== 'slate' && key !== 'towerface';
-        mesh.castShadow = this.shadows && !flat && !/^frame|^txt|^lamp|^floor|^walk|^asph|^lawn|^cardboard|^target/.test(key);
+        mesh.castShadow = this.shadows && !flat && !/^frame|^txt|^lamp|^floor|^walk|^asph|^lawn|^cardboard|^target|^leavesW|^leavesR/.test(key);
         group.add(mesh);
       }
     }
@@ -1714,7 +1716,7 @@ export class MapBuilder {
       group,
       spawnPoints,
       barrels, panes: this.paneDefs, paneMesh, crates: this.crateDefs, crateMeshes: this.crateMeshes || [],
-      minimapRects: this.rects,
+      minimapRects: this.rects, lake: this.lake || null, paths: this.paths || [], garage: this.garage || [],
       navCell: this.def.navCell,
       bounds: { minX: -this.W, maxX: this.W, minZ: -this.D, maxZ: this.D },
       weather,

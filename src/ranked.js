@@ -24,7 +24,7 @@ export const rankCard = (d) => { const r = rankRecord(d); return { rs: r.w + r.l
 
 // ---------------------------------------------------------------- a match
 export function rankedSetup(game) {
-  const t = tierOf(rankRecord(game.profile.data).p), was = game.lastRanked || [], maps = Object.keys(MAP_INFO).filter((m) => !ZMAPS[m] && m !== was[0] && MAP_INFO[m].max >= 5), modes = PLAY.filter((m) => m !== was[1]), map = maps[(Math.random() * maps.length) | 0], mode = modes[(Math.random() * modes.length) | 0]; game.lastRanked = [map, mode];
+  const t = tierOf(rankRecord(game.profile.data).p), was = game.lastRanked || [], maps = Object.keys(MAP_INFO).filter((m) => !ZMAPS[m] && !MAP_INFO[m].giant && m !== was[0] && MAP_INFO[m].max >= 5), modes = PLAY.filter((m) => m !== was[1]), map = maps[(Math.random() * maps.length) | 0], mode = modes[(Math.random() * modes.length) | 0]; game.lastRanked = [map, mode];
   return { ranked: true, map, mode, wild: 'none', teamSize: 5, scoreLimit: 30, difficulty: BOTS[t], allies: t === TOP ? 'skilled' : BOTS[t] };
 }
 // what a match is worth: more for playing well, and losing hurts more the higher you are

@@ -82,7 +82,8 @@ export class Gamepads {
     if (this.hit(k.crouch)) { c.crouchPressed = true; c.crouchAt = now; } if (this.left(k.crouch)) c.crouchAt = 0;
     if (this.hit(k.frag)) c.fragPressed = true; if (this.hit(k.tac)) c.tacPressed = true; h.frag = this.down[k.frag]; h.tac = this.down[k.tac];
     // one button for both: a tap reloads, holding it uses what is in front of you
-    if (this.hit(X)) { this.useAt = now; c.usePressed = true; if (!(g.modes.obj && g.modes.obj.canUse)) { c.reloadPressed = true; this.useAt = 0; } }
+    if (pl.ride && pl.ride.seat > 0) { if (this.hit(X)) this.useAt = now; if (this.useAt && this.down[X] && now - this.useAt > HOLD) { c.usePressed = true; this.useAt = 0; } }
+    else if (this.hit(X)) { this.useAt = now; c.usePressed = true; if (!(g.modes.obj && g.modes.obj.canUse) && !g.vehicles.offer && !pl.ride) { c.reloadPressed = true; this.useAt = 0; } }
     h.use = this.down[X] && this.useAt > 0; if (this.left(X) && this.useAt) { if (now - this.useAt < HOLD) c.reloadPressed = true; this.useAt = 0; }
     // sprint: press once, it lasts until you stop or shoot; press again for the fastest sprint
     h.breath = this.down[L3]; if (this.hit(L3) && !h.ads) { if (pl.sprinting) c.tacRequest = true; this.sprint = true; c.sprintPressed = true; }

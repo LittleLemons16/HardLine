@@ -319,10 +319,10 @@ export class Ground {
     const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true });
     const plane = (draw) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.setTransform(sx, 0, 0, sz, S / 2, S / 2); draw(); const d = g.getImageData(0, 0, S, S).data, o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = d[i * 4] / 255; return o; };
     const boxes = (l, c) => { g.fillStyle = c; for (const b of l) g.fillRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ); };
-    const solid = plane(() => boxes(rects, '#fff')), flat = slabs.length ? plane(() => boxes(slabs, '#fff')) : new Float32Array(n);
+    const trails = this.paths || [], solid = plane(() => boxes(rects, '#fff')), flat = slabs.length || trails.length ? plane(() => { boxes(slabs, '#fff'); g.strokeStyle = '#fff'; for (const p of trails) { g.lineWidth = p.w * 0.9; g.lineJoin = 'round'; g.beginPath(); for (const q of p.line) g.lineTo(q[0], q[1]); g.stroke(); } }) : new Float32Array(n);
     const near = edgeBlur(solid, S, Math.max(2, Math.round(0.9 * sx)), Math.max(2, Math.round(0.9 * sz)));
     // wear: paths between random open points, plus soft stains
-    const free = (x, z, m) => { for (let i = 0; i < 9; i++) { const u = Math.round((x + ((i % 3) - 1) * m) * sx + S / 2), v = Math.round((z + (((i / 3) | 0) - 1) * m) * sz + S / 2); if (u < 0 || v < 0 || u >= S || v >= S || solid[v * S + u] > 0.3) return false; } return Math.abs(x) < X - 5 && Math.abs(z) < Z - 5; };
+    const lake = this.lake, free = (x, z, m) => { if (lake && lake.reach(x, z) > -m - 0.6) return false; for (let i = 0; i < 9; i++) { const u = Math.round((x + ((i % 3) - 1) * m) * sx + S / 2), v = Math.round((z + (((i / 3) | 0) - 1) * m) * sz + S / 2); if (u < 0 || v < 0 || u >= S || v >= S || solid[v * S + u] > 0.3) return false; } return Math.abs(x) < X - 5 && Math.abs(z) < Z - 5; };
     for (let i = 0; i < 4000 && open.length < 900; i++) { const x = (r() * 2 - 1) * X, z = (r() * 2 - 1) * Z; if (free(x, z, 0.5)) open.push([x, z]); }
     const wear = plane(() => {
       g.lineCap = g.lineJoin = 'round'; const trails = Math.min(26, 8 + Math.round((X * Z) / 260));
@@ -331,6 +331,8 @@ export class Ground {
     });
     const pools = plane(() => { for (const [x, z, a, b, rot] of this.pools) { g.save(); g.translate(x, z); g.rotate(-rot); g.scale(a * 1.8, b * 1.8); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, '#fff'); q.addColorStop(0.25, '#e8e8e8'); q.addColorStop(1, '#000'); g.globalCompositeOperation = 'lighten'; g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); } });
     const d = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { d[i * 4] = clamp(near[i] * 1.7) * 255; d[i * 4 + 1] = wear[i] * 255; d[i * 4 + 2] = pools[i] * 255; d[i * 4 + 3] = solid[i] > 0.2 ? 255 : flat[i] > 0.4 ? 128 : 0; }
+    // the bank turns to bare earth, and nothing grows under water
+    if (lake) for (let j = 0; j < S; j++) { const z = (j + 0.5 - S / 2) / sz; if (z < lake.minZ || z > lake.maxZ) continue; for (let i = 0; i < S; i++) { const x = (i + 0.5 - S / 2) / sx; if (x < lake.minX || x > lake.maxX) continue; const q = lake.reach(x, z), o = (j * S + i) * 4; if (q > -3.4) d[o] = Math.max(d[o], 255 * clamp((q + 3.4) / 3)); if (q > -0.5) d[o + 3] = 255; } }
     this.mask.value.dispose(); const t = tex(d, S, false, 2); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; this.mask.value = t;
     this.decals(group, r, open, free, slabs); this.litter(group, r);
   }
