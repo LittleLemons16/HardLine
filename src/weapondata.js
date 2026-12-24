@@ -23,8 +23,8 @@ export const GUNS = {
     adsTime: 0.26, adsFov: 0.78, hipSpread: 3.4, adsSpread: 0.12, bloom: 0.35, bloomMax: 2.4, recoilV: 0.95, recoilH: 0.42, recoilAds: 0.72, kick: 1.15, sprintToFire: 0.25, mobility: 0.97, swapTime: 0.52,
     model: { finish: { body: 'blued', furn: 'redwood' } } },
   fal: { ...base, id: 'fal', cat: 'ar', name: 'FAL', type: 'Battle Rifle', sound: 'battle', mode: 'SEMI',
-    rpm: 420, damage: 49, damageFar: 40, range0: 35, range1: 75, maxRange: 260, mags: { std: 20, ext: 30 }, reserve: 100, reload: 2.3, reloadEmpty: 2.8,
-    adsTime: 0.28, adsFov: 0.74, hipSpread: 3.6, adsSpread: 0.06, bloom: 0.5, bloomMax: 2.4, recoilV: 1.6, recoilH: 0.45, recoilAds: 0.7, kick: 1.5, sprintToFire: 0.26, mobility: 0.96, swapTime: 0.55, tracerEvery: 1,
+    rpm: 500, damage: 49, damageFar: 40, range0: 35, range1: 75, maxRange: 260, mags: { std: 20, ext: 30 }, reserve: 100, reload: 2.3, reloadEmpty: 2.8,
+    adsTime: 0.25, adsFov: 0.74, hipSpread: 3.6, adsSpread: 0.06, bloom: 0.5, bloomMax: 2.4, recoilV: 1.35, recoilH: 0.45, recoilAds: 0.7, kick: 1.5, sprintToFire: 0.26, mobility: 0.96, swapTime: 0.55, tracerEvery: 1,
     model: { finish: { body: 'parked', furn: 'polymer' } } },
   scarh: { ...base, id: 'scarh', cat: 'ar', name: 'SCAR-H', type: 'Battle Rifle', sound: 'battle', auto: true, mode: 'AUTO',
     rpm: 580, damage: 41, damageFar: 33, range0: 32, range1: 68, maxRange: 250, mags: { std: 20, ext: 30 }, reserve: 120, reload: 2.4, reloadEmpty: 2.9,
@@ -43,8 +43,8 @@ export const GUNS = {
     adsTime: 0.23, adsFov: 0.78, hipSpread: 3.2, adsSpread: 0.1, recoilV: 0.6, recoilH: 0.36, recoilAds: 0.72, kick: 0.8, sprintToFire: 0.2, mobility: 1.02, swapTime: 0.48,
     model: { finish: { body: 'polymer', furn: 'polymer' } } },
   ak74: { ...base, id: 'ak74', cat: 'ar', name: 'AK-74', type: 'Assault Rifle', sound: 'ak', auto: true, mode: 'AUTO',
-    rpm: 650, damage: 29, damageFar: 22, range0: 27, range1: 58, mags: { std: 30, ext: 45, drum: 60 }, reserve: 150, reload: 2.3, reloadEmpty: 2.8,
-    adsTime: 0.25, adsFov: 0.78, hipSpread: 3.2, adsSpread: 0.1, recoilV: 0.8, recoilH: 0.36, recoilAds: 0.72, kick: 1.05, sprintToFire: 0.24, mobility: 0.99, swapTime: 0.5,
+    rpm: 700, damage: 30, damageFar: 22, range0: 27, range1: 58, mags: { std: 30, ext: 45, drum: 60 }, reserve: 150, reload: 2.3, reloadEmpty: 2.8,
+    adsTime: 0.25, adsFov: 0.78, hipSpread: 3.2, adsSpread: 0.1, recoilV: 0.74, recoilH: 0.36, recoilAds: 0.72, kick: 1.05, sprintToFire: 0.24, mobility: 0.99, swapTime: 0.5,
     model: { finish: { body: 'dark', furn: 'plum' } } },
   acr: { ...base, id: 'acr', cat: 'ar', name: 'ACR', type: 'Assault Rifle', sound: 'ar', auto: true, mode: 'AUTO',
     rpm: 720, damage: 29, damageFar: 22, range0: 28, range1: 62, mags: { std: 30, ext: 40, drum: 60 }, reserve: 150, reload: 2.1, reloadEmpty: 2.6,
@@ -56,11 +56,11 @@ export const GUNS = {
     adsTime: 0.18, adsFov: 0.84, hipSpread: 1.9, adsSpread: 0.22, bloom: 0.18, bloomMax: 1.4, recoilV: 0.42, recoilH: 0.36, recoilAds: 0.75, kick: 0.7, sprintToFire: 0.15, mobility: 1.08, swapTime: 0.42,
     model: { finish: { body: 'dark', furn: 'polymer' } } },
   mp7: { ...base, id: 'mp7', cat: 'smg', name: 'MP7', type: 'Submachine Gun', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.35, stomachMult: 0.95, legMult: 0.85,
-    rpm: 950, damage: 21, damageFar: 14, range0: 12, range1: 28, maxRange: 150, mags: { std: 40, ext: 60 }, reserve: 200, reload: 1.85, reloadEmpty: 2.2,
+    rpm: 900, damage: 21, damageFar: 14, range0: 12, range1: 28, maxRange: 150, mags: { std: 40, ext: 60 }, reserve: 200, reload: 1.85, reloadEmpty: 2.2,
     adsTime: 0.17, adsFov: 0.84, hipSpread: 1.8, adsSpread: 0.24, bloom: 0.16, bloomMax: 1.3, recoilV: 0.38, recoilH: 0.3, recoilAds: 0.78, kick: 0.6, sprintToFire: 0.14, mobility: 1.1, swapTime: 0.4,
     model: { finish: { body: 'polymer', furn: 'graypoly' } } },
   uzi: { ...base, id: 'uzi', cat: 'smg', name: 'UZI', type: 'Submachine Gun', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.9,
-    rpm: 650, damage: 30, damageFar: 19, range0: 9, range1: 24, maxRange: 130, mags: { std: 32, ext: 50 }, reserve: 192, reload: 1.8, reloadEmpty: 2.2,
+    rpm: 690, damage: 30, damageFar: 19, range0: 9, range1: 24, maxRange: 130, mags: { std: 32, ext: 50 }, reserve: 192, reload: 1.8, reloadEmpty: 2.2,
     adsTime: 0.2, adsFov: 0.84, hipSpread: 2.2, adsSpread: 0.3, bloom: 0.2, bloomMax: 1.6, recoilV: 0.5, recoilH: 0.45, recoilAds: 0.8, kick: 0.8, sprintToFire: 0.13, mobility: 1.06, swapTime: 0.42,
     model: { finish: { body: 'parked', furn: 'polymer' } } },
   ump45: { ...base, id: 'ump45', cat: 'smg', name: 'UMP45', type: 'Submachine Gun', sound: 'smgHeavy', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.85,
@@ -68,7 +68,7 @@ export const GUNS = {
     adsTime: 0.2, adsFov: 0.82, hipSpread: 2.0, adsSpread: 0.2, bloom: 0.2, bloomMax: 1.5, recoilV: 0.52, recoilH: 0.32, recoilAds: 0.75, kick: 0.8, sprintToFire: 0.16, mobility: 1.05, swapTime: 0.44,
     model: { finish: { body: 'polymer', furn: 'polymer' } } },
   vector: { ...base, id: 'vector', cat: 'smg', name: 'Vector', type: 'Submachine Gun', sound: 'smgHeavy', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.85,
-    rpm: 1200, damage: 20, damageFar: 12, range0: 11, range1: 26, maxRange: 140, mags: { std: 25, ext: 33, drum: 50 }, reserve: 175, reload: 1.8, reloadEmpty: 2.15,
+    rpm: 1100, damage: 20, damageFar: 12, range0: 11, range1: 26, maxRange: 140, mags: { std: 25, ext: 33, drum: 50 }, reserve: 175, reload: 1.8, reloadEmpty: 2.15,
     adsTime: 0.18, adsFov: 0.84, hipSpread: 2.0, adsSpread: 0.24, bloom: 0.15, bloomMax: 1.3, recoilV: 0.36, recoilH: 0.3, recoilAds: 0.78, kick: 0.55, sprintToFire: 0.14, mobility: 1.08, swapTime: 0.4,
     model: { finish: { body: 'polymer', furn: 'graypoly' } } },
   mac10: { ...base, id: 'mac10', cat: 'smg', name: 'MAC-10', type: 'Machine Pistol', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.9,
@@ -84,50 +84,50 @@ export const GUNS = {
     adsTime: 0.22, adsFov: 0.84, hipSpread: 2.2, adsSpread: 0.24, bloom: 0.2, bloomMax: 1.5, recoilV: 0.55, recoilH: 0.4, recoilAds: 0.76, kick: 0.9, sprintToFire: 0.17, mobility: 1.0, swapTime: 0.48,
     model: { finish: { body: 'blued', furn: 'walnut' } } },
   mp40: { ...base, id: 'mp40', cat: 'smg', name: 'MP40', type: 'Submachine Gun', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.85,
-    rpm: 520, damage: 28, damageFar: 17, range0: 12, range1: 30, maxRange: 140, mags: { std: 32, ext: 48 }, reserve: 192, reload: 2.0, reloadEmpty: 2.5,
+    rpm: 630, damage: 34, damageFar: 20, range0: 12, range1: 30, maxRange: 140, mags: { std: 32, ext: 48 }, reserve: 192, reload: 2.0, reloadEmpty: 2.5,
     adsTime: 0.2, adsFov: 0.84, hipSpread: 2.2, adsSpread: 0.22, bloom: 0.18, bloomMax: 1.4, recoilV: 0.45, recoilH: 0.4, recoilAds: 0.78, kick: 0.75, sprintToFire: 0.15, mobility: 1.05, swapTime: 0.44,
     model: { finish: { body: 'blued', furn: 'plum' } } },
   skorpion: { ...base, id: 'skorpion', cat: 'smg', name: 'Skorpion', type: 'Machine Pistol', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.3, stomachMult: 0.95, legMult: 0.9,
-    rpm: 850, damage: 21, damageFar: 11, range0: 8, range1: 20, maxRange: 110, mags: { std: 20, ext: 30 }, reserve: 160, reload: 1.6, reloadEmpty: 1.95,
+    rpm: 950, damage: 21, damageFar: 12, range0: 10, range1: 24, maxRange: 110, mags: { std: 20, ext: 30 }, reserve: 160, reload: 1.6, reloadEmpty: 1.95,
     adsTime: 0.15, adsFov: 0.86, hipSpread: 2.1, adsSpread: 0.3, bloom: 0.2, bloomMax: 1.6, recoilV: 0.46, recoilH: 0.5, recoilAds: 0.82, kick: 0.7, sprintToFire: 0.1, mobility: 1.1, swapTime: 0.34,
     model: { finish: { body: 'dark', furn: 'redwood' } } },
   // ---------------------------------------------------------------- LMGs
   m249: { ...base, id: 'm249', cat: 'lmg', name: 'M249', type: 'Light Machine Gun', sound: 'lmg', auto: true, mode: 'AUTO',
-    rpm: 750, damage: 30, damageFar: 24, range0: 30, range1: 65, maxRange: 230, mags: { std: 100, ext: 150 }, reserve: 200, reload: 5.2, reloadEmpty: 5.8,
-    adsTime: 0.42, adsFov: 0.76, hipSpread: 4.2, adsSpread: 0.14, bloom: 0.25, bloomMax: 2.8, recoilV: 0.62, recoilH: 0.4, recoilAds: 0.7, kick: 1.0, sprintToFire: 0.38, mobility: 0.86, swapTime: 0.7,
+    rpm: 800, damage: 30, damageFar: 24, range0: 30, range1: 65, maxRange: 230, mags: { std: 100, ext: 150 }, reserve: 200, reload: 5.2, reloadEmpty: 5.8,
+    adsTime: 0.38, adsFov: 0.76, hipSpread: 4.2, adsSpread: 0.14, bloom: 0.25, bloomMax: 2.8, recoilV: 0.62, recoilH: 0.4, recoilAds: 0.7, kick: 1.0, sprintToFire: 0.38, mobility: 0.86, swapTime: 0.7,
     model: { finish: { body: 'dark', furn: 'olive' } } },
   pkm: { ...base, id: 'pkm', cat: 'lmg', name: 'PKM', type: 'Light Machine Gun', sound: 'lmg', auto: true, mode: 'AUTO',
     rpm: 650, damage: 37, damageFar: 29, range0: 34, range1: 70, maxRange: 240, mags: { std: 100, ext: 150 }, reserve: 200, reload: 5.6, reloadEmpty: 6.2,
-    adsTime: 0.46, adsFov: 0.76, hipSpread: 4.5, adsSpread: 0.13, bloom: 0.3, bloomMax: 3.0, recoilV: 0.85, recoilH: 0.5, recoilAds: 0.68, kick: 1.2, sprintToFire: 0.4, mobility: 0.84, swapTime: 0.75,
+    adsTime: 0.42, adsFov: 0.76, hipSpread: 4.5, adsSpread: 0.13, bloom: 0.3, bloomMax: 3.0, recoilV: 0.85, recoilH: 0.5, recoilAds: 0.68, kick: 1.2, sprintToFire: 0.4, mobility: 0.84, swapTime: 0.75,
     model: { finish: { body: 'parked', furn: 'blond' } } },
   rpk: { ...base, id: 'rpk', cat: 'lmg', name: 'RPK', type: 'Light Machine Gun', sound: 'lmg', auto: true, mode: 'AUTO',
     rpm: 650, damage: 34, damageFar: 27, range0: 32, range1: 68, maxRange: 235, mags: { std: 45, ext: 75 }, reserve: 180, reload: 3.6, reloadEmpty: 4.1,
-    adsTime: 0.36, adsFov: 0.76, hipSpread: 3.8, adsSpread: 0.12, bloom: 0.28, bloomMax: 2.6, recoilV: 0.82, recoilH: 0.45, recoilAds: 0.7, kick: 1.1, sprintToFire: 0.3, mobility: 0.9, swapTime: 0.62,
+    adsTime: 0.36, adsFov: 0.76, hipSpread: 3.8, adsSpread: 0.12, bloom: 0.28, bloomMax: 2.6, recoilV: 0.88, recoilH: 0.45, recoilAds: 0.7, kick: 1.1, sprintToFire: 0.3, mobility: 0.9, swapTime: 0.62,
     model: { finish: { body: 'dark', furn: 'walnut' } } },
   mg42: { ...base, id: 'mg42', cat: 'lmg', name: 'MG42', type: 'General Purpose MG', sound: 'lmg', auto: true, mode: 'AUTO',
     rpm: 1150, damage: 25, damageFar: 17, range0: 26, range1: 58, maxRange: 220, mags: { std: 75, ext: 120 }, reserve: 225, reload: 5.4, reloadEmpty: 6.0,
-    adsTime: 0.45, adsFov: 0.76, hipSpread: 4.8, adsSpread: 0.18, bloom: 0.3, bloomMax: 3.2, recoilV: 0.7, recoilH: 0.6, recoilAds: 0.68, kick: 1.0, sprintToFire: 0.4, mobility: 0.85, swapTime: 0.75,
+    adsTime: 0.42, adsFov: 0.76, hipSpread: 4.8, adsSpread: 0.18, bloom: 0.3, bloomMax: 3.2, recoilV: 0.7, recoilH: 0.6, recoilAds: 0.68, kick: 1.0, sprintToFire: 0.4, mobility: 0.85, swapTime: 0.75,
     model: { finish: { body: 'gray', furn: 'wood' } } },
   m60: { ...base, id: 'm60', cat: 'lmg', name: 'M60', type: 'General Purpose MG', sound: 'lmg', auto: true, mode: 'AUTO',
-    rpm: 560, damage: 41, damageFar: 33, range0: 36, range1: 74, maxRange: 250, mags: { std: 100, ext: 150 }, reserve: 200, reload: 6.0, reloadEmpty: 6.6,
-    adsTime: 0.5, adsFov: 0.76, hipSpread: 4.6, adsSpread: 0.13, bloom: 0.3, bloomMax: 3.0, recoilV: 0.95, recoilH: 0.5, recoilAds: 0.66, kick: 1.3, sprintToFire: 0.42, mobility: 0.82, swapTime: 0.8,
+    rpm: 620, damage: 41, damageFar: 33, range0: 36, range1: 74, maxRange: 250, mags: { std: 100, ext: 150 }, reserve: 200, reload: 6.0, reloadEmpty: 6.6,
+    adsTime: 0.44, adsFov: 0.76, hipSpread: 4.6, adsSpread: 0.13, bloom: 0.3, bloomMax: 3.0, recoilV: 0.95, recoilH: 0.5, recoilAds: 0.66, kick: 1.3, sprintToFire: 0.42, mobility: 0.82, swapTime: 0.8,
     model: { finish: { body: 'parked', furn: 'polymer' } } },
   negev: { ...base, id: 'negev', cat: 'lmg', name: 'Negev', type: 'Light Machine Gun', sound: 'lmg', auto: true, mode: 'AUTO',
-    rpm: 850, damage: 28, damageFar: 21, range0: 28, range1: 62, maxRange: 230, mags: { std: 150, ext: 200 }, reserve: 300, reload: 5.8, reloadEmpty: 6.4,
-    adsTime: 0.44, adsFov: 0.76, hipSpread: 4.4, adsSpread: 0.15, bloom: 0.28, bloomMax: 3.0, recoilV: 0.66, recoilH: 0.5, recoilAds: 0.7, kick: 1.0, sprintToFire: 0.4, mobility: 0.85, swapTime: 0.75,
+    rpm: 880, damage: 28, damageFar: 21, range0: 28, range1: 62, maxRange: 230, mags: { std: 150, ext: 200 }, reserve: 300, reload: 5.8, reloadEmpty: 6.4,
+    adsTime: 0.4, adsFov: 0.76, hipSpread: 4.4, adsSpread: 0.15, bloom: 0.28, bloomMax: 3.0, recoilV: 0.66, recoilH: 0.5, recoilAds: 0.7, kick: 1.0, sprintToFire: 0.4, mobility: 0.85, swapTime: 0.75,
     model: { finish: { body: 'graypoly', furn: 'polymer' } } },
   // ---------------------------------------------------------------- shotguns
   m870: { ...base, id: 'm870', cat: 'shotgun', name: 'M870', type: 'Pump Shotgun', sound: 'shotgun', pump: true, mode: 'PUMP', headMult: 1.2, legMult: 0.9,
-    pellets: 8, pelletSpread: 4.4, rpm: 70, damage: 16, damageFar: 6, range0: 7, range1: 18, maxRange: 70, mags: { std: 6, ext: 8 }, reserve: 36,
+    pellets: 8, pelletSpread: 4, rpm: 70, damage: 20, damageFar: 6, range0: 7, range1: 18, maxRange: 70, mags: { std: 6, ext: 8 }, reserve: 36,
     reloadType: 'single', reloadStart: 0.35, reloadPer: 0.48, reloadEnd: 0.35, reload: 2.5, reloadEmpty: 3.0, boltTime: 0.68,
     adsTime: 0.25, adsFov: 0.86, hipSpread: 0.8, adsSpread: 0.3, bloom: 0, bloomMax: 0, recoilV: 3.2, recoilH: 1.0, recoilAds: 0.85, kick: 2.2, sprintToFire: 0.2, mobility: 1.0, swapTime: 0.5, tracerEvery: 1,
     model: { finish: { body: 'blued', furn: 'walnut' } } },
   aa12: { ...base, id: 'aa12', cat: 'shotgun', name: 'AA-12', type: 'Auto Shotgun', sound: 'shotgun', auto: true, mode: 'AUTO', headMult: 1.15, legMult: 0.9,
-    pellets: 7, pelletSpread: 5.2, rpm: 300, damage: 12, damageFar: 4, range0: 6, range1: 15, maxRange: 60, mags: { std: 8, ext: 12, drum: 20 }, reserve: 40, reload: 2.8, reloadEmpty: 3.3,
+    pellets: 7, pelletSpread: 4.6, rpm: 300, damage: 13, damageFar: 4, range0: 6, range1: 15, maxRange: 60, mags: { std: 8, ext: 12, drum: 20 }, reserve: 40, reload: 2.8, reloadEmpty: 3.3,
     adsTime: 0.3, adsFov: 0.86, hipSpread: 1.0, adsSpread: 0.4, bloom: 0, bloomMax: 0, recoilV: 1.7, recoilH: 0.8, recoilAds: 0.85, kick: 1.5, sprintToFire: 0.25, mobility: 0.95, swapTime: 0.55, tracerEvery: 1,
     model: { finish: { body: 'polymer', furn: 'graypoly' } } },
   spas12: { ...base, id: 'spas12', cat: 'shotgun', name: 'SPAS-12', type: 'Semi-Auto Shotgun', sound: 'shotgun', mode: 'SEMI', headMult: 1.2, legMult: 0.9,
-    pellets: 8, pelletSpread: 4.2, rpm: 190, damage: 15, damageFar: 5, range0: 8, range1: 20, maxRange: 75, mags: { std: 8, ext: 10 }, reserve: 40,
+    pellets: 8, pelletSpread: 4.2, rpm: 190, damage: 16, damageFar: 5, range0: 8, range1: 20, maxRange: 75, mags: { std: 8, ext: 10 }, reserve: 40,
     reloadType: 'single', reloadStart: 0.35, reloadPer: 0.42, reloadEnd: 0.3, reload: 2.5, reloadEmpty: 3.0,
     adsTime: 0.26, adsFov: 0.86, hipSpread: 0.9, adsSpread: 0.3, bloom: 0, bloomMax: 0, recoilV: 2.6, recoilH: 0.9, recoilAds: 0.85, kick: 1.9, sprintToFire: 0.2, mobility: 0.98, swapTime: 0.5, tracerEvery: 1,
     model: { finish: { body: 'parked', furn: 'polymer' } } },
@@ -136,12 +136,12 @@ export const GUNS = {
     adsTime: 0.28, adsFov: 0.86, hipSpread: 1.0, adsSpread: 0.36, bloom: 0, bloomMax: 0, recoilV: 1.8, recoilH: 0.8, recoilAds: 0.85, kick: 1.5, sprintToFire: 0.24, mobility: 0.97, swapTime: 0.52, tracerEvery: 1,
     model: { finish: { body: 'dark', furn: 'polymer' } } },
   m1014: { ...base, id: 'm1014', cat: 'shotgun', name: 'M1014', type: 'Semi-Auto Shotgun', sound: 'shotgun', mode: 'SEMI', headMult: 1.2, legMult: 0.9,
-    pellets: 8, pelletSpread: 4.0, rpm: 210, damage: 14, damageFar: 5, range0: 8, range1: 20, maxRange: 75, mags: { std: 7, ext: 9 }, reserve: 42,
+    pellets: 8, pelletSpread: 4.0, rpm: 210, damage: 15, damageFar: 5, range0: 8, range1: 20, maxRange: 75, mags: { std: 7, ext: 9 }, reserve: 42,
     reloadType: 'single', reloadStart: 0.33, reloadPer: 0.4, reloadEnd: 0.28, reload: 2.4, reloadEmpty: 2.9,
     adsTime: 0.25, adsFov: 0.86, hipSpread: 0.9, adsSpread: 0.28, bloom: 0, bloomMax: 0, recoilV: 2.4, recoilH: 0.8, recoilAds: 0.85, kick: 1.8, sprintToFire: 0.2, mobility: 0.99, swapTime: 0.5, tracerEvery: 1,
     model: { finish: { body: 'dark', furn: 'polymer' } } },
   sawedoff: { ...base, id: 'sawedoff', cat: 'shotgun', name: 'Sawed-Off', type: 'Double Barrel', sound: 'shotgun', mode: 'SEMI', headMult: 1.2, legMult: 0.9,
-    pellets: 10, pelletSpread: 6.5, rpm: 160, damage: 17, damageFar: 4, range0: 5, range1: 13, maxRange: 50, mags: { std: 2 }, reserve: 30,
+    pellets: 10, pelletSpread: 5.6, rpm: 160, damage: 17, damageFar: 4, range0: 6, range1: 14, maxRange: 50, mags: { std: 2 }, reserve: 30,
     reloadType: 'single', reloadStart: 0.3, reloadPer: 0.45, reloadEnd: 0.25, reload: 1.6, reloadEmpty: 1.9,
     adsTime: 0.2, adsFov: 0.88, hipSpread: 1.2, adsSpread: 0.5, bloom: 0, bloomMax: 0, recoilV: 3.6, recoilH: 1.2, recoilAds: 0.85, kick: 2.6, sprintToFire: 0.15, mobility: 1.04, swapTime: 0.42, tracerEvery: 1,
     model: { finish: { body: 'nickel', furn: 'walnut' } } },
@@ -151,15 +151,15 @@ export const GUNS = {
     adsTime: 0.3, adsFov: 0.7, hipSpread: 4.5, adsSpread: 0.03, bloom: 0.6, bloomMax: 2.5, recoilV: 1.9, recoilH: 0.5, recoilAds: 0.72, kick: 1.6, sprintToFire: 0.27, mobility: 0.97, swapTime: 0.55, tracerEvery: 1,
     model: { finish: { body: 'blued', furn: 'blond' } } },
   kar98: { ...base, id: 'kar98', cat: 'marksman', name: 'Kar98k', type: 'Bolt-Action Rifle', sound: 'sniper', bolt: true, mode: 'BOLT', headMult: 2.2, stomachMult: 0.9, legMult: 0.75,
-    rpm: 55, damage: 96, damageFar: 80, range0: 60, range1: 150, maxRange: 400, mags: { std: 5 }, reserve: 30, reload: 3.0, reloadEmpty: 3.4, boltTime: 0.95,
+    rpm: 55, damage: 101, damageFar: 84, range0: 30, range1: 90, maxRange: 400, mags: { std: 5 }, reserve: 30, reload: 3.0, reloadEmpty: 3.4, boltTime: 0.95,
     adsTime: 0.32, adsFov: 0.64, hipSpread: 6.5, adsSpread: 0, bloom: 0, bloomMax: 0, recoilV: 3.5, recoilH: 0.7, recoilAds: 0.8, kick: 2.2, sprintToFire: 0.3, mobility: 0.95, swapTime: 0.55, tracerEvery: 1,
     model: { finish: { body: 'blued', furn: 'walnut' } } },
   m14: { ...base, id: 'm14', cat: 'marksman', name: 'M14', type: 'Battle Rifle', sound: 'marksman', mode: 'SEMI', headMult: 1.6,
-    rpm: 340, damage: 58, damageFar: 48, range0: 44, range1: 95, maxRange: 320, mags: { std: 10, ext: 20 }, reserve: 80, reload: 2.4, reloadEmpty: 2.8,
+    rpm: 360, damage: 58, damageFar: 48, range0: 44, range1: 95, maxRange: 320, mags: { std: 10, ext: 20 }, reserve: 80, reload: 2.4, reloadEmpty: 2.8,
     adsTime: 0.31, adsFov: 0.7, hipSpread: 4.8, adsSpread: 0.03, bloom: 0.7, bloomMax: 2.6, recoilV: 2.1, recoilH: 0.55, recoilAds: 0.72, kick: 1.8, sprintToFire: 0.28, mobility: 0.95, swapTime: 0.58, tracerEvery: 1,
     model: { finish: { body: 'parked', furn: 'wood' } } },
   ebr: { ...base, id: 'ebr', cat: 'marksman', name: 'EBR', type: 'Battle Rifle', sound: 'marksman', mode: 'SEMI', headMult: 1.6,
-    rpm: 400, damage: 54, damageFar: 46, range0: 42, range1: 92, maxRange: 320, mags: { std: 20, ext: 30 }, reserve: 100, reload: 2.4, reloadEmpty: 2.8,
+    rpm: 380, damage: 54, damageFar: 46, range0: 42, range1: 92, maxRange: 320, mags: { std: 20, ext: 30 }, reserve: 100, reload: 2.4, reloadEmpty: 2.8,
     adsTime: 0.3, adsFov: 0.68, hipSpread: 4.6, adsSpread: 0.03, bloom: 0.6, bloomMax: 2.5, recoilV: 1.9, recoilH: 0.5, recoilAds: 0.72, kick: 1.6, sprintToFire: 0.27, mobility: 0.96, swapTime: 0.56, tracerEvery: 1,
     model: { finish: { body: 'gray', furn: 'polymer' } } },
   // ---------------------------------------------------------------- snipers
@@ -169,8 +169,8 @@ export const GUNS = {
     defaultOptic: 'sniper', noIrons: true,
     model: { finish: { body: 'dark', furn: 'sand' } } },
   svd: { ...base, id: 'svd', cat: 'sniper', name: 'Dragunov', type: 'Semi-Auto Sniper', sound: 'sniper', mode: 'SEMI', headMult: 2.0, stomachMult: 0.9, legMult: 0.75,
-    rpm: 200, damage: 78, damageFar: 68, range0: 70, range1: 160, maxRange: 400, mags: { std: 10, ext: 15 }, reserve: 50, reload: 2.8, reloadEmpty: 3.3,
-    adsTime: 0.38, adsFov: 0.66, hipSpread: 6.5, adsSpread: 0.03, bloom: 0.8, bloomMax: 3, recoilV: 2.6, recoilH: 0.6, recoilAds: 0.8, kick: 2.0, sprintToFire: 0.32, mobility: 0.92, swapTime: 0.6, tracerEvery: 1,
+    rpm: 260, damage: 78, damageFar: 68, range0: 70, range1: 160, maxRange: 400, mags: { std: 10, ext: 15 }, reserve: 50, reload: 2.8, reloadEmpty: 3.3,
+    adsTime: 0.34, adsFov: 0.66, hipSpread: 6.5, adsSpread: 0.03, bloom: 0.8, bloomMax: 3, recoilV: 2.6, recoilH: 0.6, recoilAds: 0.8, kick: 2.0, sprintToFire: 0.32, mobility: 0.92, swapTime: 0.6, tracerEvery: 1,
     defaultOptic: 'sniper',
     model: { finish: { body: 'blued', furn: 'redwood' } } },
   m82: { ...base, id: 'm82', cat: 'sniper', name: 'M82', type: 'Anti-Materiel Rifle', sound: 'sniper', mode: 'SEMI', headMult: 2.0, stomachMult: 0.9, legMult: 0.8,
@@ -206,11 +206,11 @@ export const GUNS = {
     adsTime: 0.14, adsFov: 0.86, hipSpread: 2.4, adsSpread: 0.35, bloom: 0.25, bloomMax: 2.2, recoilV: 0.55, recoilH: 0.5, recoilAds: 0.85, kick: 0.7, sprintToFire: 0.1, mobility: 1.08, swapTime: 0.32,
     model: { finish: { body: 'dark', furn: 'polymer' } } },
   m9: { ...base, id: 'm9', cat: 'pistol', name: 'M9', type: 'Pistol', sound: 'pistol', mode: 'SEMI', headMult: 1.5, stomachMult: 0.95, legMult: 0.85,
-    rpm: 420, damage: 30, damageFar: 21, range0: 11, range1: 28, maxRange: 120, mags: { std: 15, ext: 20 }, reserve: 90, reload: 1.55, reloadEmpty: 1.85,
-    adsTime: 0.15, adsFov: 0.86, hipSpread: 2.0, adsSpread: 0.25, bloom: 0.55, bloomMax: 2.0, recoilV: 1.2, recoilH: 0.45, recoilAds: 0.8, kick: 1.1, sprintToFire: 0.12, mobility: 1.05, swapTime: 0.35, tracerEvery: 1,
+    rpm: 420, damage: 34, damageFar: 21, range0: 7, range1: 28, maxRange: 120, mags: { std: 15, ext: 20 }, reserve: 90, reload: 1.55, reloadEmpty: 1.85,
+    adsTime: 0.15, adsFov: 0.86, hipSpread: 2.0, adsSpread: 0.25, bloom: 0.55, bloomMax: 2.0, recoilV: 1.05, recoilH: 0.45, recoilAds: 0.8, kick: 1.1, sprintToFire: 0.12, mobility: 1.05, swapTime: 0.35, tracerEvery: 1,
     model: { finish: { body: 'dark', furn: 'polymer' } } },
   usp: { ...base, id: 'usp', cat: 'pistol', name: 'USP .45', type: 'Pistol', sound: 'pistol', mode: 'SEMI', headMult: 1.5, stomachMult: 0.95, legMult: 0.85,
-    rpm: 400, damage: 36, damageFar: 26, range0: 11, range1: 28, maxRange: 120, mags: { std: 12, ext: 18 }, reserve: 72, reload: 1.6, reloadEmpty: 1.9,
+    rpm: 420, damage: 36, damageFar: 26, range0: 11, range1: 28, maxRange: 120, mags: { std: 12, ext: 18 }, reserve: 72, reload: 1.6, reloadEmpty: 1.9,
     adsTime: 0.16, adsFov: 0.86, hipSpread: 2.1, adsSpread: 0.25, bloom: 0.6, bloomMax: 2.0, recoilV: 1.6, recoilH: 0.5, recoilAds: 0.8, kick: 1.35, sprintToFire: 0.12, mobility: 1.04, swapTime: 0.36, tracerEvery: 1,
     model: { finish: { body: 'gray', furn: 'polymer' } } },
   fiveseven: { ...base, id: 'fiveseven', cat: 'pistol', name: 'Five-seveN', type: 'Pistol', sound: 'pistol', mode: 'SEMI', headMult: 1.6, stomachMult: 0.95, legMult: 0.85,
@@ -218,15 +218,15 @@ export const GUNS = {
     adsTime: 0.14, adsFov: 0.86, hipSpread: 1.9, adsSpread: 0.22, bloom: 0.45, bloomMax: 1.8, recoilV: 0.9, recoilH: 0.4, recoilAds: 0.8, kick: 0.9, sprintToFire: 0.11, mobility: 1.06, swapTime: 0.34, tracerEvery: 1,
     model: { finish: { body: 'graypoly', furn: 'polymer' } } },
   anaconda: { ...base, id: 'anaconda', cat: 'pistol', name: '.44 Anaconda', type: 'Revolver', sound: 'magnum', mode: 'SEMI', headMult: 1.7, legMult: 0.85,
-    rpm: 150, damage: 72, damageFar: 54, range0: 16, range1: 38, maxRange: 150, mags: { std: 6 }, reserve: 30, reload: 2.5, reloadEmpty: 2.5,
+    rpm: 175, damage: 72, damageFar: 54, range0: 16, range1: 38, maxRange: 150, mags: { std: 6 }, reserve: 30, reload: 2.5, reloadEmpty: 2.5,
     adsTime: 0.2, adsFov: 0.84, hipSpread: 2.4, adsSpread: 0.18, bloom: 1.2, bloomMax: 3.2, recoilV: 3.8, recoilH: 0.9, recoilAds: 0.85, kick: 2.4, sprintToFire: 0.15, mobility: 1.0, swapTime: 0.42, tracerEvery: 1,
     model: { finish: { body: 'chrome', furn: 'polymer' } } },
   p226: { ...base, id: 'p226', cat: 'pistol', name: 'P226', type: 'Pistol', sound: 'pistol', mode: 'SEMI', headMult: 1.5, stomachMult: 0.95, legMult: 0.85,
-    rpm: 430, damage: 31, damageFar: 22, range0: 11, range1: 28, maxRange: 120, mags: { std: 15, ext: 20 }, reserve: 90, reload: 1.55, reloadEmpty: 1.85,
+    rpm: 400, damage: 34, damageFar: 22, range0: 9, range1: 28, maxRange: 120, mags: { std: 15, ext: 20 }, reserve: 90, reload: 1.55, reloadEmpty: 1.85,
     adsTime: 0.15, adsFov: 0.86, hipSpread: 2.0, adsSpread: 0.24, bloom: 0.55, bloomMax: 2.0, recoilV: 1.25, recoilH: 0.45, recoilAds: 0.8, kick: 1.1, sprintToFire: 0.12, mobility: 1.05, swapTime: 0.35, tracerEvery: 1,
     model: { finish: { body: 'nickel', furn: 'polymer' } } },
   tec9: { ...base, id: 'tec9', cat: 'pistol', name: 'TEC-9', type: 'Machine Pistol', sound: 'smg', auto: true, mode: 'AUTO', headMult: 1.3, legMult: 0.9,
-    rpm: 950, damage: 20, damageFar: 11, range0: 7, range1: 18, maxRange: 100, mags: { std: 32, ext: 50 }, reserve: 192, reload: 1.7, reloadEmpty: 2.05,
+    rpm: 950, damage: 20, damageFar: 13, range0: 7, range1: 22, maxRange: 100, mags: { std: 32, ext: 50 }, reserve: 192, reload: 1.7, reloadEmpty: 2.05,
     adsTime: 0.14, adsFov: 0.86, hipSpread: 2.4, adsSpread: 0.38, bloom: 0.25, bloomMax: 2.2, recoilV: 0.5, recoilH: 0.55, recoilAds: 0.85, kick: 0.7, sprintToFire: 0.1, mobility: 1.08, swapTime: 0.32,
     model: { finish: { body: 'parked', furn: 'polymer' } } },
   rhino: { ...base, id: 'rhino', cat: 'pistol', name: 'Rhino .357', type: 'Revolver', sound: 'magnum', mode: 'SEMI', headMult: 1.6, legMult: 0.85,
@@ -239,34 +239,34 @@ export const GUNS = {
 const like = (src, id, o) => { GUNS[id] = { ...GUNS[src], id, defaultOptic: undefined, noIrons: undefined, ...o }; };
 const look = (body, furn) => ({ finish: { body, furn } });
 like('m4', 'm16', { name: 'M16A4', rpm: 780, damage: 31, damageFar: 25, range0: 36, range1: 76, maxRange: 250, mags: { std: 30, ext: 45, drum: 60 }, adsTime: 0.27, hipSpread: 3.6, adsSpread: 0.06, recoilV: 0.7, recoilH: 0.24, mobility: 0.97, sprintToFire: 0.25, model: look('dark', 'polymer') });
-like('m4', 'hk416', { name: 'HK416', rpm: 850, damage: 28, damageFar: 22, range0: 27, range1: 58, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.68, recoilH: 0.34, kick: 1.05, model: look('tan', 'sand') });
-like('ak47', 'galil', { name: 'Galil', rpm: 650, damage: 32, damageFar: 26, range0: 32, range1: 68, mags: { std: 35, ext: 50 }, reserve: 175, reload: 2.5, reloadEmpty: 3.0, recoilV: 0.82, recoilH: 0.3, mobility: 0.95, model: look('parked', 'polymer') });
+like('m4', 'hk416', { name: 'HK416', rpm: 800, damage: 28, damageFar: 22, range0: 27, range1: 58, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.74, recoilH: 0.34, kick: 1.05, model: look('tan', 'sand') });
+like('ak47', 'galil', { name: 'Galil', rpm: 690, damage: 32, damageFar: 26, range0: 32, range1: 68, mags: { std: 35, ext: 50 }, reserve: 175, reload: 2.5, reloadEmpty: 3.0, recoilV: 0.82, recoilH: 0.3, mobility: 0.95, adsTime: 0.25, model: look('parked', 'polymer') });
 like('ak74', 'ak12', { name: 'AK-12', rpm: 700, damage: 31, damageFar: 24, range0: 30, range1: 64, reload: 2.2, reloadEmpty: 2.7, adsTime: 0.24, recoilV: 0.7, recoilH: 0.28, model: look('gray', 'graypoly') });
-like('aug', 'tar21', { name: 'TAR-21', rpm: 850, damage: 26, damageFar: 20, range0: 26, range1: 56, mags: { std: 30, ext: 42 }, recoilV: 0.6, recoilH: 0.4, sprintToFire: 0.18, mobility: 1.03, model: look('sand', 'polymer') });
-like('aug', 'l85', { name: 'L85A2', rpm: 650, damage: 32, damageFar: 27, range0: 34, range1: 74, mags: { std: 30, ext: 42 }, reload: 2.4, reloadEmpty: 2.95, adsTime: 0.27, adsSpread: 0.05, recoilV: 0.58, recoilH: 0.22, mobility: 0.95, model: look('parked', 'olive') });
-like('famas', 'f2000', { name: 'F2000', rpm: 900, damage: 25, damageFar: 18, range0: 25, range1: 54, mags: { std: 30, ext: 40 }, recoilV: 0.55, recoilH: 0.42, hipSpread: 2.6, sprintToFire: 0.17, mobility: 1.04, model: look('olive', 'polymer') });
+like('aug', 'tar21', { name: 'TAR-21', rpm: 790, damage: 26, damageFar: 20, range0: 26, range1: 56, mags: { std: 30, ext: 42 }, recoilV: 0.6, recoilH: 0.4, sprintToFire: 0.18, mobility: 1.03, model: look('sand', 'polymer') });
+like('aug', 'l85', { name: 'L85A2', rpm: 690, damage: 32, damageFar: 27, range0: 34, range1: 74, mags: { std: 30, ext: 42 }, reload: 2.4, reloadEmpty: 2.95, adsTime: 0.25, adsSpread: 0.05, recoilV: 0.58, recoilH: 0.22, mobility: 0.95, model: look('parked', 'olive') });
+like('famas', 'f2000', { name: 'F2000', rpm: 780, damage: 25, damageFar: 18, range0: 25, range1: 54, mags: { std: 30, ext: 40 }, recoilV: 0.6, recoilH: 0.42, hipSpread: 2.6, sprintToFire: 0.17, mobility: 1.04, model: look('olive', 'polymer') });
 like('mp7', 'p90', { name: 'P90', rpm: 900, damage: 22, damageFar: 15, range0: 14, range1: 32, mags: { std: 50, ext: 64 }, reserve: 200, reload: 2.4, reloadEmpty: 2.85, adsTime: 0.19, recoilV: 0.4, recoilH: 0.26, mobility: 1.06, model: look('dark', 'polymer') });
 like('mp5', 'bizon', { name: 'Bizon', rpm: 700, damage: 25, damageFar: 17, range0: 14, range1: 34, mags: { std: 64, ext: 84 }, reserve: 192, reload: 2.6, reloadEmpty: 3.1, adsTime: 0.21, recoilV: 0.42, recoilH: 0.26, mobility: 1.0, model: look('dark', 'graypoly') });
-like('mp40', 'sten', { name: 'Sten', rpm: 560, damage: 32, damageFar: 21, range0: 14, range1: 34, mags: { std: 32, ext: 42 }, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.44, recoilH: 0.24, mobility: 1.06, model: look('parked', 'polymer') });
-like('mpx', 'evo3', { name: 'EVO 3', rpm: 1100, damage: 20, damageFar: 13, range0: 12, range1: 28, mags: { std: 30, ext: 40, drum: 50 }, adsTime: 0.17, recoilV: 0.36, recoilH: 0.32, mobility: 1.08, model: look('polymer', 'graypoly') });
+like('mp40', 'sten', { name: 'Sten', rpm: 630, damage: 33, damageFar: 21, range0: 14, range1: 34, mags: { std: 32, ext: 42 }, reload: 2.0, reloadEmpty: 2.5, recoilV: 0.44, recoilH: 0.24, mobility: 1.06, model: look('parked', 'polymer') });
+like('mpx', 'evo3', { name: 'EVO 3', rpm: 1020, damage: 20, damageFar: 13, range0: 12, range1: 28, mags: { std: 30, ext: 40, drum: 50 }, adsTime: 0.17, recoilV: 0.36, recoilH: 0.32, mobility: 1.08, model: look('polymer', 'graypoly') });
 like('mac10', 'mp9', { name: 'MP9', rpm: 1050, damage: 21, damageFar: 12, range0: 10, range1: 24, mags: { std: 30, ext: 45 }, hipSpread: 1.7, recoilV: 0.46, recoilH: 0.36, mobility: 1.12, model: look('dark', 'olive') });
 like('pkm', 'rpd', { name: 'RPD', rpm: 700, damage: 35, damageFar: 27, mags: { std: 100, ext: 150 }, reload: 4.8, reloadEmpty: 5.4, adsTime: 0.4, recoilV: 0.8, recoilH: 0.42, mobility: 0.88, model: look('blued', 'redwood') });
 like('rpk', 'bar', { name: 'M1918 BAR', rpm: 500, damage: 48, damageFar: 40, range0: 40, range1: 84, maxRange: 260, mags: { std: 20, ext: 30 }, reserve: 140, reload: 2.9, reloadEmpty: 3.5, adsTime: 0.36, recoilV: 1.15, recoilH: 0.36, kick: 1.4, mobility: 0.88, model: look('blued', 'walnut') });
 like('m249', 'mg4', { name: 'MG4', rpm: 890, damage: 28, damageFar: 22, mags: { std: 100, ext: 150 }, reload: 4.9, reloadEmpty: 5.5, adsTime: 0.38, recoilV: 0.62, recoilH: 0.36, mobility: 0.9, model: look('gray', 'polymer') });
-like('m870', 'ksg', { name: 'KSG', pellets: 8, pelletSpread: 3.8, rpm: 75, damage: 16, damageFar: 6, range0: 8, range1: 20, mags: { std: 12, ext: 14 }, reserve: 42, adsTime: 0.24, mobility: 1.0, model: look('polymer', 'graypoly') });
-like('spas12', 'striker', { name: 'Striker-12', pelletSpread: 5.4, rpm: 230, damage: 13, damageFar: 4, range0: 7, range1: 17, mags: { std: 12, ext: 12 }, reloadPer: 0.4, recoilV: 2.0, mobility: 0.93, model: look('parked', 'polymer') });
-like('sawedoff', 'overunder', { name: 'Over-Under', pellets: 9, pelletSpread: 3.2, rpm: 200, damage: 17, damageFar: 9, range0: 11, range1: 28, maxRange: 90, adsTime: 0.27, hipSpread: 1.4, recoilV: 3.0, mobility: 0.98, model: look('nickel', 'walnut') });
+like('m870', 'ksg', { name: 'KSG', pellets: 8, pelletSpread: 3.8, rpm: 75, damage: 18, damageFar: 6, range0: 8, range1: 20, mags: { std: 12, ext: 14 }, reserve: 42, adsTime: 0.24, mobility: 1.0, model: look('polymer', 'graypoly') });
+like('spas12', 'striker', { name: 'Striker-12', pelletSpread: 4.8, rpm: 230, damage: 15, damageFar: 4, range0: 7, range1: 17, mags: { std: 12, ext: 12 }, reloadPer: 0.4, recoilV: 2.0, mobility: 0.93, model: look('parked', 'polymer') });
+like('sawedoff', 'overunder', { name: 'Over-Under', pellets: 9, pelletSpread: 3.6, rpm: 200, damage: 16, damageFar: 9, range0: 11, range1: 28, maxRange: 90, adsTime: 0.27, hipSpread: 1.4, recoilV: 3.0, mobility: 0.98, model: look('nickel', 'walnut') });
 like('sks', 'garand', { name: 'M1 Garand', rpm: 340, damage: 64, damageFar: 56, range0: 50, range1: 110, mags: { std: 8 }, reserve: 80, reload: 2.1, reloadEmpty: 2.3, recoilV: 2.2, kick: 1.8, model: look('parked', 'walnut') });
-like('ebr', 'vss', { name: 'VSS', auto: true, mode: 'AUTO', suppressed: true, rpm: 700, damage: 38, damageFar: 28, range0: 30, range1: 64, maxRange: 220, mags: { std: 20, ext: 30 }, reload: 2.2, reloadEmpty: 2.7, adsTime: 0.26, recoilV: 1.0, recoilH: 0.35, kick: 1.0, model: look('blued', 'redwood') });
-like('ebr', 'sr25', { name: 'SR-25', rpm: 360, damage: 60, damageFar: 54, range0: 52, range1: 115, maxRange: 340, mags: { std: 20, ext: 25 }, adsTime: 0.32, recoilV: 1.8, recoilH: 0.4, model: look('dark', 'tan') });
-like('m24', 'mosin', { name: 'Mosin', rpm: 48, damage: 118, damageFar: 110, mags: { std: 5 }, reload: 3.0, reloadEmpty: 3.3, boltTime: 1.05, adsTime: 0.36, mobility: 0.95, defaultOptic: 'sniper', model: look('blued', 'redwood') });
-like('svd', 'wa2000', { name: 'WA2000', rpm: 230, damage: 84, damageFar: 76, mags: { std: 6, ext: 10 }, reserve: 42, reload: 2.7, reloadEmpty: 3.2, recoilV: 2.2, defaultOptic: 'sniper', noIrons: true, model: look('blued', 'walnut') });
+like('ebr', 'vss', { name: 'VSS', auto: true, mode: 'AUTO', suppressed: true, rpm: 640, damage: 38, damageFar: 28, range0: 30, range1: 64, maxRange: 220, mags: { std: 20, ext: 30 }, reload: 2.2, reloadEmpty: 2.7, adsTime: 0.26, recoilV: 1.0, recoilH: 0.35, kick: 1.0, model: look('blued', 'redwood') });
+like('ebr', 'sr25', { name: 'SR-25', rpm: 390, damage: 60, damageFar: 54, range0: 52, range1: 115, maxRange: 340, mags: { std: 20, ext: 25 }, adsTime: 0.32, recoilV: 1.8, recoilH: 0.4, model: look('dark', 'tan') });
+like('m24', 'mosin', { name: 'Mosin', rpm: 48, damage: 118, damageFar: 110, mags: { std: 5 }, reload: 3.0, reloadEmpty: 3.3, boltTime: 1.05, adsTime: 0.38, mobility: 0.95, defaultOptic: 'sniper', model: look('blued', 'redwood') });
+like('svd', 'wa2000', { name: 'WA2000', rpm: 280, damage: 84, damageFar: 76, mags: { std: 6, ext: 10 }, reserve: 42, reload: 2.7, reloadEmpty: 3.2, recoilV: 2.2, defaultOptic: 'sniper', noIrons: true, adsTime: 0.34, model: look('blued', 'walnut') });
 like('l96', 'm200', { name: 'M200', rpm: 42, damage: 150, damageFar: 145, range0: 130, range1: 260, maxRange: 460, mags: { std: 7, ext: 9 }, reload: 3.6, reloadEmpty: 4.1, boltTime: 1.1, adsTime: 0.46, mobility: 0.84, recoilV: 4.0, defaultOptic: 'sniper', noIrons: true, model: look('gray', 'polymer') });
-like('m9', 'glock17', { name: 'G17', rpm: 480, damage: 31, damageFar: 22, mags: { std: 17, ext: 24 }, reserve: 102, reload: 1.35, reloadEmpty: 1.65, recoilV: 1.0, model: look('dark', 'polymer') });
+like('m9', 'glock17', { name: 'G17', rpm: 480, damage: 34, damageFar: 22, mags: { std: 17, ext: 24 }, reserve: 102, reload: 1.35, reloadEmpty: 1.65, recoilV: 1.0, range0: 7, model: look('dark', 'polymer') });
 like('p226', 'makarov', { name: 'Makarov', rpm: 520, damage: 36, damageFar: 21, range0: 8, range1: 20, mags: { std: 8, ext: 12 }, reserve: 64, reload: 1.3, reloadEmpty: 1.6, adsTime: 0.12, mobility: 1.12, model: look('blued', 'redwood') });
-like('m1911', 'luger', { name: 'Luger', rpm: 430, damage: 37, damageFar: 28, range0: 13, range1: 32, mags: { std: 8, ext: 12 }, reload: 1.45, reloadEmpty: 1.85, recoilV: 1.05, model: look('blued', 'walnut') });
-like('p226', 'cz75', { name: 'CZ 75', rpm: 460, damage: 33, damageFar: 24, range0: 12, range1: 30, mags: { std: 16, ext: 22 }, reserve: 96, adsSpread: 0.14, recoilV: 0.95, model: look('nickel', 'polymer') });
-like('g18', 'm93r', { name: '93R', rpm: 950, damage: 23, damageFar: 15, range0: 10, range1: 25, mags: { std: 20, ext: 32 }, reserve: 120, recoilV: 0.5, recoilH: 0.4, model: look('dark', 'walnut') });
+like('m1911', 'luger', { name: 'Luger', rpm: 380, damage: 35, damageFar: 28, range0: 13, range1: 32, mags: { std: 8, ext: 12 }, reload: 1.45, reloadEmpty: 1.85, recoilV: 1.05, model: look('blued', 'walnut') });
+like('p226', 'cz75', { name: 'CZ 75', rpm: 440, damage: 34, damageFar: 24, range0: 8, range1: 30, mags: { std: 16, ext: 22 }, reserve: 96, adsSpread: 0.14, recoilV: 0.95, model: look('nickel', 'polymer') });
+like('g18', 'm93r', { name: '93R', rpm: 850, damage: 23, damageFar: 15, range0: 10, range1: 25, mags: { std: 20, ext: 32 }, reserve: 120, recoilV: 0.5, recoilH: 0.4, model: look('dark', 'walnut') });
 
 export const PRIMARY_IDS = Object.keys(GUNS).filter((id) => GUNS[id].cat !== 'pistol');
 export const SECONDARY_IDS = Object.keys(GUNS).filter((id) => GUNS[id].cat === 'pistol');
