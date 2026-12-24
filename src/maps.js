@@ -318,7 +318,7 @@ function buildKillhouse(k) {
   for (const s of [-1, 1]) {
     // roofed huts
     house(k, -16, s * 18, 7, 7, { key: 'tinGreen', floors: 0, h: 3.1, frame: 'frameWood', trim: 'plankDark', floor: 'plank', inner: 'plank', plinth: false, kit: 1, noKit: ['hatch', 'tank'], fill: false, doors: { e: [{ at: 0 }], [inner(s)]: [{ at: -1, type: 'window', w: 1.7 }], [outer(s)]: [{ at: 0, type: 'window', w: 1.7 }] }, use: 'office' });
-    house(k, 16, s * 18, 7, 7, { key: 'siding', floors: 0, h: 3.1, frame: 'frameWood', trim: 'plankDark', floor: 'plank', inner: 'plank', plinth: false, kit: 1, noKit: ['hatch', 'tank'], fill: false, doors: { w: [{ at: 0 }], [inner(s)]: [{ at: 1, w: 2.4 }], e: [{ at: 0, type: 'window', w: 1.7 }] }, use: 'store' });
+    house(k, 16, s * 18, 7, 7, { key: 'sidingBlue', floors: 0, h: 3.1, frame: 'frameWood', trim: 'plankDark', floor: 'plank', inner: 'plank', plinth: false, kit: 1, noKit: ['hatch', 'tank'], fill: false, doors: { w: [{ at: 0 }], [inner(s)]: [{ at: 1, w: 2.4 }], e: [{ at: 0, type: 'window', w: 1.7 }] }, use: 'store' });
     // range gear along the lanes
     P.hesco(k, -9.4 * s, 18 * s, 2, true); P.pallets(k, -20.4, 21 * s, 5); P.spool(k, 12.6, 25.6 * s, 0); P.drums(k, -13, 25.8 * s, 3, 'plasticBlue'); P.generator(k, 20.6, 8.6 * s, 0); P.portaloo(k, -20.8, 26.8 * s, 1); P.hay(k, 4.6, 26 * s, 0, 2); P.hay(k, -4.6, 24.4 * s, 1, 1); for (const [x, z] of [[14, 12.4], [14.8, 13.4], [-13.4, 14.6]]) P.cone(k, x, z * s); P.fence(k, -21.6, 29.2 * s, 21.6, 29.2 * s, 6, { solid: false }); P.scaffold(k, 0, 10.9 * s, 0, 2, 2);
     row(k, s > 0 ? 'e' : 'w', -21.86 * s, s > 0 ? -27 : 3, [[24, { key: s > 0 ? 'brickTan' : 'tinGreen', h: 5, front: ['window', 'roller'], bay: 4 }]], 6);

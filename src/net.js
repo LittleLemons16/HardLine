@@ -201,7 +201,7 @@ export class Net {
   // ----- host actions
   hostStart() {
     if (!this.room || !this.isHost || this.game.state === 'loading') return;
-    this.vote.finish(); // starting early ends the vote
+    this.vote.finish(true); // starting early ends the vote
     const s = this.game.settings;
     const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' };
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });
@@ -209,7 +209,9 @@ export class Net {
     this.game.startOnline(cfg);
   }
   // ----- lobby helpers
-  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '') { if (this.isHost) this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx, gm }); }
+  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '') { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) ? gm !== m.gm : map !== m.map);
+    this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx, gm, ...(picked && { vm: '' }) }); if (picked) this.onPeers(this.room.peers()); // the host chose one, so there is nothing left to vote on
+  }
   // Zombies with friends: everyone on one side against the horde
   get undead() { const h = this.host(); return !!(h && isZm(h.presence.gm)); }
   // with bots in the room everybody plays on one team against them

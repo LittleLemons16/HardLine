@@ -56,7 +56,7 @@ function openings(room, side) {
 
 export function buildRavenmoor(k) {
   useSite(RAVEN_SITE, RAVEN_ROOMS);
-  basics(k); k.mat('dirtMound', new THREE.MeshStandardMaterial({ color: 0x2b241c, roughness: 1, envMapIntensity: 0.2 })); for (const c of ['plankDark', 'plank', 'brickDark', 'brickGrey', 'stuccoGreen', 'stuccoGrey', 'floorTile', 'floorWood', 'tileGrey', 'limestone', 'stuccoWhite']) paint(k, c);
+  basics(k); k.mat('dirtMound', new THREE.MeshStandardMaterial({ color: 0x2b241c, roughness: 1, envMapIntensity: 0.2 })); for (const c of ['tinGreen', 'plankDark', 'plank', 'brickDark', 'brickGrey', 'stuccoGreen', 'stuccoGrey', 'floorTile', 'floorWood', 'tileGrey', 'limestone', 'stuccoWhite']) paint(k, c);
   const r = mulberry(1917), wall = (x0, z0, x1, z1, key, gaps, h = H) => k.wall(x0, z0, x1, z1, { h, thick: 0.3, key, gaps, lintel: 2.6 });
   // outer walls, then the ones between rooms; every opening is asked for once
   wall(-22.15, 14, 22.15, 14, 'brickDark', ['dorm', 'lobby', 'workshop'].flatMap((n) => openings(n, 's').map((g) => ({ ...g, at: g.at + ROOMS[n][0] + 22.15 }))));

@@ -127,7 +127,7 @@ export class Gamepads {
     if (!dx && !dy && Math.hypot(ax, ay) > 0.55) { if (Math.abs(ax) > Math.abs(ay)) dx = Math.sign(ax); else dy = Math.sign(ay); }
     if (!dx && !dy) this.repeat = 0; else if ((this.repeat -= dt) <= 0) { this.repeat = this.moved ? 0.13 : 0.34; this.moved = true; this.step(dx, dy, list); } if (!dx && !dy) this.moved = false;
     const sy = p.axes[3]; if (Math.abs(sy) > 0.25) { let e = this.cur; while (e && e !== document.body && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; if (e && e !== document.body) e.scrollTop += sy * 900 * dt; }
-    if (this.hit(A)) this.press(); else if (this.hit(B)) this.back(root); else if (this.hit(START)) { if (root.id === 'pause') this.game.resume(); else if (root.id === 'title-screen') $('ts-single').click(); }
+    if (this.hit(A)) this.press(); else if (this.hit(B)) this.back(root); else if (this.hit(START)) { if (root.id === 'pause') this.game.resume(); else if (root.id === 'title-screen') $('ts-single').click(); else if (root.id === 'menu') { const b = ['btn-deploy', 'on-start', 'on-ready'].map($).find((x) => x && x.offsetParent); if (b) b.click(); } }
     else if (this.hit(LB) || this.hit(RB)) this.tab(root, this.hit(RB) ? 1 : -1);
   }
   step(dx, dy, list) {
@@ -136,7 +136,7 @@ export class Gamepads {
       if (o.el === e || e.contains(o.el) || o.el.contains(e)) continue;
       // how far on, and how far to the side (nothing when they overlap)
       const on = dx ? dx * (o.x - me.x) : dy * (o.y - me.y), gap = dx ? Math.max(0, o.q.top - me.q.bottom, me.q.top - o.q.bottom) : Math.max(0, o.q.left - me.q.right, me.q.left - o.q.right), clear = dx ? (dx > 0 ? o.q.left - me.q.right : me.q.left - o.q.right) : (dy > 0 ? o.q.top - me.q.bottom : me.q.top - o.q.bottom); if (on < 3 || clear < -6) continue;
-      const off = dx ? Math.abs(o.y - me.y) : Math.abs(o.x - me.x), sc = Math.max(0, clear) + gap * 3 + off * 0.25; if (sc < bs) { bs = sc; best = o; }
+      const off = dx ? Math.abs(o.y - me.y) : Math.abs(o.x - me.x), sc = Math.max(0, clear) + gap * 3 + off * 0.25 + (o.el.closest('.mfoot, .go-foot') && !e.closest('.mfoot, .go-foot') ? 2000 : 0); if (sc < bs) { bs = sc; best = o; }
     }
     if (best) this.pick(best.el);
   }

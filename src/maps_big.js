@@ -18,6 +18,20 @@ const indexed = (g) => {
   return g;
 };
 
+// everything a car is made of; what a map has already set up is kept
+function carMats(k) {
+  const put = (key, mat) => { if (!k.mats.has(key)) k.mat(key, mat); };
+  put('glassDark', std({ color: 0x0a1116, roughness: 0.04, metalness: 0.86, transparent: true, opacity: 0.86, envMapIntensity: 2.0 }));
+  put('tire', std({ map: TEX.tire(), normalMap: normalOf('tire', 1.1), roughnessMap: roughOf('tire'), color: 0xffffff, roughness: 0.95, metalness: 0, envMapIntensity: 0.45 }));
+  put('rim', std({ color: 0xaeb4ba, roughness: 0.32, metalness: 0.88, envMapIntensity: 1.35 }));
+  put('chrome', std({ color: 0xd4d8dd, roughness: 0.12, metalness: 1, envMapIntensity: 1.7 }));
+  put('trimDark', std({ color: 0x17191c, roughness: 0.62, metalness: 0.25, envMapIntensity: 0.9 }));
+  put('plate', std({ color: 0xd9d6c8, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 }));
+  ['carA', 'carB', 'carC', 'carD', 'carE'].forEach((n, i) => {
+    put(n, new THREE.MeshPhysicalMaterial({ color: [0xa82626, 0x25509a, 0xa9adb2, 0x33363a, 0xc79c24][i], roughness: 0.34, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3 }));
+  });
+}
+
 export function mats(k) {
   const cn = normalOf('concrete'), cr = roughOf('concrete');
   const tint = (key, color, rough = 0.9, metal = 0.02) => k.mat(key, std({ map: TEX.concrete(), normalMap: cn, roughnessMap: cr, roughness: rough, metalness: metal, color, envMapIntensity: 0.6 }));
@@ -25,16 +39,8 @@ export function mats(k) {
   tint('olive', 0x6b7450, 0.78, 0.18); tint('oliveDark', 0x4a5238, 0.8, 0.18); tint('hangar', 0x9ca9b4, 0.55, 0.5); tint('rust', 0x9c5834, 0.7, 0.4);
   k.mat('sand', std({ map: TEX.sand(), normalMap: normalOf('sand'), roughnessMap: roughOf('sand'), color: 0xe0cfa8, roughness: 0.95, envMapIntensity: 0.4 }));
   k.mat('glass', std({ color: 0x101c26, roughness: 0.05, metalness: 0.92, envMapIntensity: 1.8 }));
-  k.mat('glassDark', std({ color: 0x0a1116, roughness: 0.04, metalness: 0.86, transparent: true, opacity: 0.86, envMapIntensity: 2.0 }));
   k.mat('canopy', new THREE.MeshPhysicalMaterial({ color: 0x3a2c18, roughness: 0.06, metalness: 0.75, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.9 }));
-  k.mat('tire', std({ map: TEX.tire(), normalMap: normalOf('tire', 1.1), roughnessMap: roughOf('tire'), color: 0xffffff, roughness: 0.95, metalness: 0, envMapIntensity: 0.45 }));
-  k.mat('rim', std({ color: 0xaeb4ba, roughness: 0.32, metalness: 0.88, envMapIntensity: 1.35 }));
-  k.mat('chrome', std({ color: 0xd4d8dd, roughness: 0.12, metalness: 1, envMapIntensity: 1.7 }));
-  k.mat('trimDark', std({ color: 0x17191c, roughness: 0.62, metalness: 0.25, envMapIntensity: 0.9 }));
-  k.mat('plate', std({ color: 0xd9d6c8, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 }));
-  ['carA', 'carB', 'carC', 'carD', 'carE'].forEach((n, i) => {
-    k.mat(n, new THREE.MeshPhysicalMaterial({ color: [0xa82626, 0x25509a, 0xa9adb2, 0x33363a, 0xc79c24][i], roughness: 0.34, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3 }));
-  });
+  carMats(k);
   k.mat('jet', std({ map: TEX.jet(), normalMap: normalOf('jet', 0.95), roughnessMap: roughOf('jet'), color: 0xffffff, roughness: 0.55, metalness: 0.62, envMapIntensity: 1.25 }));
   k.mat('jetDark', std({ map: TEX.jet(), normalMap: normalOf('jet', 0.95), roughnessMap: roughOf('jet'), color: 0x4d555d, roughness: 0.5, metalness: 0.7, envMapIntensity: 1.2 }));
   k.mat('asph', k.ground.material('asphalt', { color: 0xcfcdca, rough: 0.95, env: 0.6 }));
@@ -72,6 +78,7 @@ function lamp(k, x, z, h = 6.4, dir = 0, opts = {}) {
 // Vehicles are modelled facing +Z, then turned to face along Z or X.
 // big=true builds an armoured military truck (olive/paint) or a city bus.
 export function car(k, x, z, alongZ = true, mat = 'carA', big = false) {
+  carMats(k);
   const put = (g, key, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0) => {
     indexed(g);
     if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz);

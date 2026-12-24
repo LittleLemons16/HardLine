@@ -33,8 +33,10 @@ export class MapVote {
     if (!n.isHost) return; const all = n.roster().length, cast = this.maps.reduce((s, m) => s + this.votes(m).length, 0);
     if (cast >= all) { this.full ||= performance.now(); if (performance.now() - this.full > 1500) this.finish(); } else this.full = 0; if (this.active && this.left <= 0) this.finish();
   }
-  finish() {
-    const n = this.net; if (!this.active || !n.isHost) return; const c = this.maps.map((m) => this.votes(m).length), top = Math.max(...c), best = this.maps.filter((m, i) => c[i] === top), map = best[(Math.random() * best.length) | 0];
+  finish(early) {
+    const n = this.net; if (!this.active || !n.isHost) return; const c = this.maps.map((m) => this.votes(m).length), top = Math.max(0, ...c);
+    if (!this.maps.length || (early && !top)) { n.setPresence({ vm: '' }); this.sync(); return; } // nobody chose: play what the lobby shows
+    const best = this.maps.filter((m, i) => c[i] === top), map = best[(Math.random() * best.length) | 0];
     n.setPresence({ vm: '', ...(isZm(n.mine.gm) ? { gm: ZMAPS[map] } : { map }) }); n.onPeers(n.room.peers());
   }
 }
