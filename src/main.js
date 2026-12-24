@@ -4,7 +4,7 @@ import { soldierDetail } from './soldier.js';
 import { Net } from './net.js';
 import { Account } from './account.js';
 import { Fit } from './fit.js';
-import { resolveLayout, placeHud } from './hudlayout.js';
+import { resolveLayout, placeHud, newHud } from './hudlayout.js';
 import { MAP_INFO, ZMAPS, isZm, zmMap } from './mapinfo.js';
 import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
 import { Gear } from './gear.js';
@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS = {
   muzzleFlash: 1,
   hudMode: 'auto',
   hudPreset: 'starter',
+  hudMoved: 1,
   huds: {},
   hudScale: 1,
   tapAim: false,
@@ -346,14 +347,13 @@ class Game {
           merged.builds[merged.primary] = b;
         }
         delete merged.suppressor;
-        // players from before there were layouts keep the buttons they know
-        if (!saved.hudPreset) merged.hudPreset = 'thumbs';
         // a layout made in the old editor becomes the player's first own HUD
         if (merged.hudLayout) {
           const old = Object.fromEntries(Object.entries(merged.hudLayout).filter(([id]) => id.startsWith('t-')));
           if (Object.keys(old).length) { merged.huds = { my1: { base: 'thumbs', at: old } }; merged.hudPreset = 'my1'; }
           delete merged.hudLayout;
         }
+        newHud(merged, saved);
         return merged;
       }
     } catch (e) { /* storage unavailable */ }

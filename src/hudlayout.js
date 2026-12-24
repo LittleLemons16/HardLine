@@ -35,6 +35,9 @@ const base = {
   killfeed: ['l', 330, 'b', 64, 1]
 };
 
+// Everyone moves to the extra simple layout once. `from` is the save it came from; own layouts stay in their slots.
+export function newHud(s, from) { if (!from.hudMoved) { s.hudPreset = 'starter'; s.hudMoved = 1; } }
+
 // `smart` buttons stay out of sight until they are of use
 export const PRESETS = {
   starter: { name: 'Extra simple', desc: 'Move, look, fire, aim, jump, crouch and swap. The rest shows up when you need it.', smart: ['t-reload', 't-knife'], at: { ...base, 'joy-base': ['l', 112, 'b', 108, 1.1], 't-fire': ['r', 96, 'b', 124, 1.35], 't-ads': ['r', 214, 'b', 84, 1.2], 't-jump': ['r', 60, 'b', 230, 1.15], 't-crouch': ['r', 106, 'b', 36, 1], 't-swap': ['r', 166, 'b', 194, 1.05], 't-reload': ['r', 244, 'b', 160, 1.1], 't-knife': ['r', 226, 'b', 224, 1], 't-streak': ['r', 134, 'b', 252, 1], 't-use': ['r', 292, 'b', 98, 1.1], 't-prone': null, 't-fire2': null, 't-leanl': null, 't-leanr': null, 't-sprint': null, 't-frag': null, 't-tac': null, streaks: null, killfeed: null } },

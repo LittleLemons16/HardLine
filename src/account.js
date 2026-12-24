@@ -3,6 +3,7 @@
 // quietly fall back to device-only play when they are not available.
 import { Profile, favouriteGun, kdOf } from './progression.js';
 import { isGfx } from './graphics.js';
+import { newHud } from './hudlayout.js';
 
 const KEY = 'hardline-account-v1';
 const NAME_RE = /^[A-Za-z0-9_]{3,14}$/;
@@ -174,6 +175,7 @@ export class Account {
         // never let an online copy overwrite more progress made on this device
         if (there > here || (there === here && d.updated > local)) {
           for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
+          if (parsed.settings) newHud(g.settings, parsed.settings);
           const mineSkill = g.profile.data.skill;
           const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), mine = g.profile.data;
           const kills = { ...(parsed.profile?.gunKills || {}) };
