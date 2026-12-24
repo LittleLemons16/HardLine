@@ -105,6 +105,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Audio', key: 'volume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'musicVol', label: 'Music', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'announcerVol', label: 'Announcer', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { group: 'Audio', key: 'announcerVoice', label: 'Announcer voice', type: 'seg', options: [['man', 'Man'], ['woman', 'Woman']], note: 'Tap one to hear it.' },
   { group: 'Audio', key: 'footstepVol', label: 'Footsteps', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
   { group: 'Audio', key: 'hitSounds', label: 'Hit marker sounds', type: 'toggle' },
   { group: 'Reset', key: 'unlockAll', label: 'Unlock everything', type: 'toggle', note: 'Use any gun, map or perk without leveling up.' },
@@ -443,6 +444,7 @@ export class UI {
         container.querySelectorAll('[data-key="gfxPreset"] .selected').forEach((b) => b.classList.remove('selected'));
       }
       this.game.applySettings();
+      if (item.key === 'announcerVoice') this.game.announcer.sample();
       if (item.key === 'gfxPreset' || item.key === 'hudMode') this.renderSettings(container);
       if (item.key === 'unlockAll') this.renderProgress();
       this.updateHudToggleLabel();

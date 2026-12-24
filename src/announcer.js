@@ -1,7 +1,10 @@
 // The voice on the radio during a match. All lines sit in one small sound file and are played through the
 // game's own sound system, so they never interrupt anything else.
-// where each line starts in announcer.mp3 and how long it is, in seconds
-const CLIPS = { start: [0, 1.243], lead: [1.493, 1.245], behind: [2.989, 1.298], tied: [4.537, 0.972], half: [5.759, 1.319], usone: [7.328, 0.929], themone: [8.507, 1.666], min1: [10.423, 1.154], sec30: [11.827, 1.31], uav: [13.387, 2.166], mortar: [15.803, 1.341], inbound: [17.394, 1.451], double: [19.095, 0.866], triple: [20.211, 0.92], fury: [21.381, 0.863], frenzy: [22.494, 0.904], mega: [23.648, 0.708], zone: [24.606, 1.126], ourflag: [25.982, 1.748], gotflag: [27.98, 1.31], capture: [29.54, 1.418], lostcap: [31.208, 2.031], flagback: [33.489, 1.162], plant: [34.901, 1.443], bomb: [36.594, 0.923], dropped: [37.767, 1.163], attack: [39.18, 1.184], defend: [40.615, 1.303], rwon: [42.168, 0.829], rlost: [43.247, 0.845], victory: [44.342, 1.291], defeat: [45.883, 1.882], draw: [48.015, 1.271] };
+// where each line sits in announcer-<voice>.mp3: one or two takes, each [start, length] in seconds
+const VOICES = {
+  man: { start: [[0.1, 1.325], [1.675, 2.149]], lead: [[4.073, 1.188], [5.511, 1.402]], behind: [[7.163, 1.81], [9.223, 2.156]], tied: [[11.629, 1.085]], half: [[12.964, 1.704]], usone: [[14.918, 1.5]], themone: [[16.667, 1.432]], min1: [[18.349, 1.019]], sec30: [[19.618, 1.915]], uav: [[21.784, 2.457]], mortar: [[24.491, 1.413]], inbound: [[26.154, 1.71]], double: [[28.114, 0.842], [29.206, 0.789]], triple: [[30.245, 0.839], [31.334, 0.873]], fury: [[32.458, 1.225]], frenzy: [[33.933, 1.581]], mega: [[35.764, 1.12]], zone: [[37.134, 1.988]], ourflag: [[39.373, 1.722]], gotflag: [[41.345, 1.148]], capture: [[42.743, 1.526]], lostcap: [[44.519, 1.725]], flagback: [[46.493, 1.347]], plant: [[48.091, 1.221]], bomb: [[49.562, 1.084]], dropped: [[50.896, 1.267]], attack: [[52.413, 1.43]], defend: [[54.092, 2.351]], rwon: [[56.693, 1.241]], rlost: [[58.185, 1.88]], victory: [[60.315, 2.357], [62.922, 1.992]], defeat: [[65.164, 2.419], [67.833, 2.049]], draw: [[70.132, 1.46]] },
+  woman: { start: [[0.1, 1.248], [1.598, 1.999]], lead: [[3.847, 1.117], [5.214, 1.298]], behind: [[6.762, 1.771], [8.784, 1.794]], tied: [[10.827, 1.008]], half: [[12.086, 1.59]], usone: [[13.926, 1.347]], themone: [[15.523, 1.407]], min1: [[17.179, 0.961]], sec30: [[18.39, 1.792]], uav: [[20.432, 2.063]], mortar: [[22.745, 1.375]], inbound: [[24.369, 1.583]], double: [[26.203, 0.731], [27.184, 0.679]], triple: [[28.112, 0.773], [29.136, 0.716]], fury: [[30.102, 1.113]], frenzy: [[31.465, 1.593]], mega: [[33.308, 0.986]], zone: [[34.544, 1.804]], ourflag: [[36.597, 1.779]], gotflag: [[38.627, 1.023]], capture: [[39.9, 1.431]], lostcap: [[41.581, 1.567]], flagback: [[43.398, 1.23]], plant: [[44.878, 1.095]], bomb: [[46.223, 0.912]], dropped: [[47.384, 1.151]], attack: [[48.786, 1.188]], defend: [[50.223, 2.016]], rwon: [[52.489, 1.072]], rlost: [[53.811, 1.794]], victory: [[55.855, 2.049], [58.155, 1.9]], defeat: [[60.305, 2.245], [62.8, 1.8]], draw: [[64.849, 1.266]] }
+};
 // banners that are read out when they appear
 const BANNERS = {
   'UAV ONLINE': 'uav', 'MORTAR STRIKE READY': 'mortar', 'MORTAR INBOUND': 'inbound', 'HARDPOINT MOVED': 'zone',
@@ -12,20 +15,30 @@ const MULTI = ['double', 'triple', 'fury', 'frenzy', 'mega'];
 const STALE = 5.5, GAP = 0.25;
 
 export class Announcer {
-  constructor(game) { this.game = game; this.queue = []; this.busy = 0; this.quiet(); }
+  constructor(game) { this.game = game; this.queue = []; this.took = {}; this.busy = 0; this.quiet(); }
   // Zombies, training and the range have no announcer
   get on() { const g = this.game; return !g.training && !g.daily && g.modeId !== 'zombies' && g.settings.announcerVol > 0; }
   quiet() { this.queue.length = 0; this.side = 0; this.sideAt = -99; this.half = this.us1 = this.them1 = false; this.clock = 1e9; }
 
+  get voice() { return VOICES[this.game.settings.announcerVoice] ? this.game.settings.announcerVoice : 'man'; }
   load() {
-    const c = this.game.audio.ctx; if (this.buffer || this.loading || !c) return;
-    this.loading = fetch('./announcer.mp3').then((r) => { if (!r.ok) throw new Error('no announcer'); return r.arrayBuffer(); }).then((b) => new Promise((ok, no) => { c.decodeAudioData(b, ok, no); }))
-      .then((b) => { this.buffer = b; }).catch(() => { setTimeout(() => { this.loading = null; }, 20000); });
+    const c = this.game.audio.ctx, v = this.voice; if (!c || (this.for === v && (this.buffer || this.loading))) return; this.for = v; this.buffer = null;
+    this.loading = fetch(`./announcer-${v}.mp3`).then((r) => { if (!r.ok) throw new Error('no announcer'); return r.arrayBuffer(); }).then((b) => new Promise((ok, no) => { c.decodeAudioData(b, ok, no); }))
+      .then((b) => { if (this.for === v) this.buffer = b; }).catch(() => { setTimeout(() => { if (this.for === v) this.loading = null; }, 20000); });
+  }
+
+  // a taste of the voice you just picked in Settings
+  sample() { this.load(); const v = this.for; if (this.loading) this.loading.then(() => { if (this.buffer && this.for === v) this.play('victory'); }); }
+  play(id) {
+    const a = this.game.audio, c = a.ctx, takes = VOICES[this.for][id]; let i = (Math.random() * takes.length) | 0; if (takes.length > 1 && this.took[id] === i) i = 1 - i; this.took[id] = i; const [at, len] = takes[i];
+    if (this.now) { try { this.now.stop(); } catch (e) { /* already over */ } }
+    const s = c.createBufferSource(), g = c.createGain(); this.now = s; s.buffer = this.buffer; g.gain.value = this.game.settings.announcerVol * 1.1; s.connect(g); g.connect(a.master); s.start(0, at, len + 0.1); s.onended = () => { s.disconnect(); g.disconnect(); if (this.now === s) this.now = null; };
+    this.busy = performance.now() / 1000 + len + GAP; this.last = id;
   }
 
   // weight decides what is kept when several things happen at once
   say(id, weight = 1, wait = 0) {
-    if (!this.on || !CLIPS[id] || this.queue.some((q) => q.id === id)) return;
+    if (!this.on || !VOICES.man[id] || this.queue.some((q) => q.id === id)) return;
     const now = performance.now() / 1000; this.queue.push({ id, weight, from: now + wait, until: now + wait + STALE }); this.queue.sort((a, b) => b.weight - a.weight); if (this.queue.length > 3) this.queue.pop();
   }
   banner(title) { const id = BANNERS[title] || (/^ROUND \d+: ATTACK/.test(title) ? 'attack' : /^ROUND \d+: DEFEND/.test(title) ? 'defend' : ''); if (id) this.say(id, 2); }
@@ -35,9 +48,7 @@ export class Announcer {
   tick() {
     const a = this.game.audio, c = a.ctx, now = performance.now() / 1000; if (!this.queue.length || !c) return;
     this.queue = this.queue.filter((q) => q.until > now); if (now < this.busy || !this.buffer || c.state !== 'running') return;
-    const i = this.queue.findIndex((q) => q.from <= now); if (i < 0) return; const [q] = this.queue.splice(i, 1), [at, len] = CLIPS[q.id];
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buffer; g.gain.value = this.game.settings.announcerVol * 1.1; s.connect(g); g.connect(a.master); s.start(0, at, len + 0.12); s.onended = () => { s.disconnect(); g.disconnect(); };
-    this.busy = now + len + GAP; this.last = q.id;
+    const i = this.queue.findIndex((q) => q.from <= now); if (i < 0) return; const [q] = this.queue.splice(i, 1); this.play(q.id);
   }
 
   // what the score and the clock have to say

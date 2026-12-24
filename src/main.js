@@ -74,6 +74,7 @@ export const DEFAULT_SETTINGS = {
   perks: DEFAULT_PERKS.slice(),
   volume: 0.8,
   announcerVol: 0.8,
+  announcerVoice: 'man',
   btnOpacity: 0.55,
   btnScale: 1,
   damageNumbers: true,

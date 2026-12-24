@@ -1,7 +1,7 @@
 # HARDLINE — Tactical Arena
 
 A browser FPS built with Three.js, custom AABB/raycast physics and procedural Web Audio.
-Every mesh, texture and sound effect is generated at runtime. The only recorded sound is the match announcer (`public/announcer.mp3`), made with a text-to-speech tool.
+Every mesh, texture and sound effect is generated at runtime. The only recorded sound is the match announcer (`public/announcer-man.mp3` and `announcer-woman.mp3`), made with the Kokoro speech model (Apache 2.0).
 
 ## Run
 
