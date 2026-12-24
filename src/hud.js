@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Markers } from './markers.js';
 import { GEAR_NAMES } from './gear.js';
 import { icon, signs, gunShape, gunPic, gunIdOf } from './icons.js';
+import { badge, cardCss } from './looks.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -376,7 +377,7 @@ export class HUD {
     document.body.classList.toggle('dead', on); 
     if (!on || !d) return;
     const text = (id, t) => { const el = document.getElementById(id); el.textContent = t; el.classList.toggle('hidden', !t); };
-    text('death-how', d.how); this.deathKiller.textContent = d.killer; text('death-gun', d.gun);
+    const look = d.look || {}; document.getElementById('death-badge').innerHTML = badge(look.bg, 46); const box = document.querySelector('.dc-who'); box.style.cssText = cardCss(look.nc, 0.6); box.classList.toggle('dressed', !!(look.nc || look.bg)); text('death-how', d.how); this.deathKiller.textContent = d.killer; text('death-gun', d.gun);
     document.getElementById('death-facts').innerHTML = d.facts.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><b>${v}</b><span>${k}</span></div>`).join('');
     this.deathTotal = d.total;
   }

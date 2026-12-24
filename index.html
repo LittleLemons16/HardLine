@@ -93,7 +93,7 @@
         <div id="spec-bar" class="hidden"><div class="sp-line"><button id="spec-prev" aria-label="Previous teammate">‹</button><div><small>Watching</small><b id="spec-name"></b></div><button id="spec-next" aria-label="Next teammate">›</button></div><span id="spec-note"></span><button id="spec-back" class="go">Come back</button><em id="spec-keys"></em></div>
         <div class="death-card">
           <div class="dc-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="death-arc" cx="24" cy="24" r="21"/></svg><b id="death-timer">3</b></div>
-          <div class="dc-who"><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
+          <div class="dc-who"><i id="death-badge"></i><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
           <div class="dc-facts" id="death-facts"></div>
           <div class="dc-loads" id="death-loads"></div>
           <button id="spec-open" class="hidden">Watch your team<kbd>F</kbd></button>
@@ -146,7 +146,7 @@
     <div id="board" class="hidden"></div>
     <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
     <div id="title-screen" class="screen hidden">
-      <header class="ts-head"><div class="ts-logo">HARDLINE</div><button id="ts-card" class="me ts-card" aria-label="Your account"></button></header>
+      <header class="ts-head"><div class="ts-logo">HARDLINE</div><div class="ts-me"><button id="ts-card" class="me ts-card" aria-label="Your account"></button><button id="ts-season" class="ss-btn" aria-label="Season rewards"></button></div></header>
       <nav class="ts-nav">
         <button id="ts-single" class="ts-btn">Single Player</button>
         <button id="ts-multi" class="ts-btn">Multiplayer</button>
@@ -190,7 +190,7 @@
       </header>
       <main class="mbody">
         <section class="tabpane" id="tab-play">
-          <div class="play-top"><button id="play-ranked" class="play-daily"></button><button id="play-daily" class="play-daily"></button><button id="play-event" class="play-daily"></button></div>
+          <div class="play-top"><button id="play-season" class="play-daily"></button><button id="play-ranked" class="play-daily"></button><button id="play-daily" class="play-daily"></button><button id="play-event" class="play-daily"></button></div>
           <div class="cols wide-left">
             <div class="panel">
               <h2>Map</h2>
@@ -311,6 +311,7 @@
 
         <section class="tabpane hidden" id="tab-daily"></section>
         <section class="tabpane hidden" id="tab-ranked"></section>
+        <section class="tabpane hidden" id="tab-season"></section>
         <section class="tabpane hidden" id="tab-story"></section>
         <section class="tabpane hidden" id="tab-event"></section>
         <section class="tabpane hidden" id="tab-maker"></section>
@@ -519,7 +520,7 @@
           <div id="go-score"></div>
         </header>
         <div class="go-cols">
-          <section class="go-you"><div id="go-level"></div><div id="go-rank"></div><div id="go-reel" class="gone"></div><div id="go-stats"></div><div id="go-xp"></div></section>
+          <section class="go-you"><div id="go-level"></div><div id="go-rank"></div><div id="go-season"></div><div id="go-reel" class="gone"></div><div id="go-stats"></div><div id="go-xp"></div></section>
           <section id="go-board"></section>
         </div>
         <section id="go-vote" class="vote gone"></section>

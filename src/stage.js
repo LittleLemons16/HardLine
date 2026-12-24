@@ -5,6 +5,7 @@ import { MenuScene } from './menuscene.js';
 import { GUNS } from './weapondata.js';
 import { tagged } from './clan.js';
 import { EMOTES, EMOTE_ORDER, myEmotes, startEmote, emoteStep } from './emotes.js';
+import { cardCss, lookOfMine } from './looks.js';
 
 const $ = (id) => document.getElementById(id), DIST = 4.1, WIDE = 2.4, STAND = { fwd: 0, side: 0, crouch: false, prone: false, climb: 0, slide: false, grounded: true, aiming: false, pitch: 0.02, reload: -1 };
 const tan = (deg) => Math.tan(deg * Math.PI / 360), esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +76,8 @@ export class Stage {
     this.hid = g.ai.bots.map((b) => [b, b.mesh.visible]); for (const b of g.ai.bots) { b.mesh.visible = false; if (b.tag) b.tag.visible = false; }
     this.podium = { t: 0, left: g.net.room ? 7 : 9, who: best.map((r, i) => ({ key: r.me ? 'me' : r.id || 'b' + i, id: r.id, name: r.name, side: r.team, gun: r.gun, bot: !r.me && !r.id, next: 0.9 + i * 1.7 })) };
     const here = best.some((r) => r.me), place = board.findIndex((r) => r.me) + 1; $('pd-title').textContent = title; $('pd-title').className = cls; $('pd-note').textContent = note || (here ? 'You made the top three. Take a moment.' : `You finished in place ${place} of ${board.length}.`);
-    $('pd-names').innerHTML = best.map((r, i) => `<div class="pd-card${r.me ? ' mine' : ''} ${r.team}"><i>${i + 1}</i><b>${esc(r.name)}</b><small>${r.k} kill${r.k === 1 ? '' : 's'}, ${r.d} death${r.d === 1 ? '' : 's'}</small></div>`).join(''); $('pd-emotes').classList.toggle('gone', !here); this.bar($('pd-emotes'));
+    const look = (r) => (r.me ? { nc: lookOfMine(g.profile.data).c } : (r.id && g.net.room && g.net.roster().find((p) => p.peer === r.id) || { presence: {} }).presence);
+    $('pd-names').innerHTML = best.map((r, i) => `<div class="pd-card${r.me ? ' mine' : ''} ${r.team}" style='${cardCss(look(r).nc, 0.7)}'><i>${i + 1}</i><b>${esc(r.name)}</b><small>${r.k} kill${r.k === 1 ? '' : 's'}, ${r.d} death${r.d === 1 ? '' : 's'}</small></div>`).join(''); $('pd-emotes').classList.toggle('gone', !here); this.bar($('pd-emotes'));
     g.ui.over.classList.add('hidden'); $('podium').classList.remove('hidden'); return true;
   }
   update(dt) {

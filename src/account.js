@@ -9,6 +9,8 @@ import { mergeStory } from './zm_story.js';
 import { mergeBattle } from './battle.js';
 import { mergeMissions } from './missioninfo.js';
 import { mergeRanked, rankCard } from './ranked.js';
+import { mergeSeason } from './season.js';
+import { lookOfMine } from './looks.js';
 import { mergeMaps, registerAll, idOf } from './custommap.js';
 
 const KEY = 'hardline-account-v1';
@@ -186,7 +188,7 @@ export class Account {
     const parsed = JSON.parse(d.blob), g = this.game, mine = g.profile.data, local = Number(localStorage.getItem(STAMP)) || 0;
     const far = (q) => ((q && q.prestige) || 0) * 1e9 + ((q && q.xp) || 0), there = far(parsed.profile), here = far(mine), ahead = there > here || (there === here && d.updated > local);
     const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), most = (a = {}, b = {}) => { const o = { ...a }; for (const [id, n] of Object.entries(b)) o[id] = Math.max(o[id] || 0, n); return o; };
-    const both = { gunKills: most(theirs.gunKills, mine.gunKills), gunHeads: most(theirs.gunHeads, mine.gunHeads), zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), skill: (theirs.skill.games || 0) < (mine.skill.games || 0) ? mine.skill : theirs.skill, ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeMissions(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) };
+    const both = { gunKills: most(theirs.gunKills, mine.gunKills), gunHeads: most(theirs.gunHeads, mine.gunHeads), zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), skill: (theirs.skill.games || 0) < (mine.skill.games || 0) ? mine.skill : theirs.skill, ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeMissions(mine, theirs), ...mergeSeason(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) };
     g.profile.data = ahead ? { ...mine, ...theirs, ...both } : { ...theirs, ...mine, ...both }; registerAll(g.profile.data);
     if (!ahead) { g.profile.save(true); if (here > there || this.dirty) this.markDirty(); return; }
     for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
@@ -228,7 +230,7 @@ export class Account {
   }
 
   // What friends can see about you.
-  publicStats() { const p = this.game.profile, d = p.data; return { ...this.game.clan.card(), ...rankCard(d), level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d), dd: d.daily && d.daily.best ? d.daily.d : '', ds: (d.daily && d.daily.best) || 0 }; }
+  publicStats() { const p = this.game.profile, d = p.data, look = lookOfMine(d); return { bg: look.b, nc: look.c, ...this.game.clan.card(), ...rankCard(d), level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d), dd: d.daily && d.daily.best ? d.daily.d : '', ds: (d.daily && d.daily.best) || 0 }; }
   publishPlayer() {
     if (!this.cloudAvailable || !this.hasName) return;
     this.db.doc('players/' + this.uid).set({ name: this.data.name, nameLower: this.data.name.toLowerCase(), uid: this.uid, ...this.publicStats() }).catch(() => {});

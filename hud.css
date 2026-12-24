@@ -249,3 +249,5 @@ body.riding :is(#t-use, #t-crouch) svg, body.driving #t-jump svg { display: none
 .mission #scorebar { grid-template-columns: 92px; background: rgba(8, 11, 13, 0.66); } .mission #scorebar .you, .mission #scorebar .enemy, .mission #scorebar .limit { display: none; } .mission #wild-tag { top: 104px; }
 .ms-out #hud > *:not(.banner):not(#medals) { visibility: hidden; } .ms-out #touch-ui, .ms-out #crosshair { visibility: hidden; }
 body.touch-mode #ms-panel { top: 50px; height: 30px; gap: 9px; padding: 0 10px; border-radius: 9px; } body.touch-mode #ms-panel b, body.touch-mode #ms-panel em { font-size: 19px; } body.touch-mode #ms-panel small { font-size: 12px; } body.touch-mode #ms-panel .lv { font-size: 17px; } body.touch-mode #ms-panel .vip { width: 50px; } body.touch-mode.mission #scorebar { grid-template-columns: 66px; }
+/* the badge of whoever got you */
+.dc-who.dressed { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: center; padding: 8px 16px 8px 10px; border-radius: 10px; } #death-badge:empty { display: none; } #death-badge { grid-row: 1 / 4; align-self: center; } .dc-who.dressed > :not(#death-badge) { grid-column: 2; }

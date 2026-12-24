@@ -42,6 +42,7 @@ import { WILD, WildCard, luckyCard } from './wildcards.js';
 import { Clan } from './clan.js';
 import { registerAll, unpack, isCustom } from './custommap.js';
 import { eventSetup, eventKill, eventNow } from './event.js';
+import { noteSeason, seasonRecord, seasonTier } from './season.js';
 import { plan as dailyPlan, dailyBuilds, lineOf } from './daily.js';
 import { Music } from './music.js';
 import { QuickChat } from './quickchat.js';
@@ -285,8 +286,9 @@ class Game {
   // Skill rank in words, or how far along the placement matches are.
   get skill() { return this.profile.data.skill; }
 
-  awardXp(amount) {
-    if (this.noXp) return;
+  // fromSeason: a season reward, which does not fill the season again
+  awardXp(amount, fromSeason = false) {
+    if (this.noXp) return; if (!fromSeason) noteSeason(this, amount);
     if (this.stats) this.stats.xp += amount; this.clan.earned(amount);
     const r = this.profile.addXp(amount);
     if (r.gained.length) {
@@ -560,7 +562,7 @@ class Game {
     this.stats = this.freshStats();
     this.pendingLevels = [];
     this.levelAtStart = this.profile.level;
-    this.xpAtStart = this.profile.info;
+    this.xpAtStart = this.profile.info; this.seasonAtStart = seasonTier(seasonRecord(this.profile.data)); this.seasonWon = [];
     this.streak = 0;
     this.enemyScore = 0;
     this.teamScore = 0;
@@ -774,7 +776,7 @@ class Game {
     if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
     this.account.saveNow(); if (this.clan.tag && !day) this.account.publishPlayer(); if (day) { this.account.publishPlayer(); this.account.loadProfiles(); }
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
-    this.lastResult = { board, names, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
+    this.lastResult = { board, names, seasonFrom: this.seasonAtStart, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
     this.highlights.take(); this.ui.showGameOver(win, reason); this.highlights.show();
     if (!zm && !day && !practice && !(ms && !ms.win)) { const draw = this.tied; this.stage.start(ms ? board.filter((r) => r.team === 'blue') : board, ms ? 'Mission complete' : draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose', ms ? 'Good work, everyone made it out.' : ''); }
   }
@@ -944,7 +946,7 @@ class Game {
     if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
     facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
     if (lost > 1) facts.push(['streak lost', lost]);
-    this.hud.showDeath(true, { how: (this.modes.obj && this.modes.obj.how) || 'Killed by', killer: fell ? 'a long fall' : attacker === 'Wreck' ? 'the wreck' : env ? `your own ${attacker.toLowerCase()}` : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
+    this.hud.showDeath(true, { how: (this.modes.obj && this.modes.obj.how) || 'Killed by', killer: fell ? 'a long fall' : attacker === 'Wreck' ? 'the wreck' : env ? `your own ${attacker.toLowerCase()}` : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total, look: killerBot && killerBot.peerId && !killerBot.netId ? (this.net.roster().find((p) => p.peer === killerBot.peerId) || {}).presence : null });
     if (this.weapons.hidden) document.getElementById('death-loads').innerHTML = ''; else this.showDeathLoadouts();
     this.hud.feed(env ? '' : attacker, this.myName(), fell ? 'Fall' : env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);

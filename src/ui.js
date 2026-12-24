@@ -15,6 +15,8 @@ import { Maker } from './maker.js';
 import { renderEvent, eventLine, eventNow, eventPic, spanText } from './event.js';
 import { icon, gunPic, at } from './icons.js';
 import { renderStory } from './zm_story.js';
+import { renderSeason, seasonButton, seasonResult } from './season.js';
+import { badge, cardCss, lookOfMine } from './looks.js';
 import { renderRanked, fetchBoard, rankLine, rankResult, rankOf, emblem, rankRecord } from './ranked.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
@@ -152,7 +154,7 @@ export class UI {
     on('ts-single', () => { const s = this.game.settings; if ((MODES[s.mode] || MODES.tdm).alone) { s.mode = this.vsMode || 'tdm'; this.game.saveSettings(); this.buildMatchOptions(); } this.showMenu('play'); });
     on('ts-zombies', () => { this.showMenu('play', false); this.playZombies(); });
     on('ts-missions', () => { this.showMenu('play', false); this.playMode('mission'); });
-    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('zm-story', () => this.setTab('story')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
+    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('ts-season', () => this.showMenu('season')); on('play-season', () => this.setTab('season')); on('zm-story', () => this.setTab('story')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
     on('btn-guns', () => this.gunsmith.open(0));
@@ -257,7 +259,8 @@ export class UI {
   updateChip() {
     const a = this.game.account, pr = this.game.profile, info = pr.info;
     const loading = a && !a.loaded && !a.name && store.get(START_KEY) === 'login';
-    const html = `<span class="me-lv">${info.level}</span><span class="me-in"><b>${prestigeBadge(pr.data.prestige)}${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
+    const look = lookOfMine(pr.data); setHTML($('ts-season'), seasonButton(pr.data)); for (const id of ['rank-card', 'ts-card']) $(id).style.cssText = cardCss(look.c, 0.72);
+    const html = `<span class="me-lv">${info.level}</span>${badge(look.b, 34)}<span class="me-in"><b>${prestigeBadge(pr.data.prestige)}${loading ? 'Loading…' : esc((a && a.name) || 'Guest')}</b>` +
       `<span class="xp"><i style="width:${info.need ? Math.round((info.into / info.need) * 100) : 100}%"></i></span>` +
       `<small>${this.game.skill.rank >= 0 ? skillLabel(this.game.skill.rank) + ' player' : rankName(info.level)}${info.need ? ` · ${(info.need - info.into).toLocaleString()} XP to level ${info.level + 1}` : ' · max level'}</small></span>`;
     setHTML($('rank-card'), html);
@@ -692,7 +695,8 @@ export class UI {
     if (t === 'lobby') this.openLobby(auto);
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
     if (t === 'maker') this.maker.render($('tab-maker'));
-    if (t === 'story') renderStory(this, $('tab-story')); if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
+    if (t === 'story') renderStory(this, $('tab-story')); if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'season') renderSeason(this, $('tab-season')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
+    if (t === 'play') $('play-season').innerHTML = seasonButton(this.game.profile.data);
     if (t === 'play') { const [n, d] = rankLine(this.game.profile.data); $('play-ranked').innerHTML = `${emblem(rankRecord(this.game.profile.data).p, 38)}<b>${n}</b><span>${d}</span>`; }
     if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `${icon('event')}<b>${n}</b><span>${d}</span>`; $('play-event').classList.toggle('off', !eventNow().live); }
     if (t === 'play') $('play-daily').innerHTML = `${icon('daily')}<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span>`; if (t === 'loadout') this.gunPictures();
@@ -829,7 +833,7 @@ export class UI {
       if (rc && !here && !inLobby) tail += `<button class="primary-btn" data-act="join" data-id="${esc(rc)}">Join</button>`;
       if (on && !here) tail += Date.now() - (this.invited.get(uid) || 0) < 15000 ? '<i>Invited</i>' : `<button class="ghost-btn" data-act="invite" data-id="${id}">Invite</button>`;
       if (!inLobby) tail += this.removing === uid ? `<button class="ghost-btn danger" data-act="remove-yes" data-id="${id}">Remove?</button>` : `<button class="ghost-btn" data-act="remove" data-id="${id}" aria-label="Remove friend">✕</button>`;
-      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${prestigeBadge(p.prestige)}${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i class="fr-lv">Level ${esc(p.level)}</i>`}${tail}</div>`;
+      return `<div class="fr-row" style='${cardCss(p.nc, 0.72)}'><span class="dot ${on ? 'on' : ''}"></span>${badge(p.bg, 26)}<b>${prestigeBadge(p.prestige)}${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i class="fr-lv">Level ${esc(p.level)}</i>`}${tail}</div>`;
     }).join('');
   }
 
@@ -960,7 +964,7 @@ export class UI {
 
     this.game.stage.bar($('on-emotes')); $('on-stage').parentElement.classList.remove('gone');
     // players
-    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(tagged(p.presence.n, p.presence.ct))}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
+    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}" style='${cardCss(p.presence.nc, 0.7)}'>${badge(p.presence.bg, 28) || `<i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i>`}<b>${esc(tagged(p.presence.n, p.presence.ct))}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + (p.isMe ? '' : muteButton(this.game, p)) + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
@@ -1106,7 +1110,7 @@ export class UI {
     const up = r.levelAfter > r.levelBefore, from = !up && r.xpBefore.need ? r.xpBefore.into / r.xpBefore.need : 0, to = lv.need ? lv.into / lv.need : 1, gained = r.bonus + Math.max(0, r.killXp);
     $('go-level').innerHTML = `<div class="gl-num">${lv.level}</div><div class="gl-mid"><div class="gl-line"><b>${up ? `Level up! ${r.levelBefore} to ${r.levelAfter}` : `Level ${lv.level}`}</b><span>${r.practice ? 'No XP: practice match' : `+${gained.toLocaleString()} XP`}</span></div>
       <div class="gl-bar"><i style="width:${from * 100}%"></i></div><small>${lv.need ? `${(lv.need - lv.into).toLocaleString()} XP to level ${lv.level + 1}` : 'Highest level reached'}</small></div>`;
-    $('go-rank').innerHTML = rankResult(g.rankMove);
+    $('go-rank').innerHTML = rankResult(g.rankMove); $('go-season').innerHTML = r.practice ? '' : seasonResult(g, r.seasonFrom);
     setTimeout(() => { const bar = $('go-level').querySelector('.gl-bar i'); if (bar) bar.style.width = to * 100 + '%'; }, 350);
 
     const rows = [['Kills', st.kills], [g.zmResult ? 'Downs' : 'Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak]];
