@@ -18,6 +18,7 @@ import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import { LAYOUTS } from './gamepad.js';
+import { HEAR, muteButton, renderPlayers } from './players.js';
 import { teamTable, zombieTable } from './board.js';
 import { Gunsmith } from './gunsmith.js';
 import { usePreset, isGfx } from './graphics.js';
@@ -52,7 +53,7 @@ const num1 = (v) => v.toFixed(1);
 const shift = (v) => (v > 0 ? '+' : '') + Math.round(v * 100);
 const OFF_ON = [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 const COLOR_OPTS = [['#ffffff', 'White'], ['#7dff7a', 'Green'], ['#6fe6ff', 'Cyan'], ['#ffd34d', 'Yellow'], ['#ff5a4a', 'Red'], ['#ff7ad9', 'Pink']];
-const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Controller', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'How to play', 'Reset'];
+const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Controller', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'Players', 'How to play', 'Reset'];
 // range | toggle | select (dropdown) | seg (row of buttons) | button
 const SETTINGS_SCHEMA = [
   { group: 'Graphics', key: 'gfxPreset', label: 'Quality', type: 'seg', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], note: 'Auto turns itself down if the game gets slow on your device. Changing anything below makes it your own mix.' },
@@ -106,6 +107,7 @@ const SETTINGS_SCHEMA = [
   { group: 'HUD', key: 'showMinimap', label: 'Minimap', type: 'toggle' },
   { group: 'HUD', key: 'showKillfeed', label: 'Kill feed', type: 'toggle' },
   { group: 'HUD', key: 'finalCam', label: 'Last kill replay', type: 'toggle', note: 'Every match ends with the last kill in slow motion.' },
+  { group: 'HUD', key: 'podium', label: 'Top three after a match', type: 'toggle', note: 'The best players step forward before the results.' },
   { group: 'HUD', key: 'killCam', label: 'Kill cam', type: 'toggle', note: 'After you die, see it from the view of whoever got you.' },
   { group: 'HUD', key: 'showNames', label: 'Teammate names', type: 'toggle' },
   { group: 'HUD', key: 'damageNumbers', label: 'Damage numbers', type: 'toggle' },
@@ -121,6 +123,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Audio', key: 'announcerVoice', label: 'Announcer voice', type: 'seg', options: [['man', 'Man'], ['woman', 'Woman']], note: 'Tap one to hear it.' },
   { group: 'Audio', key: 'footstepVol', label: 'Footsteps', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
   { group: 'Audio', key: 'hitSounds', label: 'Hit marker sounds', type: 'toggle' },
+  { group: 'Players', key: 'chatFrom', label: 'Show messages from', type: 'seg', options: HEAR, note: 'Chat and quick messages in online rooms.' },
   { group: 'Reset', key: 'unlockAll', label: 'Unlock everything', type: 'toggle', note: 'Use any gun, map or perk without leveling up.' },
   { group: 'Reset', type: 'button', action: 'resetSettings', label: 'Reset all settings', note: 'Your level, guns and progress stay.' }
 ];
@@ -446,7 +449,7 @@ export class UI {
       return;
     }
     for (const item of SETTINGS_SCHEMA) if (item.group === this.group) body.appendChild(this.settingRow(item, s, container));
-    if (this.group === 'Controller') this.padChart(body);
+    if (this.group === 'Controller') this.padChart(body); else if (this.group === 'Players') renderPlayers(this, body);
   }
   // which button does what, with the layout you picked
   padChart(body) {
@@ -872,6 +875,7 @@ export class UI {
     const send = () => { net.sendChat($('on-chat-in').value); $('on-chat-in').value = ''; };
     this.on('on-chat-send', send);
     this.onEnter('on-chat-in', send);
+    $('on-roster').addEventListener('click', (e) => { const b = e.target.closest('[data-mute]'); if (b) { this.click(); this.game.mutes.toggle(b.dataset.mute, b.dataset.name); this.renderOnline(); } });
     net.onChange = () => { this.updateChip(); if (this.showing('lobby')) this.renderOnline(); this.renderVote(); };
     net.onVote = () => this.renderVote();
     for (const id of ['go-vote', 'on-wild']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b) { this.click(); const me = net.me(); net.setPresence({ wv: me && me.presence.wv === b.dataset.card ? '' : b.dataset.card }); this.renderVote(); } });
@@ -936,9 +940,10 @@ export class UI {
     const people = net.roster();
     const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = kind === 'vs' && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
 
+    this.game.stage.bar($('on-emotes')); $('on-stage').parentElement.classList.remove('gone');
     // players
     const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(tagged(p.presence.n, p.presence.ct))}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
-      (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + '</div>';
+      (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + (p.isMe ? '' : muteButton(this.game, p)) + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
       const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots || zm ? 4 : 3) - list.length));

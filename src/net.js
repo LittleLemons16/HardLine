@@ -135,9 +135,9 @@ export class Net {
     this.chat = [];
     try { this.room.on('zm', (d) => { const z = this.game.modes.obj; if (this.inMatch && z && z.link) z.link.recv(d); }); } catch (e) { /* optional */ }
     try { this.room.on('fx', (d) => this.onFx(d)); } catch (e) { /* optional */ }
-    try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
+    try { this.room.on('chat', (d, from) => this.onChat(d, from)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
-    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, ct: this.game.clan.tag, lv: this.game.profile.level, sk: this.game.skill.rank };
+    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, ct: this.game.clan.tag, u: (this.game.account && this.game.account.uid) || '', lv: this.game.profile.level, sk: this.game.skill.rank, g: s.primary };
     if (host) { this.mine.map = s.map; this.mine.md = packed(s.map); this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
     this.room.presence(this.mine);
     if (this.game.account) this.game.account.setRoom(this.code);
@@ -247,10 +247,10 @@ export class Net {
   sendChat(text) {
     const t = String(text || '').trim().slice(0, 120);
     if (!t || !this.room) return;
-    try { this.room.emit('chat', { n: this.name, t }); } catch (e) { /* chat unavailable */ }
+    try { this.room.emit('chat', { n: this.name, t, f: this.myId }); } catch (e) { /* chat unavailable */ }
     this.pushChat(this.name, t, true);
   }
-  onChat(d) { if (d && d.t) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
+  onChat(d, from) { const p = d && this.peers.find((q) => q.peer === (typeof from === 'string' && from ? from : d.f)); if (d && d.t && this.game.mutes.hears(p)) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
   pushChat(n, t, mine) {
     this.chat.push({ n, t, mine });
     if (this.chat.length > 40) this.chat.shift();

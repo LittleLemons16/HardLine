@@ -13,7 +13,7 @@ const DOES = [['fire', 'Fire'], ['ads', 'Aim'], ['frag', 'Frag grenade'], ['tac'
 const KEYS = { use: 'F', reload: 'R', jump: 'SPACE', crouch: 'C', swap: 'X', fire: 'Left click', ads: 'Right click', frag: 'G', tac: 'T', knife: 'V', sprint: 'Shift', streak: '4', move: 'W A S D', look: 'Mouse' };
 const HOLD = 260;
 // front to back: the first one showing gets the highlight
-const SCREENS = ['progress', 'armory', 'welcome', 'exit-screen', 'gameover', 'pause', 'menu', 'title-screen'];
+const SCREENS = ['podium', 'progress', 'armory', 'welcome', 'exit-screen', 'gameover', 'pause', 'menu', 'title-screen'];
 const BACK = { progress: 'progress-close', armory: 'arm-done', 'exit-screen': 'exit-back', gameover: 'btn-menu', pause: 'btn-resume' };
 const $ = (id) => document.getElementById(id);
 

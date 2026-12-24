@@ -23,7 +23,7 @@ export function damageAt(d, dist) {
   return d.damage + (d.damageFar - d.damage) * ((dist - d.range0) / (d.range1 - d.range0));
 }
 
-const FORWARD = new THREE.Vector3(0, 0, -1);
+const FORWARD = new THREE.Vector3(0, 0, -1), LOOK_TIME = 4.2; // seconds to look a gun over
 function dotTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   q.addColorStop(0, '#fff'); q.addColorStop(0.18, 'rgba(255,255,255,0.95)'); q.addColorStop(0.35, 'rgba(255,255,255,0.3)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
@@ -195,6 +195,17 @@ export class WeaponManager {
   get def() { return this.slots[this.current].def; }
   get reloading() { return this.slot.reloadTimer > 0; }
   get swapping() { return this.swapTimer > 0; }
+
+  // Looking your gun over. Anything that needs the gun ends it at once.
+  startInspect() {
+    const p = this.game.player; if (this.look > 0 || !p.alive || this.reloading || this.swapping || this.adsProgress > 0.05 || p.climb || p.sprinting || p.ride || this.game.gear.busy || this.slot.saw || this.slot.boltTimer > 0) return;
+    this.look = this.lookAt = 0.001; this.game.audio.weaponSwap();
+  }
+  updateInspect(dt, input, player) {
+    if (input.inspectPressed || (input.reloadPressed && !this.reloading && this.slot.mag >= this.def.mag)) this.startInspect();
+    if (!(this.look > 0)) return; this.look += dt / LOOK_TIME;
+    if (this.look >= 1 || input.fire || input.firePressed || input.ads || this.reloading || this.swapping || player.sprinting || player.climb || player.sliding || player.ride || !player.alive || this.game.gear.busy) this.look = 0; else this.lookAt = this.look;
+  }
 
   cancelReload() {
     const s = this.slot; if (s.reloadTimer <= 0) return;
@@ -418,6 +429,7 @@ export class WeaponManager {
       this.startReload();
     }
 
+    this.updateInspect(dt, input, player);
     this.animate(dt, input, player, camera, wantAds);
     this.updateBrass(dt);
   }
@@ -785,6 +797,15 @@ export class WeaponManager {
         const late = smooth(0.12, 0.62, raw);
         if (!pose.left.on && late > 0) awayPose(m, late, pose);
       }
+    }
+
+    // looking it over: first one side, then roll it across to see the other
+    const lk = this.lookK = damp(this.lookK || 0, this.look > 0 ? 1 : 0, this.look > 0 ? 8 : 13, dt);
+    if (lk > 0.002) {
+      const q = this.lookAt, small = cat === 'pistol' ? 1 : 0, long = Math.max(0, -m.muzzle.position.z - 0.55), K = (a, b) => track(q, [0, 0, 0.13, a, 0.40, a * 0.92, 0.55, b, 0.86, b * 0.94, 1, 0]) * lk, live = Math.sin(q * 21) * 0.02 * lk;
+      pos.x += K(-0.06 - long * 0.05, 0.015 - small * 0.02); pos.y += K(0.035, 0.045); pos.z += K(-0.05 - long * 0.16, -0.10 - long * 0.10);
+      rx += K(0.30, 0.20) + live; ry += K(0.86, -0.66) + live * 0.7; rz += K(0.34, 0.62);
+      const off = track(q, [0.40, 0, 0.52, 1, 0.84, 1, 0.97, 0]) * lk; if (off > 0.01) awayPose(m, off, pose); // the other hand lets go, so nothing is in the way
     }
 
     if (!player.alive) pos.y -= 0.5;

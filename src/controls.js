@@ -14,7 +14,7 @@ export class Controls {
     this.reloadPressed = false; this.swapPressed = false;
     this.weaponSelect = -1;
     this.killstreakPressed = false;
-    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = false;
+    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = this.inspectPressed = false;
     this.fragHeld = this.tacHeld = this.useHeld = false; this.touchHeld = {};
     this.holdBreath = false;
     this.mouseFire = false; this.mouseAds = false;
@@ -67,6 +67,7 @@ export class Controls {
         case 'KeyV': this.knifePressed = true; break;
         case 'KeyF': this.usePressed = true; break;
         case 'KeyB': this.chatPressed = true; break;
+        case 'KeyI': this.inspectPressed = true; break;
         case 'KeyP': this.game.pause(); break;
         default: break;
       }
@@ -361,7 +362,7 @@ export class Controls {
     this.swapPressed = false;
     this.weaponSelect = -1;
     this.killstreakPressed = false;
-    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = false;
+    this.fragPressed = this.tacPressed = this.knifePressed = this.usePressed = this.chatPressed = this.inspectPressed = false;
   }
 
   resetAll() {

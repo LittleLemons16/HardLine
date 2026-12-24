@@ -253,6 +253,7 @@
               <div class="field"><input id="on-code2" class="txt code" maxlength="8" placeholder="Other code" autocomplete="off" /><button id="on-join2" class="ghost-btn">Join</button></div>
               <button id="on-leave" class="ghost-btn danger">Leave</button>
             </div>
+            <div class="squad"><canvas id="on-stage"></canvas><button id="on-em" class="em-btn">Emotes</button><div id="on-emotes" class="em-bar gone"></div></div>
             <section id="on-vote" class="panel vote gone"></section>
             <section id="on-wild" class="panel vote gone"></section>
             <div class="cols">
@@ -376,6 +377,7 @@
               <div class="kv"><kbd>Z</kbd><span>Lie down / get up</span></div>
               <div class="kv"><kbd>Space</kbd><span>Jump (slide-cancel) · at a window, low wall or crate: Climb</span></div>
               <div class="kv"><kbd>R</kbd><span>Reload</span></div>
+              <div class="kv"><kbd>I</kbd><span>Look at your gun, or press R with a full magazine</span></div>
               <div class="kv"><kbd>1 / 2 / X / Wheel</kbd><span>Switch weapon</span></div>
               <div class="kv"><kbd>Q / E</kbd><span>Lean left / right (peek round corners)</span></div>
               <div class="kv"><kbd>G</kbd><span>Frag grenade</span></div>
@@ -409,6 +411,7 @@
               <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides. Hold it to lie down</span></div>
               <div class="kv"><kbd>Jump</kbd><span>At a window, low wall or crate it lights up: tap to climb</span></div>
               <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
+              <div class="kv"><kbd>Reload</kbd><span>Tap it with a full magazine to look at your gun and its camo</span></div>
               <div class="kv"><kbd>Buttons</kbd><span>Frag, smoke and knife sit next to Fire. A Use button appears at doors, guns, boards and bombs</span></div>
               <div class="kv"><kbd>Layouts</kbd><span>You start with the extra simple one. Pick one with more buttons in Settings, Touch, or make your own</span></div>
             </div>
@@ -513,6 +516,13 @@
         <section id="go-vote" class="vote gone"></section>
         <footer class="go-foot"><button id="btn-menu" class="ghost-btn">Main menu</button><button id="btn-again" class="primary-btn">Play again</button></footer>
       </div>
+    </div>
+
+    <!-- ================= TOP THREE ================= -->
+    <div id="podium" class="screen hidden">
+      <header><h1 id="pd-title"></h1><p id="pd-note"></p></header>
+      <div id="pd-names"></div>
+      <footer><div id="pd-emotes" class="em-bar"></div><button id="pd-go" class="primary-btn">Continue</button></footer>
     </div>
 
     <div id="progress" class="screen hidden">

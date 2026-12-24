@@ -238,7 +238,7 @@ export class Account {
     const q1 = this.db.collection('requests').where('to', '==', this.uid);
     const q2 = this.db.collection('requests').where('from', '==', this.uid);
     this.unsub = [
-      q1.onSnapshot((s) => { this.incoming = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === 'pending'); this.changed(); }),
+      q1.onSnapshot((s) => { this.incoming = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === 'pending' && !this.game.mutes.has(r.from)); this.changed(); }),
       q2.onSnapshot((s) => {
         this.sent = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         let add = false;
@@ -324,7 +324,7 @@ export class Account {
       this.changed();
     });
     r.on('invite', (d) => {
-      if (!d || d.to !== this.uid || !this.friends.includes(d.fromUid)) return;
+      if (!d || d.to !== this.uid || !this.friends.includes(d.fromUid) || this.game.mutes.has(d.fromUid)) return;
       if (this.onInvite) this.onInvite({ from: String(d.from || 'A friend').slice(0, 14), code: String(d.code || '').slice(0, 8) });
     });
   }

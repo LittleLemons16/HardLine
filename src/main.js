@@ -2,6 +2,8 @@
 // match state (menu / playing / paused / game over), scoring, killstreaks.
 import { soldierDetail, trimGuns } from './soldier.js';
 import { Net } from './net.js';
+import { Mutes } from './players.js';
+import { Stage } from './stage.js';
 import { Account } from './account.js';
 import { Fit } from './fit.js';
 import { resolveLayout, placeHud, newHud } from './hudlayout.js';
@@ -126,7 +128,10 @@ export const DEFAULT_SETTINGS = {
   hitSounds: true,
   footstepVol: 1,
   tracerColor: 'default',
-  tactical: 'smoke'
+  tactical: 'smoke',
+  chatFrom: 'all',
+  podium: true,
+  muted: {}
 };
 
 const MATCH_TIME = 600;
@@ -202,7 +207,7 @@ class Game {
     this.weapons = new WeaponManager(this, this.vmScene);
     this.weapons.setLoadout(...this.loadoutBuilds());
     this.ai = new AIManager(this);
-    this.net = new Net(this);
+    this.mutes = new Mutes(this); this.net = new Net(this);
     this.gear = new Gear(this);
     this.breakables = new Breakables(this); this.vehicles = new Vehicles(this);
     this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
@@ -213,7 +218,7 @@ class Game {
     this.map = null;
     this.loadMap(this.settings.map);
     this.pad = new Gamepads(this); this.controls = new Controls(this);
-    this.ui = new UI(this);
+    this.stage = new Stage(this); this.ui = new UI(this);
     this.account = new Account(this); if (rankedOpen()) this.leftRanked();
     this.account.onChange = () => this.ui.renderSocial();
     this.account.onInvite = (i) => this.ui.showInvite(i);
@@ -540,7 +545,7 @@ class Game {
   abortLaunch() { this.state = 'menu'; this.special = null; this.training = this.daily = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
 
   startMatch() {
-    if (this.menuScene) this.menuScene.hide();
+    if (this.menuScene) this.menuScene.hide(); this.stage.close(); this.stage.hide();
     if (this.online) { this.training = this.daily = false; this.special = null; }
     this.audio.init();
     const s = this.rules;
@@ -705,7 +710,7 @@ class Game {
   quitToMenu() {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
     if (this.ranked && this.state !== 'gameover') this.leftRanked(); this.ranked = false;
-    this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.highlights.drop(); this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
+    this.stage.close(); this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.highlights.drop(); this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
     this.modes.clear(); this.modes.id = 'tdm'; this.vehicles.clear();
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
@@ -760,12 +765,13 @@ class Game {
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
     this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
     this.highlights.take(); this.ui.showGameOver(win, reason); this.highlights.show();
+    if (!zm && !day && !practice) { const draw = this.teamScore === this.enemyScore; this.stage.start(board, draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose'); }
   }
 
   // Everyone in the match, best first.
   scoreboard() {
-    const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths }];
-    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0 });
+    const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths, gun: this.settings.primary }];
+    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0, id: b.peerId || '', gun: b.rig ? b.rig.gunId : 'm4' });
     return rows.sort((a, b) => b.k - a.k || a.d - b.d);
   }
 
@@ -1055,14 +1061,15 @@ class Game {
     // the gunsmith has its own preview renderer; skip the arena behind it
     if (this.ui && this.ui.gunsmith.isOpen) return;
     // behind a full page of buttons the picture hardly shows, so it is drawn less often
-    if (this.state === 'menu' && this.ui && !this.ui.menu.classList.contains('hidden')) { if (now - (this.menuDrawn || 0) < 66) return; this.menuDrawn = now; }
-    this.render(); if (this.highlights.on) this.highlights.drawn();
+    if (this.state === 'menu' && this.ui && !this.ui.menu.classList.contains('hidden')) { if (now - (this.menuDrawn || 0) < (this.stage.on ? 30 : 66)) return; this.menuDrawn = now; }
+    this.render(); this.stage.copy(); if (this.highlights.on) this.highlights.drawn();
   }
 
   updateMenuCamera(dt) {
     this.menuTime += dt;
     if (this.player.body) this.player.body.group.visible = false;
-    this.menuScene ||= new MenuScene(this); if (this.state === 'menu') { this.effects.update(dt); if (this.menuScene.update(dt)) return; } this.menuScene.hide();
+    this.menuScene ||= new MenuScene(this); if (this.state === 'gameover' && this.stage.podium) { this.menuScene.hide(); this.stage.update(dt); return; }
+    if (this.state === 'menu') { this.effects.update(dt); if (this.stage.wanted && this.stage.squad(dt)) { this.menuScene.hide(); return; } this.stage.hide(); if (this.menuScene.update(dt)) return; } this.menuScene.hide(); this.stage.hide();
     const a = this.menuTime * 0.06;
     const b = this.map.bounds;
     const x = Math.sin(a) * b.maxX * 0.82, z = Math.cos(a) * b.maxZ * 0.82;
