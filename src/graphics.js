@@ -16,6 +16,37 @@ export const isGfx = (key) => key.startsWith('gfx');
 export function usePreset(s, preset, mobile) {
   s.gfxPreset = preset;
   if (preset !== 'custom') Object.assign(s, GFX_PRESETS[preset] || GFX_PRESETS[mobile ? 'medium' : 'high']);
+  if (preset === 'auto') easeOff(s, s.gfxEase | 0);
+}
+
+// How far Auto has turned things down on this device: 0 is the normal look, 5 the lightest.
+// The first four can change in the middle of a match without a hiccup; the last waits for the next one.
+export const EASE_MAX = 5;
+function easeOff(s, n) {
+  if (n > 0) s.gfxScale *= [1, 0.86, 0.74, 0.64, 0.56, 0.56][n];
+  if (n > 1) { s.gfxAO = false; s.gfxAA = '0'; s.gfxSharpen = Math.max(s.gfxSharpen, 0.12); }
+  if (n > 2) { s.gfxBloom = Math.min(s.gfxBloom, 0.5); s.gfxGrain = false; }
+  if (n > 4 || s.gfxLite) { s.gfxShadows = 'off'; s.gfxWorld = 'low'; }
+}
+
+// Watches how smoothly a match runs. Two slow spells in a row turn Auto down one step; a step that did not help is taken back.
+const SPELL = 3.5, SETTLE = 6;
+export class AutoTune {
+  constructor(game) { this.game = game; this.stuck = false; this.rest(); }
+  rest(wait = SETTLE) { this.wait = wait; this.frames = []; this.sum = 0; this.slow = 0; }
+  get on() { const s = this.game.settings; return s.gfxPreset === 'auto' && !this.stuck; }
+  // `later`: shadows and world detail only change between matches
+  step(n, later = n >= EASE_MAX) { const g = this.game, s = g.settings; s.gfxEase = Math.max(0, Math.min(EASE_MAX, n)); usePreset(s, 'auto', g.isMobileDevice); if (!later) applyGraphics(g); g.saveSettings(true); }
+  // `ms` is the time since the last frame
+  frame(ms) {
+    if (!this.on || this.game.state !== 'playing' || document.hidden || ms > 400) { if (this.frames.length || ms > 400) this.rest(2); return; }
+    if (this.wait > 0) { this.wait -= ms / 1000; return; }
+    this.frames.push(ms); this.sum += ms; if (this.sum < SPELL * 1000) return;
+    const l = this.frames.sort((a, b) => a - b), mid = l[l.length >> 1], fps = 1000 / mid, s = this.game.settings, cap = +this.game.settings.gfxFps || 60, want = Math.min(60, cap) * 0.75; this.frames = []; this.sum = 0; this.fps = fps;
+    if (this.tried) { const t = this.tried; this.tried = null; if (fps < t.fps * 1.06 && fps < want) { this.stuck = true; if (fps < want * 0.6) s.gfxLite = 1; this.step(t.from, !!s.gfxLite); return; } }
+    if (fps >= want) { this.slow = 0; return; } const n = this.game.settings.gfxEase | 0; if (++this.slow < 2 || n >= EASE_MAX) return;
+    this.slow = 0; this.step(n + 1); if (n + 1 < EASE_MAX) this.tried = { from: n, fps }; this.rest(2.5);
+  }
 }
 
 export function pixelRatio(s, mobile) {

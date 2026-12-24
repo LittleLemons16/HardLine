@@ -109,7 +109,7 @@ export class Stage {
     else if (b.state === 'raven') { this.shown.position.y = 1.25 + b.t * b.t * 0.8; this.shown.rotation.y += dt * 5; if (b.t > 2.4 && this.lead) { const o = SITE.boxes.map((_, i) => i).filter((i) => i !== b.spot); this.moveBox(pick(o)); } }
     else if (b.state === 'close') { this.showGun(null); if (b.t > 1 && this.lead) this.boxTo('idle'); }
   }
-  boxTo(state) { const b = this.box, g = this.game; if (b.state === state) return; b.state = state; b.t = 0; b.n = -1; if (state === 'roll') g.audio.chime(this.crate.gr.position); if (state === 'ready') { this.showGun(b.gun); g.audio.sparkle(this.crate.gr.position); } if (state === 'raven') { this.showGun('raven'); g.audio.sting('lose'); g.hud.notify('THE CRATE IS MOVING', 'Points returned. Follow the blue light.', 2.8); } if (state === 'close' || state === 'idle') this.showGun(null); }
+  boxTo(state) { const b = this.box, g = this.game; if (b.state === state) return; b.state = state; b.t = 0; b.n = -1; if (state === 'roll') g.audio.chime(this.crate.gr.position); if (state === 'ready') { this.showGun(b.gun); g.audio.sparkle(this.crate.gr.position); } if (state === 'raven') { this.speak('zcrate', 1, 0.8); this.showGun('raven'); g.audio.sting('lose'); g.hud.notify('THE CRATE IS MOVING', 'Points returned. Follow the blue light.', 2.8); } if (state === 'close' || state === 'idle') this.showGun(null); }
   // the night train: three runs through the shed, and nothing on the rails survives one
   tickTrain(dt) {
     const t = this.trap, s = SITE.trap, g = this.game, cars = s.train.cars, p = g.player; this.trapLamp.material.color.set(!this.power ? 0x331111 : t.on > 0 ? 0xffcc44 : t.cool > 0 ? 0xaa3322 : 0x33ff66);

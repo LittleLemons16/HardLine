@@ -500,5 +500,12 @@ export const CAMOS = {
   rosegold: { name: 'Rose Gold', pattern: 'solid', colors: ['#c98c7c'], metal: 1.0, rough: 0.2 },
   platinum: { name: 'Platinum', pattern: 'weave', colors: ['#cfd3d8', '#9ea6b0'], metal: 1.0, rough: 0.18 },
   diamond: { name: 'Diamond', pattern: 'facets', colors: ['#bfe9ff', '#e9fbff', '#8fcdf2', '#ffffff', '#6fb4e6', '#d6f3ff'], metal: 0.9, rough: 0.12, grain: 4, bump: 0.8, glow: '#2f5f7a' },
-  plasma: { name: 'Plasma Prestige', pattern: 'marble', colors: ['#14052e', '#7b2cff', '#00e0ff', '#ff3df0'], metal: 0.7, rough: 0.22, glow: '#5a1fd0' }
+  plasma: { name: 'Plasma Prestige', pattern: 'marble', colors: ['#14052e', '#7b2cff', '#00e0ff', '#ff3df0'], metal: 0.7, rough: 0.22, glow: '#5a1fd0' },
+  // only from weekend events (see event.js)
+  moondust: { name: 'Moon Dust', event: 'Moon Line', pattern: 'marble', colors: ['#3a3f4c', '#8d97ad', '#dfe6f5', '#5b6478'], metal: 0.5, rough: 0.4, glow: '#26304a' },
+  bubblegum: { name: 'Bubblegum', event: 'Big Head Bash', pattern: 'dots', colors: ['#f07fb8', '#ffd3ea', '#7fd8f0', '#d94f98'], metal: 0.1, rough: 0.3, grain: 6 },
+  blueblaze: { name: 'Blue Blaze', event: 'Boom Town', pattern: 'flames', colors: ['#060a18', '#0b2f8a', '#1f8cff', '#bff0ff'], metal: 0.4, rough: 0.35, glow: '#0b4fb0' },
+  racer: { name: 'Racer', event: 'Fast Lane', pattern: 'checker', colors: ['#d8281e', '#f4f1ea'], metal: 0.35, rough: 0.25 },
+  confetti: { name: 'Confetti', event: 'Lucky Dip', pattern: 'splinter', colors: ['#f2f0e8', '#ff5a4a', '#ffd34d', '#3fc4d8', '#8a5cf0', '#58c46a'], metal: 0.1, rough: 0.45 },
+  nightowl: { name: 'Night Owl', event: 'Night Owls', pattern: 'hex', colors: ['#0a1014', '#12343a', '#1f6f74', '#53e0d0'], metal: 0.6, rough: 0.3, glow: '#0c4a4a' }
 };

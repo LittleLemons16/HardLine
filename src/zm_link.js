@@ -41,7 +41,7 @@ export class Link {
     if (typeof top.q.zs === 'string') { let i = 0; for (const b of z.bodies) i = b.unpack(top.q.zs, i, first); }
   }
   apply(w, first) {
-    const z = this.z, g = z.game, b = z.box; this.last = w; z.left = w.l; z.burners = !!w.bu; z.bossDue = w.bs; if (w.r !== z.round) z.enterRound(w.r, first); else if (w.p && !this.paused && z.round) g.audio.sting('clear'); this.paused = !!w.p;
+    const z = this.z, g = z.game, b = z.box; this.last = w; z.left = w.l; z.burners = !!w.bu; z.bossDue = w.bs; if (w.r !== z.round) z.enterRound(w.r, first); else if (w.p && !this.paused && z.round) z.calm(); this.paused = !!w.p;
     if (w.pw && !z.power) z.powerUp(first); [...w.d].forEach((c, i) => { if (c === '1') z.openDoor(z.doors[i]); }); [...w.o].forEach((c, i) => { const q = z.windows[i], n = +c; if (!q || q.boards === n || q.held > 0) return; if (n < q.boards && !first) z.splinter(q); q.boards = n; q.moving = true; });
     const [st, spot, gun, user, uses] = w.x, state = STATES[st] || 'idle'; if (spot !== b.spot && SITE.boxes[spot]) z.moveBox(spot); b.gun = gun; b.user = user; b.uses = uses; if (!(b.state === 'close' && state === 'ready')) z.boxTo(state);
     if (w.t === 1 && z.trap.on <= 0) z.trap.on = 25; if (w.t !== 1 && z.trap.on > 0 && z.trap.on < 23) z.trap.on = 0; if (w.t === 2 && z.trap.cool <= 0) z.trap.cool = 45; if (!w.t) z.trap.cool = 0;

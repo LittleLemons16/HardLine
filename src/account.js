@@ -4,6 +4,7 @@
 import { Profile, favouriteGun, kdOf } from './progression.js';
 import { isGfx } from './graphics.js';
 import { newHud } from './hudlayout.js';
+import { mergeEvents } from './event.js';
 
 const KEY = 'hardline-account-v1';
 const NAME_RE = /^[A-Za-z0-9_]{3,14}$/;
@@ -79,7 +80,7 @@ export class Account {
     this.status = this.cloudAvailable ? 'Your progress saves by itself.' : 'Can\'t connect right now, so progress is saved on this device.';
     if (this.cloudAvailable) {
       await Promise.all([this.pullSave(), this.pullName()]);
-      this.watchSocial();
+      this.watchSocial(); this.game.clan.fetch(true);
       if (this.hasName) { this.claimName(); this.publishPlayer(); }
     }
     this.joinLobby();
@@ -181,7 +182,7 @@ export class Account {
           const kills = { ...(parsed.profile?.gunKills || {}) };
           for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
           const heads = { ...theirs.gunHeads }; for (const [id, n] of Object.entries(mine.gunHeads || {})) heads[id] = Math.max(heads[id] || 0, n);
-          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily) };
+          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), ...mergeEvents(mine, theirs) };
           if ((theirs.skill.games || 0) < (mineSkill.games || 0)) g.profile.data.skill = mineSkill;
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
@@ -222,7 +223,7 @@ export class Account {
   }
 
   // What friends can see about you.
-  publicStats() { const p = this.game.profile, d = p.data; return { level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d), dd: d.daily && d.daily.best ? d.daily.d : '', ds: (d.daily && d.daily.best) || 0 }; }
+  publicStats() { const p = this.game.profile, d = p.data; return { ...this.game.clan.card(), level: p.level, skill: this.game.skill.rank, prestige: d.prestige || 0, kills: d.kills || 0, kd: kdOf(d), acc: d.shots ? Math.round((d.hits / d.shots) * 100) : 0, zm: d.zmBest || 0, gun: favouriteGun(d), dd: d.daily && d.daily.best ? d.daily.d : '', ds: (d.daily && d.daily.best) || 0 }; }
   publishPlayer() {
     if (!this.cloudAvailable || !this.hasName) return;
     this.db.doc('players/' + this.uid).set({ name: this.data.name, nameLower: this.data.name.toLowerCase(), uid: this.uid, ...this.publicStats() }).catch(() => {});

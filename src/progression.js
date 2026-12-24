@@ -209,6 +209,7 @@ export class Profile {
 
   // Guns, maps and perks unlock by level; a gun's attachments and camos by kills with that gun.
   isUnlocked(kind, id, slot, gunId) {
+    if (kind === 'camo' && CAMOS[id] && CAMOS[id].event) return !!(this.data.evc && this.data.evc.includes(id));
     if (this.all) return true;
     if (kind === 'att' && GUNS[gunId] && slotDefault(GUNS[gunId], slot) === id) return true;
     if (kind === 'camo' && (id === 'gold' || id === 'diamond')) return this.camoNeed(id, gunId)[0] >= this.camoNeed(id, gunId)[1];
@@ -219,6 +220,7 @@ export class Profile {
   // Gold and diamond are earned by skill, not by the number of kills: [have, need, what].
   hasGold(gunId) { return (this.data.gunHeads[gunId] || 0) >= GOLD_HEADS || this.data.goldKept.includes(gunId); }
   camoNeed(id, gunId) {
+    if (CAMOS[id] && CAMOS[id].event) return [this.isUnlocked('camo', id) ? 1 : 0, 1, ''];
     if (id === 'gold') return this.hasGold(gunId) ? [GOLD_HEADS, GOLD_HEADS, 'headshots'] : [this.data.gunHeads[gunId] || 0, GOLD_HEADS, 'headshots'];
     if (id === 'diamond') { const c = GUNS[gunId] && GUNS[gunId].cat; return [this.hasGold(gunId) || !gunId ? Object.keys(GUNS).filter((q) => GUNS[q].cat === c && this.hasGold(q)).length : Math.min(DIAMOND_GUNS - 1, Object.keys(GUNS).filter((q) => GUNS[q].cat === c && this.hasGold(q)).length), DIAMOND_GUNS, 'gold guns of this class']; }
     return [this.gunKills(gunId), unlockKills('camo', id, undefined, gunId), 'kills'];

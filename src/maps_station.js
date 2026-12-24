@@ -16,7 +16,7 @@ const ROOMS = {
 const shelves = [{ x: 3.6, y: 2.72, z: 8.4, r: 0 }, { x: 20.6, y: 2.5, z: 17.3, r: 3 }, { x: 9, y: 4.4, z: -5.6, r: 0 }, { x: -30.55, y: 2.5, z: 11.1, r: 1 }];
 const SITE = {
   names: { tickets: 'Ticket Hall', buffet: 'Buffet', parcels: 'Parcel Office', shed: 'Platform', boiler: 'Boiler House', signal: 'Signal Room', yard: 'Freight Yard' }, first: 'tickets', title: 'Frostholt', yardZ: -6.6, frost: true,
-  boss: 'The Stationmaster', bossTitle: 'THE STATIONMASTER OF FROSTHOLT', watcher: ['THE CLOCK HAS STOPPED', 'Go to the Platform'], touch: 'TOUCH THE CLOCK', free: 'FROSTHOLT IS FREE', plaque: 'THE CLOCK',
+  voice: 'zstation', boss: 'The Stationmaster', bossTitle: 'THE STATIONMASTER OF FROSTHOLT', watcher: ['THE CLOCK HAS STOPPED', 'Go to the Platform'], touch: 'TOUCH THE CLOCK', free: 'FROSTHOLT IS FREE', plaque: 'THE CLOCK',
   windows: [
     { x: -3.8, z: 18, nx: 0, nz: 1, room: 'tickets' }, { x: 3.8, z: 18, nx: 0, nz: 1, room: 'tickets' }, { x: 14, z: 18, nx: 0, nz: 1, room: 'buffet' }, { x: 21, z: 15.2, nx: 1, nz: 0, room: 'buffet' },
     { x: -14, z: 18, nx: 0, nz: 1, room: 'parcels' }, { x: -21, z: 15.2, nx: -1, nz: 0, room: 'parcels' }, { x: -31, z: 6, nx: -1, nz: 0, room: 'signal' }, { x: -26, z: 12, nx: 0, nz: 1, room: 'signal' },

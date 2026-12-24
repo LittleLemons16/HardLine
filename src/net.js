@@ -5,6 +5,7 @@ import { MapVote } from './mapvote.js';
 import { GUNS } from './weapondata.js';
 import { isZm } from './mapinfo.js';
 import { WILD, wildFor } from './wildcards.js';
+import { tagged } from './clan.js';
 
 const SEND_HZ = 12;
 const TOPICS = ['start', 'hit', 'kill'];
@@ -135,7 +136,7 @@ export class Net {
     try { this.room.on('fx', (d) => this.onFx(d)); } catch (e) { /* optional */ }
     try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
-    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, lv: this.game.profile.level, sk: this.game.skill.rank };
+    this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, ct: this.game.clan.tag, lv: this.game.profile.level, sk: this.game.skill.rank };
     if (host) { this.mine.map = s.map; this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
     this.room.presence(this.mine);
     if (this.game.account) this.game.account.setRoom(this.code);
@@ -289,7 +290,7 @@ export class Net {
       let b = this.remotes.get(p.peer);
       const team = this.zm || this.sideOf(p) === mySide ? 'blue' : 'red';
       if (b && b.team !== team) { ai.removeRemote(b); this.remotes.delete(p.peer); b = null; }
-      if (!b) { b = ai.addRemote(p.peer, p.presence.n, team, p.presence.g || 'm4'); this.remotes.set(p.peer, b); }
+      if (!b) { b = ai.addRemote(p.peer, tagged(p.presence.n, p.presence.ct), team, p.presence.g || 'm4'); this.remotes.set(p.peer, b); }
       b.netUpdate(p.presence);
     }
     for (const [id, b] of this.remotes) if (!ids.has(id)) { ai.removeRemote(b); this.remotes.delete(id); }

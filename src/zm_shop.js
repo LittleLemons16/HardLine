@@ -38,7 +38,7 @@ export class Shop extends Stage {
   bless(s, mk, mod) { const W = WONDERS[s.wonder], w = this.game.weapons; s.mk = mk; s.mod = W ? null : mod; w.refit(s, { ...s.build, camo: W ? W.camo : mk > 1 ? 'zforge3' : 'zforge' }); if (W) jewel(s, s.wonder); else ring(s, MODS[mod].hex); s.mag = s.def.mag; s.reserve = s.def.reserve; }
   tickForge(dt) {
     const f = this.forge, g = this.game; if (f.state === 'idle') return; f.t += dt;
-    if (f.state === 'work' && f.t > 3.4) { f.state = 'ready'; f.t = 0; this.bless(f.slot, f.mk, f.mod); f.gun.clear(); f.gun.add(this.kit.gun(f.slot.id, camoMat(f.slot.build.camo))); this.kit.sprite(MODS[f.mod] ? MODS[f.mod].hex : 0xffa040, 1.7, f.gun, 0, 0, 0, 0.5); g.audio.powerOn(); g.audio.sparkle(this.forgeAt()); g.effects.flashAt(this.forgeAt(), 16, 0.4, 0xffc070, 14); }
+    if (f.state === 'work' && f.t > 3.4) { this.speak('zforge', 1, 0.5); f.state = 'ready'; f.t = 0; this.bless(f.slot, f.mk, f.mod); f.gun.clear(); f.gun.add(this.kit.gun(f.slot.id, camoMat(f.slot.build.camo))); this.kit.sprite(MODS[f.mod] ? MODS[f.mod].hex : 0xffa040, 1.7, f.gun, 0, 0, 0, 0.5); g.audio.powerOn(); g.audio.sparkle(this.forgeAt()); g.effects.flashAt(this.forgeAt(), 16, 0.4, 0xffc070, 14); }
     // forgotten guns come back by themselves
     if (f.state === 'ready' && f.t > 22 && g.player.alive && !g.player.down) this.collect();
   }
@@ -88,7 +88,7 @@ export class Shop extends Stage {
 
   // ------------------------------------------------------------ power-ups, for everyone at once
   take(e, mine) {
-    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; if (P.prize) { g.audio.power(); if (g.player.alive && !this.out) this.give(id); else this.earn(1000); return; } g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t; if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
+    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; if (P.prize) { g.audio.power(); if (g.player.alive && !this.out) this.give(id); else this.earn(1000); return; } this.speak('z' + id, 2, 0.3); g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t; if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
     if (id === 'boards') { for (const w of this.windows) { w.boards = BOARDS; w.moving = true; } this.earn(200); } if (id === 'saw' && mine) this.grind();
     if (id === 'blast') { g.effects.flashAt(g.player.pos, 20, 0.4, 0xfff0c0, 40); g.player.addShake(1); this.earn(400); if (this.lead) { let i = 0; for (const b of this.bodies) if (b.alive && !b.big) { b.hp = 0; b.die(i++ % 3 === 0, null); } } }
   }

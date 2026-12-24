@@ -17,7 +17,7 @@ import { disposeMap, buildEnvironment } from './mapkit.js';
 import { Loading, paint } from './loading.js';
 import { Announcer } from './announcer.js';
 import { Spectator } from './spectate.js';
-import { usePreset, applyGraphics, pixelRatio, FrameLimiter } from './graphics.js';
+import { usePreset, applyGraphics, pixelRatio, FrameLimiter, AutoTune } from './graphics.js';
 import { PostFX } from './postfx.js';
 import { Effects } from './effects.js';
 import { AudioSys } from './audio.js';
@@ -31,6 +31,8 @@ import { AIManager, DIFFICULTY } from './ai.js';
 import { UI } from './ui.js';
 import { KillCam } from './killcam.js';
 import { WILD, WildCard, luckyCard } from './wildcards.js';
+import { Clan } from './clan.js';
+import { eventSetup, eventKill, eventNow } from './event.js';
 import { plan as dailyPlan, dailyBuilds, lineOf } from './daily.js';
 import { Music } from './music.js';
 import { QuickChat } from './quickchat.js';
@@ -137,7 +139,7 @@ class Game {
     if (this.isMobileDevice && localStorage.getItem(SETTINGS_KEY) === null) this.settings.autoTac = true;
     usePreset(this.settings, this.settings.gfxPreset, this.isMobileDevice);
     this.quality = { mobile: this.isMobileDevice, shadows: true, low: this.settings.gfxWorld === 'low' };
-    this.limiter = new FrameLimiter();
+    this.limiter = new FrameLimiter(); this.autoTune = new AutoTune(this);
     this.state = 'menu';
     this.time = 0;
     this.menuTime = 0;
@@ -182,7 +184,7 @@ class Game {
     this.effects = new Effects(this.scene, this.quality);
     this.audio = new AudioSys();
     this.audio.setVolume(this.settings.volume);
-    this.profile = new Profile(this); this.challenges = new Challenges(this); this.music = new Music(this);
+    this.profile = new Profile(this); this.clan = new Clan(this); this.challenges = new Challenges(this); this.music = new Music(this);
     this.pendingLevels = [];
     this.levelAtStart = 1;
     this.hud = new HUD(this);
@@ -265,7 +267,7 @@ class Game {
 
   awardXp(amount) {
     if (this.noXp) return;
-    if (this.stats) this.stats.xp += amount;
+    if (this.stats) this.stats.xp += amount; this.clan.earned(amount);
     const r = this.profile.addXp(amount);
     if (r.gained.length) {
       const last = r.gained[r.gained.length - 1];
@@ -495,22 +497,24 @@ class Game {
   set state(v) { this._state = v; document.body.classList.toggle('in-game', v === 'playing'); }
 
   // ---------------- match flow ----------------
+  // The settings a match is played with: yours, with whatever a special match changes about them.
+  get rules() { return this.special && !this.online ? { ...this.settings, ...this.special } : this.settings; }
   // Which map the next match is played on.
   nextMap() {
     if (this.daily) return dailyPlan().map;
-    const s = this.settings; if (this.training) return this.training === 'range' ? 'range' : 'training';
+    const s = this.rules; if (this.training) return this.training === 'range' ? 'range' : 'training';
     if (this.online ? isZm(this.onlineCfg.gm) : s.mode === 'zombies') return this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
-    return !this.online && !this.profile.isUnlocked('map', s.map) ? 'dock' : MAPS[s.map] ? s.map : 'dock';
+    return !this.online && !this.special && !this.profile.isUnlocked('map', s.map) ? 'dock' : MAPS[s.map] ? s.map : 'dock';
   }
   // Starts a match, with a loading screen while its map is built.
   async launch() {
-    if (this.state === 'loading') return;
+    if (this.state === 'loading') return; if (this.special && this.special.event && eventNow().live) this.special = eventSetup(this);
     this.audio.init(); const id = this.nextMap(), net = this.online; if (this.hasMap(id)) { this.startMatch(); return; }
     this.state = 'loading'; this.ui.hideAll();
     // these two only work right after a click
     if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
     this.tryFullscreen();
-    const L = this.loading, mode = this.daily ? MODES.daily : this.training ? MODES[id] : ZMAPS[id] ? MODES.zombies : MODES[net ? this.onlineCfg.gm || 'tdm' : this.settings.mode] || MODES.tdm; L.show(id, mode === MODES[id] ? '' : mode.name); await paint();
+    const L = this.loading, mode = this.daily ? MODES.daily : this.training ? MODES[id] : ZMAPS[id] ? MODES.zombies : MODES[net ? this.onlineCfg.gm || 'tdm' : this.rules.mode] || MODES.tdm; L.show(id, mode === MODES[id] ? '' : mode.name); await paint();
     try {
       for (const [k, text] of this.mapSteps(id)) { L.set(k, text); await paint(); }
       L.set(0.86, 'Warming up'); await paint(); this.updateMenuCamera(0); this.render(); L.set(1, 'Ready'); await paint();
@@ -521,12 +525,12 @@ class Game {
     const away = document.hidden || (!this.controls.touchMode && this.controls.wasLocked && !this.controls.locked);
     this.state = 'menu'; this.startMatch(); if (away) this.pause(); await paint(); await paint(); L.hide();
   }
-  abortLaunch() { this.state = 'menu'; this.training = this.daily = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
+  abortLaunch() { this.state = 'menu'; this.special = null; this.training = this.daily = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
 
   startMatch() {
-    if (this.online) this.training = this.daily = false;
+    if (this.online) { this.training = this.daily = false; this.special = null; }
     this.audio.init();
-    const s = this.settings;
+    const s = this.rules;
     this.stats = this.freshStats();
     this.pendingLevels = [];
     this.levelAtStart = this.profile.level;
@@ -600,8 +604,9 @@ class Game {
     this.last = performance.now();
   }
 
-  startTraining(kind = true) { this.training = kind; this.daily = false; this.launch(); }
-  startDaily() { this.training = false; this.daily = true; this.launch(); }
+  startTraining(kind = true) { this.special = null; this.training = kind; this.daily = false; this.launch(); }
+  startDaily() { this.special = null; this.training = false; this.daily = true; this.launch(); }
+  startEvent() { if (!eventNow().live) return; this.training = this.daily = false; this.special = eventSetup(this); if (tooEasy(this.skill, this.settings.difficulty)) this.special.difficulty = SKILLS[this.skill.rank]; this.launch(); }
 
   // Begin a match inside the current online room.
   startOnline(cfg) {
@@ -670,7 +675,7 @@ class Game {
 
   quitToMenu() {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
-    this.state = 'menu'; this.daily = false; this.finale = null; this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
+    this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
     this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
@@ -682,6 +687,7 @@ class Game {
     this.controls.resetAll();
     this.controls.setTouchMode(false);
     this.controls.exitLock();
+    if (this.settings.gfxPreset === 'auto') applyGraphics(this); // what Auto left for between matches
     this.ui.showMenu();
   }
 
@@ -720,7 +726,7 @@ class Game {
     if (this.botLevel) this.profile.save();
     // once ranked, the next match starts on bots that count
     if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
-    this.account.saveNow(); if (day) { this.account.publishPlayer(); this.account.loadProfiles(); }
+    this.account.saveNow(); if (this.clan.tag && !day) this.account.publishPlayer(); if (day) { this.account.publishPlayer(); this.account.loadProfiles(); }
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
     this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
     this.ui.showGameOver(win, reason);
@@ -822,7 +828,7 @@ class Game {
     if (this.perkOn('scavenger')) this.weapons.addReserve(0.5);
     if (this.perkOn('rush')) this.player.rushT = 4;
     if (this.perkOn('adrenaline')) this.player.health = Math.min(100, this.player.health + 35);
-    this.modes.onPlayerKill(); this.modes.obj?.onScore?.(info); this.wild.deal(); this.killcam.mark('me', bot, info.weapon, info.headshot);
+    eventKill(this); this.modes.onPlayerKill(); this.modes.obj?.onScore?.(info); this.wild.deal(); this.killcam.mark('me', bot, info.weapon, info.headshot);
     bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
     const own = !this.modes.killScores;
@@ -1003,7 +1009,7 @@ class Game {
   // ---------------- loop ----------------
   loop(now) {
     if (!this.limiter.due(now, +this.settings.gfxFps)) return;
-    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000)); this.autoTune.frame(now - this.last);
     this.last = now;
     this.lastDt = this.state === 'paused' && !this.online ? 0 : dt;
     this.worldTime += dt;
@@ -1128,7 +1134,7 @@ class Game {
     if (ksBtn) ksBtn.classList.toggle('ready', this.mortarReady);
     if (this.touching) {
       const near = p.alive && this.ai.enemies.some((b) => b.alive && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 2.7 && Math.abs(b.pos.y - p.pos.y) < 1.6);
-      (this.reloadBtn ||= document.getElementById('t-reload')).classList.toggle('ready', p.alive && !w.reloading && a.reserve > 0 && a.mag <= a.magSize * 0.5); (this.knifeBtn ||= document.getElementById('t-knife')).classList.toggle('ready', near);
+      (this.reloadBtn ||= document.getElementById('t-reload')).classList.toggle('ready', p.alive && !w.reloading && a.reserve > 0 && a.mag <= a.magSize * 0.5); (this.knifeBtn ||= document.getElementById('t-knife')).classList.toggle('ready', near); (this.fragBtn ||= document.getElementById('t-frag')).classList.toggle('ready', p.alive && (this.gear.frags > 0 || !!this.gear.phase));
     }
     this.marks.length = 0;
     const frag = p.alive && this.gear.danger; if (frag) this.marks.push({ x: frag.pos.x, y: frag.pos.y + 0.35, z: frag.pos.z, icon: '✹', color: '#ff5a4a', text: 'GRENADE', ping: true });

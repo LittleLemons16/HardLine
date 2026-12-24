@@ -7,6 +7,8 @@ import { DIFFICULTY } from './ai.js';
 import { DEFAULT_SETTINGS } from './main.js';
 import { renderCareer, renderBoard, renderDaily, dailyRows } from './career.js';
 import { WILD, wildFor } from './wildcards.js';
+import { renderClan, tagged } from './clan.js';
+import { renderEvent, eventLine, eventNow } from './event.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
@@ -46,7 +48,7 @@ const COLOR_OPTS = [['#ffffff', 'White'], ['#7dff7a', 'Green'], ['#6fe6ff', 'Cya
 const SETTINGS_GROUPS = ['Graphics', 'Display', 'Controls', 'Controller', 'Touch', 'Crosshair', 'HUD', 'Weapon view', 'Audio', 'How to play', 'Reset'];
 // range | toggle | select (dropdown) | seg (row of buttons) | button
 const SETTINGS_SCHEMA = [
-  { group: 'Graphics', key: 'gfxPreset', label: 'Quality', type: 'seg', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], note: 'Pick Low if the game feels slow. Changing anything below makes it your own mix.' },
+  { group: 'Graphics', key: 'gfxPreset', label: 'Quality', type: 'seg', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], note: 'Auto turns itself down if the game gets slow on your device. Changing anything below makes it your own mix.' },
   { group: 'Graphics', key: 'gfxFps', label: 'FPS limit', type: 'select', options: [['0', 'No limit'], ['30', '30 FPS'], ['45', '45 FPS'], ['60', '60 FPS'], ['90', '90 FPS'], ['120', '120 FPS'], ['144', '144 FPS'], ['165', '165 FPS'], ['240', '240 FPS']], note: 'Lower saves battery and keeps your device cool.' },
   { group: 'Graphics', key: 'showFps', label: 'Show FPS', type: 'toggle' },
   { group: 'Graphics', key: 'gfxScale', label: 'Resolution', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: pct, onRelease: true, note: 'Lower is faster but blurrier.' },
@@ -129,7 +131,7 @@ export class UI {
 
     // title
     on('ts-single', () => this.showMenu('play'));
-    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily'));
+    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
     on('btn-guns', () => this.gunsmith.open(0));
@@ -438,6 +440,7 @@ export class UI {
     const change = (v) => {
       if (item.key === 'touchAdsHold') v = v === 'true';
       s[item.key] = v;
+      if (item.key === 'gfxPreset') { s.gfxEase = s.gfxLite = 0; this.game.autoTune.stuck = false; this.game.autoTune.rest(); }
       if (item.key === 'gfxPreset') usePreset(s, v, this.game.isMobileDevice);
       else if (isGfx(item.key) && !['gfxFps', 'gfxColor'].includes(item.key) && s.gfxPreset !== 'custom') {
         s.gfxPreset = 'custom';
@@ -607,7 +610,7 @@ export class UI {
 
   showTitle() {
     this.hideAll();
-    this.updateChip(); const d = this.game.profile.data; $('ts-new').classList.toggle('hidden', !!d.trained || this.game.profile.level > 3);
+    this.updateChip(); const ev = eventNow(); $('ts-event').classList.toggle('gone', !ev.live); $('ts-daily').lastChild.classList.toggle('gone', ev.live); const d = this.game.profile.data; $('ts-new').classList.toggle('hidden', !!d.trained || this.game.profile.level > 3);
     this.titleEl.classList.remove('hidden');
   }
 
@@ -629,9 +632,11 @@ export class UI {
     if (t === 'settings') this.renderSettings($('menu-settings'));
     if (t === 'lobby') this.openLobby(auto);
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
+    if (t === 'event') renderEvent(this, $('tab-event'));
+    if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `<b>${n}</b><span>${d}</span><i>›</i>`; $('play-event').classList.toggle('off', !eventNow().live); }
     if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
     if (t === 'career') { this.pzAsk = false; renderCareer(this, $('tab-career')); }
-    if (t === 'social' || t === 'account') { this.renderSocial(); if (t === 'social' && this.game.account) this.game.account.loadProfiles(); }
+    if (t === 'social' || t === 'account') { this.renderSocial(); if (t === 'social' && this.game.account) this.game.account.loadProfiles(); if (t === 'social' && this.socTab === 'clan') this.game.clan.fetch(); }
   }
 
   // ---------------- account & friends ----------------
@@ -793,6 +798,7 @@ export class UI {
     }
     if (this.showing('daily')) renderDaily(this, $('tab-daily'));
     if (this.showing('social')) {
+      const clan = this.socTab === 'clan'; for (const b of $('soc-seg').children) b.classList.toggle('selected', (b.dataset.v === 'clan') === clan); $('soc-friends').classList.toggle('gone', clan); $('soc-clan').classList.toggle('gone', !clan); if (clan) renderClan(this, $('soc-clan'));
       setHTML($('fr-requests'), a.incoming.map((r) => `<div class="fr-row req"><b>${esc(r.fromName || 'Player')}</b><button class="primary-btn" data-act="accept" data-id="${esc(r.id)}">Accept</button><button class="ghost-btn" data-act="decline" data-id="${esc(r.id)}">Decline</button></div>`).join(''));
       setHTML($('fr-list'), this.friendRows(false) || `<div class="fr-empty">${a.cloudAvailable ? 'No friends yet. Search for their name to add them.' : a.loaded ? 'Can\'t connect right now. Check your internet and reload.' : 'Loading…'}</div>`);
       renderBoard(this, $('fr-board'));
@@ -888,7 +894,7 @@ export class UI {
     const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = kind === 'vs' && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
 
     // players
-    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(p.presence.n)}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
+    const row = (p) => `<div class="on-p${p.isMe ? ' mine' : ''}"><i class="av">${esc(String(p.presence.n)[0].toUpperCase())}</i><b>${esc(tagged(p.presence.n, p.presence.ct))}</b>${p.isMe ? '<small>you</small>' : ''}${this.skillTag(Number(p.presence.sk ?? -1))}` +
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
