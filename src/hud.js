@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Markers } from './markers.js';
 import { GEAR_NAMES } from './gear.js';
+import { icon, signs, gunShape, gunPic, gunIdOf } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -91,7 +92,7 @@ export class HUD {
     const e = this.gearEls, key = g.frags + '|' + g.tacs + '|' + g.tactical;
     if (key !== this.gearKey) {
       this.gearKey = key;
-      e.frag.innerHTML = `<b>${g.frags}</b> Frag`; e.tac.innerHTML = `<b>${g.tacs}</b> ${GEAR_NAMES[g.tactical]}`;
+      e.frag.innerHTML = `${icon('frag')}<b>${g.frags}</b>`; e.tac.innerHTML = `${icon(g.tactical)}<b>${g.tacs}</b>`; e.tac.title = GEAR_NAMES[g.tactical];
       for (const [el, n] of [[e.frag, g.frags], [e.tac, g.tacs], [e.tf, g.frags], [e.tt, g.tacs]]) el.classList.toggle('none', n <= 0);
       e.tf.dataset.n = g.frags; e.tt.dataset.n = g.tacs; e.tt.classList.toggle('fl', g.tactical === 'flash');
     }
@@ -138,11 +139,11 @@ export class HUD {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, S, S);
     g.save();
-    const corner = 10 * S / 158;
+    const corner = 12 * S / 164;
     g.beginPath();
     g.roundRect(0, 0, S, S, corner);
     g.clip();
-    g.fillStyle = 'rgba(12,17,18,0.72)';
+    g.fillStyle = 'rgba(12,17,18,0.6)';
     g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2);
     g.rotate(player.yaw);
@@ -274,7 +275,8 @@ export class HUD {
     this.lowhp.style.opacity = pct < 60 ? ((60 - pct) / 60).toFixed(2) : '0';
   }
 
-  setAmmo(name, mag, magSize, reserve, mode) {
+  setAmmo(name, mag, magSize, reserve, mode, id) {
+    if (id !== this.gunShown) { this.gunShown = id; this.gunPic ||= $('gun-pic'); this.gunPic.style.setProperty('--gun', `url(${gunPic(id)})`); }
     this.weaponName.textContent = name;
     this.ammoMag.textContent = mag;
     this.ammoMag.classList.toggle('low', mag <= Math.ceil(magSize * 0.25));
@@ -285,7 +287,7 @@ export class HUD {
   setPrompt(text) {
     if (text === this.promptText) return;
     this.promptText = text;
-    this.prompt.textContent = text;
+    this.prompt.innerHTML = signs(text);
     this.prompt.classList.toggle('hidden', !text);
   }
 
@@ -334,7 +336,7 @@ export class HUD {
 
   notify(title, sub = '', dur = 2.6, cls = '') {
     this.bannerTitle.textContent = title; this.game.announcer?.banner(title);
-    this.bannerSub.textContent = sub;
+    this.bannerSub.innerHTML = signs(sub);
     this.banner.className = 'banner show ' + cls;
     this.bannerTimer = dur;
   }
@@ -356,8 +358,8 @@ export class HUD {
     k.className = 'feed-killer';
     k.textContent = killer;
     const w = document.createElement('span');
-    w.className = 'feed-weapon' + (headshot ? ' hs' : '');
-    w.textContent = weapon;
+    w.className = 'feed-weapon'; const gun = gunIdOf(weapon); if (gun) w.innerHTML = gunShape(gun); else w.innerHTML = signs(weapon);
+    if (headshot) w.insertAdjacentHTML('beforeend', icon('headhunter', 'hs'));
     const v = document.createElement('span');
     v.className = 'feed-victim';
     v.textContent = victim;

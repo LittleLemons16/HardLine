@@ -1,4 +1,6 @@
 // Ready-made messages you can send with two taps in an online match.
+import { sign } from './icons.js';
+
 const MATCH = ['Nice shot!', 'Behind you!', 'Enemy ahead', 'Follow me', 'Need help!', 'Cover me', 'Thanks!', 'Good game'], HORDE = ['Come to me!', 'Behind you!', 'Opening a door', 'Fix the windows', 'Need help!', 'Leave one alive', 'Thanks!', 'Good game'];
 const ICONS = { 'Nice shot!': '◎', 'Behind you!': '⟲', 'Enemy ahead': '▲', 'Follow me': '➤', 'Need help!': '✚', 'Cover me': '⛨', 'Thanks!': '♥', 'Good game': '★', 'Come to me!': '➤', 'Opening a door': '▯', 'Fix the windows': '▤', 'Leave one alive': '①' };
 export class QuickChat {
@@ -14,12 +16,12 @@ export class QuickChat {
   }
   // Zombies has its own things to say
   get list() { return this.game.modeId === 'zombies' ? HORDE : MATCH; }
-  fill() { const l = this.list; if (this.shown === l) return; this.shown = l; this.el.innerHTML = l.map((t, i) => `<button data-i="${i}"><i>${ICONS[t]}</i>${t}<kbd>${i + 1}</kbd></button>`).join(''); }
+  fill() { const l = this.list; if (this.shown === l) return; this.shown = l; this.el.innerHTML = l.map((t, i) => `<button data-i="${i}"><i>${sign(ICONS[t])}</i>${t}<kbd>${i + 1}</kbd></button>`).join(''); }
   get usable() { return !!this.game.online; }
   toggle(on) { if (on) this.fill(); this.open = on && this.usable; this.el.classList.toggle('hidden', !this.open); }
   send(i) { this.toggle(false); const t = performance.now(); if (t - this.last < 1200 || !this.list[i]) return; this.last = t; this.game.net.sendChat(this.list[i]); }
   show(name, text, mine) {
-    const d = document.createElement('div'), ic = ICONS[text]; if (mine) d.className = 'mine'; const b = document.createElement('b'); b.textContent = name; d.append(b, text); if (ic) { const i = document.createElement('i'); i.textContent = ic; d.prepend(i); } this.lines.append(d); while (this.lines.children.length > 4) this.lines.firstChild.remove(); if (!mine) this.game.audio.message(); setTimeout(() => { d.style.opacity = 0; }, 5200); setTimeout(() => d.remove(), 5700);
+    const d = document.createElement('div'), ic = ICONS[text]; if (mine) d.className = 'mine'; const b = document.createElement('b'); b.textContent = name; d.append(b, text); if (ic) { const i = document.createElement('i'); i.innerHTML = sign(ic); d.prepend(i); } this.lines.append(d); while (this.lines.children.length > 4) this.lines.firstChild.remove(); if (!mine) this.game.audio.message(); setTimeout(() => { d.style.opacity = 0; }, 5200); setTimeout(() => d.remove(), 5700);
   }
   update(c) { const on = this.usable; if (on !== this.was) { this.was = on; (this.btn ||= document.getElementById('t-chat')).classList.toggle('ready', on); if (!on) this.toggle(false); } if (c.chatPressed && on) this.toggle(!this.open); }
 }

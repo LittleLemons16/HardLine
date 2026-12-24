@@ -2,6 +2,7 @@
 // Pages and upgrades belong to a player, not to a game, so nothing here is shared with the others in a room.
 import { THREE, V, flat, SITE, ROOMS } from './zm_stage.js';
 import { CAMOS } from './weapondata.js';
+import { icon } from './icons.js';
 
 export const PAGES = {
   candlewick: { name: 'Candlewick', by: 'Diary of Ambrose Vane, ringmaster', list: [
@@ -28,10 +29,10 @@ const ORDER = ['candlewick', 'frostholt', 'ravenmoor'], ALL = 15, COINS = { page
 
 // name, what each of the three levels does, and the text for a level
 export const UPGRADES = {
-  purse: ['Deep Pockets', [150, 300, 500], (v) => `Start with ${v} more points`, '◉'], hide: ['Thick Skin', [0.94, 0.88, 0.8], (v) => `Take ${Math.round((1 - v) * 100)}% less damage`, '✚'],
-  ammo: ['Extra Pouches', [1.12, 1.25, 1.4], (v) => `Carry ${Math.round((v - 1) * 100)}% more ammo`, '▮'], hammer: ['Carpenter', [0.82, 0.66, 0.5], (v) => `Board windows ${Math.round((1 / v - 1) * 100)}% faster`, '▤'],
-  hands: ['Field Medic', [0.88, 0.76, 0.62], (v) => `Revive friends ${Math.round((1 / v - 1) * 100)}% faster`, '♥'], luck: ['Regular Customer', [50, 100, 200], (v) => `The mystery crate costs ${v} less`, '?'],
-  long: ['Slow Burn', [3, 6, 10], (v) => `Power-ups last ${v} seconds longer`, '★'], blade: ['Sharp Edge', [1.3, 1.7, 2.2], (v) => `Your knife hits ${Math.round((v - 1) * 100)}% harder`, '⚔']
+  purse: ['Deep Pockets', [150, 300, 500], (v) => `Start with ${v} more points`, 'coin'], hide: ['Thick Skin', [0.94, 0.88, 0.8], (v) => `Take ${Math.round((1 - v) * 100)}% less damage`, 'plate'],
+  ammo: ['Extra Pouches', [1.12, 1.25, 1.4], (v) => `Carry ${Math.round((v - 1) * 100)}% more ammo`, 'bandolier'], hammer: ['Carpenter', [0.82, 0.66, 0.5], (v) => `Board windows ${Math.round((1 / v - 1) * 100)}% faster`, 'hammer'],
+  hands: ['Field Medic', [0.88, 0.76, 0.62], (v) => `Revive friends ${Math.round((1 / v - 1) * 100)}% faster`, 'quickfix'], luck: ['Regular Customer', [50, 100, 200], (v) => `The mystery crate costs ${v} less`, 'box'],
+  long: ['Slow Burn', [3, 6, 10], (v) => `Power-ups last ${v} seconds longer`, 'timer'], blade: ['Sharp Edge', [1.3, 1.7, 2.2], (v) => `Your knife hits ${Math.round((v - 1) * 100)}% harder`, 'knife']
 };
 export const PRICE = [15, 40, 80];
 const lvl = (d, id) => Math.max(0, Math.min(3, (d.zup && d.zup[id]) | 0)), spent = (d) => Object.keys(UPGRADES).reduce((n, id) => n + PRICE.slice(0, lvl(d, id)).reduce((a, b) => a + b, 0), 0);
@@ -90,7 +91,7 @@ export function freed(game) { const d = game.profile.data; d.zfree = { ...(d.zfr
 // ---------------------------------------------------------------- the page in the menu
 export function renderStory(ui, el) {
   const g = ui.game, d = g.profile.data, have = new Set(pagesOf(d)), bank = coins(d), all = have.size >= ALL, open = ui.zmPage;
-  const up = Object.entries(UPGRADES).map(([id, [name, v, say, glyph]]) => { const l = lvl(d, id), full = l > 2, cost = PRICE[l]; return `<div class="zu${full ? ' full' : ''}"><i>${glyph}</i><div><b>${name}</b><span>${say(v[Math.min(2, l)])}</span><em>${[0, 1, 2].map((k) => `<u class="${k < l ? 'on' : ''}"></u>`).join('')}</em></div>${full ? '<strong>Full</strong>' : `<button class="${bank >= cost ? 'primary-btn' : 'ghost-btn'}" data-buy="${id}" ${bank >= cost ? '' : 'disabled'}><s class="coin"></s>${cost}</button>`}</div>`; }).join('');
+  const up = Object.entries(UPGRADES).map(([id, [name, v, say, glyph]]) => { const l = lvl(d, id), full = l > 2, cost = PRICE[l]; return `<div class="zu${full ? ' full' : ''}"><i>${icon(glyph)}</i><div><b>${name}</b><span>${say(v[Math.min(2, l)])}</span><em>${[0, 1, 2].map((k) => `<u class="${k < l ? 'on' : ''}"></u>`).join('')}</em></div>${full ? '<strong>Full</strong>' : `<button class="${bank >= cost ? 'primary-btn' : 'ghost-btn'}" data-buy="${id}" ${bank >= cost ? '' : 'disabled'}><s class="coin"></s>${cost}</button>`}</div>`; }).join('');
   const book = ORDER.map((id) => `<div class="zb"><img src="./maps/${id}.jpg" alt=""><div><h3>${PAGES[id].name}${d.zfree && d.zfree[id] ? '<em>Set free</em>' : ''}</h3><p>${PAGES[id].by}</p><div class="zb-list">${PAGES[id].list.map(([t], i) => { const k = `${id}:${i}`; return have.has(k) ? `<button data-page="${k}" class="${open === k ? 'on' : ''}">${t}</button>` : `<button disabled>Page ${i + 1}</button>`; }).join('')}</div></div></div>`).join(''), cur = open === 'last' ? LAST : open ? PAGES[open.split(':')[0]].list[+open.split(':')[1]] : null;
   const html = `<div class="zs-top panel"><div><h1>Zombies</h1><p>Find the pages hidden in the three maps, and spend grave coins on upgrades that always stay with you.</p></div><div class="zs-coins"><s class="coin"></s><b>${bank.toLocaleString()}</b><span>grave coins</span></div><button id="zs-play" class="primary-btn go">Play Zombies</button></div>
     <div class="cols"><div class="panel"><h2>Upgrades</h2><p class="hint">One coin for every round, two after round 10. ${COINS.boss} for a boss, ${COINS.page} for a page and ${COINS.secret} for a map's secret.</p><div class="zu-list">${up}</div></div>

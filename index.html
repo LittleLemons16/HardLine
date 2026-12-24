@@ -76,6 +76,7 @@
       </div>
 
       <div id="ammo">
+        <i id="gun-pic" class="gun-shape"></i>
         <div class="ammo-row"><b id="ammo-mag">30</b><span id="ammo-reserve">150</span></div>
         <div class="gun-row"><span id="fire-mode">AUTO</span><span id="weapon-name">M4A1</span></div>
         <div class="gear-row"><span id="gear-frag"><b>2</b> Frag</span><span id="gear-tac"><b>2</b> Smoke</span></div>
@@ -142,21 +143,23 @@
     <div id="board" class="hidden"></div>
     <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
     <div id="title-screen" class="screen hidden">
-      <div class="ts-inner">
-        <div class="ts-logo">HARDLINE</div>
-        <nav class="ts-buttons">
-          <button id="ts-single" class="ts-btn"><b>Single Player</b><span>Play against bots</span></button>
-          <button id="ts-ranked" class="ts-btn"><b>Ranked</b><span>Climb from Bronze to Hardline</span></button>
-          <div class="ts-pair"><button id="ts-daily" class="ts-btn"><b>Daily Challenge</b><span>Beat your friends today</span></button><button id="ts-event" class="ts-btn gone"><b>Weekend Event</b></button></div>
-          <div class="ts-pair"><button id="ts-train" class="ts-btn"><b>Training <i id="ts-new" class="badge hidden">Start here</i></b></button><button id="ts-range" class="ts-btn"><b>Shooting Range</b></button></div>
-          <button id="ts-multi" class="ts-btn"><b>Multiplayer</b><span>Play online with friends</span></button>
-          <button id="ts-loadout" class="ts-btn"><b>Loadout</b><span>Guns, attachments, perks</span></button>
-          <button id="ts-friends" class="ts-btn"><b>Friends <i id="ts-badge" class="badge hidden"></i></b><span>Add and join friends</span></button>
-          <button id="ts-settings" class="ts-btn"><b>Settings</b><span>Graphics, controls, audio</span></button>
-          <button id="ts-exit" class="ts-btn dim"><b>Exit</b></button>
-        </nav>
+      <header class="ts-head"><div class="ts-logo">HARDLINE</div><button id="ts-card" class="me ts-card" aria-label="Your account"></button></header>
+      <nav class="ts-nav">
+        <button id="ts-single" class="ts-btn">Single Player</button>
+        <button id="ts-multi" class="ts-btn">Multiplayer</button>
+        <button id="ts-loadout" class="ts-btn">Loadout</button>
+        <button id="ts-friends" class="ts-btn">Friends<i id="ts-badge" class="badge hidden"></i></button>
+        <button id="ts-settings" class="ts-btn">Settings</button>
+        <button id="ts-exit" class="ts-btn dim">Exit</button>
+      </nav>
+      <div class="ts-tiles">
+        <button id="ts-ranked" class="tile"><span class="tile-ic"></span><b>Ranked</b><small></small></button>
+        <button id="ts-zombies" class="tile"><span class="tile-ic"></span><b>Zombies</b><small></small></button>
+        <button id="ts-event" class="tile gone"><span class="tile-ic"></span><b>Weekend event</b><small></small></button>
+        <button id="ts-daily" class="tile"><span class="tile-ic"></span><b>Daily challenge</b><small></small></button>
+        <button id="ts-train" class="tile"><span class="tile-ic"></span><b>Training</b><small>Learn the controls</small><i id="ts-new" class="badge hidden">Start here</i></button>
+        <button id="ts-range" class="tile"><span class="tile-ic"></span><b>Shooting range</b><small>Try any gun</small></button>
       </div>
-      <button id="ts-card" class="me ts-card" aria-label="Your account"></button>
     </div>
 
     <div id="exit-screen" class="screen hidden">
@@ -205,22 +208,25 @@
             </div>
             <div class="panel">
               <h2>Game mode</h2>
-              <div class="seg two" id="opt-mode"></div>
+              <div class="modes" id="opt-mode"></div>
               <p id="mode-desc" class="hint"></p>
               <h3>Bot difficulty</h3>
               <div class="seg" id="opt-difficulty"></div>
               <div id="diff-note" class="diff-note"></div>
               <h3>Team size <span id="team-size-label" class="note"></span></h3>
               <div class="seg" id="opt-team"></div>
-              <h3>Score to win</h3>
-              <div class="seg" id="opt-score"></div>
-              <h3>Wild card</h3>
-              <div class="seg" id="opt-wild"></div>
-              <p id="wild-note" class="hint"></p>
-              <h3>Time of day</h3>
-              <div class="seg" id="opt-time"></div>
-              <h3>Weather</h3>
-              <div class="seg" id="opt-sky"></div>
+              <details id="opt-more" class="more">
+                <summary>More options <span id="more-sum" class="note"></span></summary>
+                <h3>Score to win</h3>
+                <div class="seg" id="opt-score"></div>
+                <h3>Wild card</h3>
+                <div class="chips" id="opt-wild"></div>
+                <p id="wild-note" class="hint"></p>
+                <h3>Time of day</h3>
+                <div class="chips" id="opt-time"></div>
+                <h3>Weather</h3>
+                <div class="chips" id="opt-sky"></div>
+              </details>
             </div>
           </div>
         </section>
@@ -241,14 +247,14 @@
             </div>
           </div>
           <div id="online-lobby" class="hidden">
-            <section id="on-vote" class="panel vote gone"></section>
-            <section id="on-wild" class="panel vote gone"></section>
             <div class="panel room-head">
               <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
               <button id="on-copy" class="primary-btn">Copy invite link</button>
               <div class="field"><input id="on-code2" class="txt code" maxlength="8" placeholder="Other code" autocomplete="off" /><button id="on-join2" class="ghost-btn">Join</button></div>
               <button id="on-leave" class="ghost-btn danger">Leave</button>
             </div>
+            <section id="on-vote" class="panel vote gone"></section>
+            <section id="on-wild" class="panel vote gone"></section>
             <div class="cols">
               <div class="panel">
                 <h2>Players <span id="on-count" class="note"></span><button id="on-team" class="ghost-btn small right">Switch team</button></h2>
@@ -264,10 +270,10 @@
                 <div id="on-cfg" class="on-cfg">
                   <div id="on-mode" class="on-modes"></div>
                   <div id="on-zm" class="on-zm gone"><div id="on-zmap" class="map-cards"></div><p><b>Everyone against the horde.</b> Pick each other up, and see how many rounds you last. Friends can join while you play.</p></div>
-                  <div id="on-vs"><div id="on-gm-box"><div id="on-gm" class="seg two"></div><p id="on-gm-desc" class="hint"></p></div><div id="on-map" class="map-cards small"></div>
+                  <div id="on-vs"><div id="on-gm-box"><div id="on-gm" class="modes"></div><p id="on-gm-desc" class="hint"></p></div><div id="on-map" class="map-cards small"></div>
                   <div id="on-limit-box"><h3>First team to</h3><div id="on-limit" class="seg"></div></div>
-                  <h3>Time of day</h3><div id="on-time" class="seg"></div>
-                  <h3>Weather</h3><div id="on-sky" class="seg"></div>
+                  <h3>Time of day</h3><div id="on-time" class="chips"></div>
+                  <h3>Weather</h3><div id="on-sky" class="chips"></div>
                   <div id="on-bots-box"><h3>Enemy bots</h3><div id="on-bots" class="seg"></div></div>
                   <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div></div>
                 </div>

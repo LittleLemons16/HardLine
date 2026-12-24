@@ -43,6 +43,7 @@ import { Music } from './music.js';
 import { QuickChat } from './quickchat.js';
 import { Rain, lookOf, lookName, sightOf } from './weather.js';
 import { Challenges } from './challenges.js';
+import { MenuScene } from './menuscene.js';
 import { Profile, DEFAULT_PERKS, PERKS, unlockLevel } from './progression.js';
 import { GunLight } from './gunlight.js';
 
@@ -539,6 +540,7 @@ class Game {
   abortLaunch() { this.state = 'menu'; this.special = null; this.training = this.daily = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
 
   startMatch() {
+    if (this.menuScene) this.menuScene.hide();
     if (this.online) { this.training = this.daily = false; this.special = null; }
     this.audio.init();
     const s = this.rules;
@@ -1048,12 +1050,16 @@ class Game {
     else if (this.highlights.on) this.highlights.update(dt);
     else if (this.state === 'menu' || this.state === 'gameover') this.updateMenuCamera(dt);
     // the gunsmith has its own preview renderer; skip the arena behind it
-    if (!(this.ui && this.ui.gunsmith.isOpen)) this.render(); if (this.highlights.on) this.highlights.drawn();
+    if (this.ui && this.ui.gunsmith.isOpen) return;
+    // behind a full page of buttons the picture hardly shows, so it is drawn less often
+    if (this.state === 'menu' && this.ui && !this.ui.menu.classList.contains('hidden')) { if (now - (this.menuDrawn || 0) < 66) return; this.menuDrawn = now; }
+    this.render(); if (this.highlights.on) this.highlights.drawn();
   }
 
   updateMenuCamera(dt) {
     this.menuTime += dt;
     if (this.player.body) this.player.body.group.visible = false;
+    this.menuScene ||= new MenuScene(this); if (this.state === 'menu') { this.effects.update(dt); if (this.menuScene.update(dt)) return; } this.menuScene.hide();
     const a = this.menuTime * 0.06;
     const b = this.map.bounds;
     const x = Math.sin(a) * b.maxX * 0.82, z = Math.cos(a) * b.maxZ * 0.82;
@@ -1136,7 +1142,7 @@ class Game {
     const hud = this.hud, w = this.weapons, p = this.player;
     hud.setHealth(p.health);
     const a = w.getAmmoInfo();
-    hud.setAmmo(a.name, a.mag, a.magSize, a.reserve, a.mode);
+    hud.setAmmo(a.name, a.mag, a.magSize, a.reserve, a.mode, a.id);
     hud.setTimer(this.modes.obj && this.modes.obj.clock !== undefined ? this.modes.obj.clock : this.matchTime);
     hud.setScope(w.scoped && p.alive ? w.scopeType : null);
     hud.setBreath(w.scoped && p.alive && w.scopeType === 'sniper', w.breath);
@@ -1151,7 +1157,7 @@ class Game {
     const c0 = this.controls;
     prompt = this.modes.prompt;
     (this.useBtn ||= document.getElementById('t-use')).classList.toggle('ready', !!((this.modes.obj && this.modes.obj.canUse || this.vehicles.offer || p.ride) && p.alive)); this.hudRide(); const ride = this.vehicles.prompt();
-    if (!this.isTouchUI() && !this.controls.locked && !this.pad.on) prompt = 'CLICK TO CAPTURE MOUSE';
+    if (!this.isTouchUI() && !this.controls.locked && !this.pad.on) prompt = 'Click to play';
     else if (p.alive) {
       if (this.modes.obj && this.modes.obj.prompt) prompt = this.modes.obj.prompt; else if (ride) prompt = ride; else if (this.vehicles.driving) prompt = '';
       else if (w.reloading) prompt = 'RELOADING';

@@ -10,9 +10,10 @@ import { WILD, wildFor } from './wildcards.js';
 import { renderClan, tagged } from './clan.js';
 import { mapPic, myMaps, idOf } from './custommap.js';
 import { Maker } from './maker.js';
-import { renderEvent, eventLine, eventNow } from './event.js';
+import { renderEvent, eventLine, eventNow, eventPic, spanText } from './event.js';
+import { icon, gunPic, at } from './icons.js';
 import { renderStory } from './zm_story.js';
-import { renderRanked, fetchBoard, rankLine, rankResult, emblem, rankRecord } from './ranked.js';
+import { renderRanked, fetchBoard, rankLine, rankResult, rankOf, emblem, rankRecord } from './ranked.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
@@ -140,7 +141,8 @@ export class UI {
     this.on = on;
 
     // title
-    on('ts-single', () => this.showMenu('play'));
+    on('ts-single', () => { const s = this.game.settings; if (s.mode === 'zombies') { s.mode = this.vsMode || 'tdm'; this.game.saveSettings(); this.buildMatchOptions(); } this.showMenu('play'); });
+    on('ts-zombies', () => { this.showMenu('play', false); this.playZombies(); });
     on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('zm-story', () => this.setTab('story')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
@@ -268,7 +270,7 @@ export class UI {
   // Zombies has its own map and rules, so most of the match options go away.
   aloneMode(on) {
     for (const id of ['opt-score', 'opt-wild', 'wild-note', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
-    $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
+    $('opt-more').classList.toggle('gone', on); $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
   }
   zombieOptions(m, pick) {
     const s = this.game.settings, n = Math.min(4, s.teamSize), best = this.game.profile.data.zmBest || 0; $('mode-desc').textContent = m.desc; $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot teammate${n > 2 ? 's' : ''}` : 'on your own';
@@ -285,8 +287,8 @@ export class UI {
     wrap.innerHTML = PERK_TIERS.map((tier, ti) => `<div class="perk-tier"><div class="perk-tier-name">${tier.sub}</div><div class="perk-row">` +
       Object.entries(PERKS).filter(([, p]) => p.tier === ti).map(([id, p]) => {
         const locked = !pr.isUnlocked('perk', id);
-        return `<button class="perk-btn${s.perks[ti] === id ? ' selected' : ''}${locked ? ' locked' : ''}" data-perk="${id}"><span class="pi">${p.icon}</span><span class="pn">${p.name}</span>${locked ? `<span class="lv">🔒 Level ${p.level}</span>` : ''}</button>`;
-      }).join('') + '</div></div>').join('') + `<div class="perk-tier"><div class="perk-tier-name">Special grenade</div><div class="perk-row">${Object.entries(TACTICALS).map(([id, n]) => `<button class="perk-btn tac-btn${(s.tactical || 'smoke') === id ? ' selected' : ''}" data-tac="${id}"><span class="pi">${id === 'smoke' ? '☁' : '✦'}</span><span class="pn">${n}</span></button>`).join('')}</div></div>` + '<div class="perk-desc"></div>';
+        return `<button class="perk-btn${s.perks[ti] === id ? ' selected' : ''}${locked ? ' locked' : ''}" data-perk="${id}"><span class="pi">${icon(id)}</span><span class="pn">${p.name}</span>${locked ? `<span class="lv">${icon('lock')}Level ${p.level}</span>` : ''}</button>`;
+      }).join('') + '</div></div>').join('') + `<div class="perk-tier"><div class="perk-tier-name">Special grenade</div><div class="perk-row">${Object.entries(TACTICALS).map(([id, n]) => `<button class="perk-btn tac-btn${(s.tactical || 'smoke') === id ? ' selected' : ''}" data-tac="${id}"><span class="pi">${icon(id)}</span><span class="pn">${n}</span></button>`).join('')}</div></div>` + '<div class="perk-desc"></div>';
     wrap.querySelectorAll('.tac-btn').forEach((b) => b.addEventListener('click', () => { this.click(); s.tactical = b.dataset.tac; g.saveSettings(); this.renderPerks(); wrap.querySelector('.perk-desc').innerHTML = s.tactical === 'smoke' ? '<b>Smoke:</b> A thick cloud that enemies cannot see through.' : '<b>Flash:</b> Blinds everyone who is looking. That includes you!'; }));
     const desc = wrap.querySelector('.perk-desc');
     const show = (id) => { desc.innerHTML = id ? `<b>${PERKS[id].name}:</b> ${PERKS[id].desc}` : '<span class="note">Tap a perk to see what it does. You can use one from each row.</span>'; };
@@ -368,8 +370,19 @@ export class UI {
     if (build.camo !== 'none') parts.push(CAMOS[build.camo].name + ' camo');
     const keys = [['damage', 'Damage'], ['rate', 'Fire rate'], ['range', 'Range'], ['control', 'Control'], ['mobility', 'Mobility'], ['handling', 'Handling']];
     const bars = keys.map(([k, label]) => `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${Math.round(d.stats[k] * 100)}%"></i></div></div>`).join('');
-    el.innerHTML = `<div class="lc-top"><span class="lc-name">${g.name}</span><span class="lc-type">${g.type}</span><span class="lc-go">Change ›</span></div>
-      <div class="lc-att">${parts.length ? parts.join(' · ') : 'No attachments yet'}</div><div class="stats">${bars}</div>`;
+    const key = JSON.stringify(build), pics = this.gunShots ||= new Map();
+    el.innerHTML = `<div class="lc-top"><span class="lc-name">${g.name}</span><span class="lc-type">${g.type}</span><span class="lc-go">Customize</span></div>
+      <div class="lc-pic"><img alt="" src="${pics.get(key) || gunPic(build.id)}"></div>
+      <div class="lc-att">${parts.length ? parts.map((p) => `<i>${p}</i>`).join('') : '<span>No attachments yet</span>'}</div><div class="stats">${bars}</div>`;
+    el.dataset.build = pics.has(key) || !parts.length ? '' : key; if (this.showing('loadout')) this.gunPictures();
+  }
+
+  // Guns with attachments or a camo get their own picture, made once each.
+  gunPictures() {
+    clearTimeout(this.picWait); this.picWait = setTimeout(() => {
+      if (!this.showing('loadout') || this.gunsmith.isOpen) return; for (const id of ['loadout-primary', 'loadout-secondary']) { const el = $(id), key = el.dataset.build; if (!key) continue; el.dataset.build = '';
+        try { const pic = this.gunsmith.shot(JSON.parse(key)); this.gunShots.set(key, pic); el.querySelector('.lc-pic img').src = pic; } catch (e) { console.warn('gun picture', e); } }
+    }, 120);
   }
 
   // ---------------- single player setup ----------------
@@ -385,19 +398,19 @@ export class UI {
       this.seg($('opt-wild'), cards, wild, pick('wild')); $('wild-note').textContent = wild === 'luck' ? 'A different silly rule every match.' : wild === 'none' ? 'Add one silly rule to the match.' : WILD[wild].desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
       $('play-sum').innerHTML = `<b>${esc(MAPS[s.map].name)}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${wild === 'none' ? '' : ` · <em class="wc">${wild === 'luck' ? 'Surprise card' : WILD[wild].name}</em>`}${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
-      this.diffNote($('diff-note'), s.difficulty);
+      this.diffNote($('diff-note'), s.difficulty); const sky = lookName(lookOf(s.time, s.sky)); $('more-sum').textContent = [m.aims || m.limits ? '' : `first to ${s.scoreLimit}`, wild === 'none' ? '' : wild === 'luck' ? 'surprise card' : WILD[wild].name, sky].filter(Boolean).join(', ');
       this.seg($('opt-time'), TIMES, s.time, pick('time')); this.seg($('opt-sky'), SKIES, s.sky, pick('sky'));
       const sizes = sizesFor(s.map);
       this.seg($('opt-team'), sizes.map((k) => [k, `${k}v${k}`]), n, pick('teamSize', true));
       $('opt-team').classList.toggle('many', sizes.length > 6);
     };
-    this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, MODES[id].name]), s.mode, pick('mode'));
+    this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), s.mode, (v) => { if (v !== 'zombies') this.vsMode = v; pick('mode')(v); });
     this.seg($('opt-difficulty'), this.diffOptions(), s.difficulty, pick('difficulty'));
 
     setHTML($('opt-map'), MAP_ORDER.map((id) => {
       const locked = !g.profile.isUnlocked('map', id);
-      return mapCard(id, locked ? 'locked' : '', locked ? '🔒 Level ' + unlockLevel('map', id) : MAPS[id].desc);
-    }).join('') + this.ownMaps().map((id) => mapCard(id, 'own', 'Your map')).join('') + '<button class="map-card make" data-maker="1"><span><b>Map maker</b><small>Build your own</small></span></button>');
+      return mapCard(id, locked ? 'locked' : '', locked ? icon('lock') + 'Level ' + unlockLevel('map', id) : MAPS[id].desc);
+    }).join('') + this.ownMaps().map((id) => mapCard(id, 'own', 'Your map')).join('') + `<button class="map-card make" data-maker="1">${icon('edit')}<span><b>Map maker</b><small>Build your own</small></span></button>`);
     $('opt-map').querySelector('[data-maker]').onclick = () => { this.click(); this.setTab('maker'); };
     this.choices($('opt-map'), s.map, pick('map'));
     summary();
@@ -417,7 +430,7 @@ export class UI {
     for (const g of groups) {
       const b = document.createElement('button');
       b.className = 'set-tab' + (g === this.group ? ' on' : '');
-      b.textContent = g;
+      b.innerHTML = `${icon(g)}<span>${g}</span>`;
       b.addEventListener('click', () => {
         this.click();
         const at = bar.scrollLeft;
@@ -483,8 +496,8 @@ export class UI {
       ctl.innerHTML = `<input type="range" min="${item.min}" max="${item.max}" step="${item.step}"><span class="set-val"></span>`;
       const input = ctl.firstChild, val = ctl.lastChild;
       input.value = s[item.key];
-      val.textContent = item.fmt(s[item.key]);
-      input.addEventListener('input', () => { val.textContent = item.fmt(+input.value); if (!item.onRelease) change(+input.value); });
+      val.textContent = item.fmt(s[item.key]); const fill = () => input.style.setProperty('--v', ((input.value - item.min) / (item.max - item.min)) * 100 + '%'); fill();
+      input.addEventListener('input', () => { fill(); val.textContent = item.fmt(+input.value); if (!item.onRelease) change(+input.value); });
       if (item.onRelease) input.addEventListener('change', () => change(+input.value));
     } else if (item.type === 'toggle') {
       ctl.innerHTML = '<input type="checkbox" class="switch">';
@@ -630,8 +643,15 @@ export class UI {
 
   showTitle() {
     this.hideAll();
-    this.updateChip(); const ev = eventNow(); $('ts-event').classList.toggle('gone', !ev.live); $('ts-daily').lastChild.classList.toggle('gone', ev.live); const d = this.game.profile.data; $('ts-new').classList.toggle('hidden', !!d.trained || this.game.profile.level > 3);
+    this.updateChip(); const ev = eventNow(); $('ts-event').classList.toggle('gone', !ev.live); this.titleTiles(ev); const d = this.game.profile.data; $('ts-new').classList.toggle('hidden', !!d.trained || this.game.profile.level > 3);
     this.titleEl.classList.remove('hidden');
+  }
+
+  titleTiles(ev) {
+    const d = this.game.profile.data, day = dailyPlan(), s = this.game.settings, set = (id, ic, text, pic) => { const el = $('ts-' + id); setHTML(el.querySelector('.tile-ic'), ic); el.querySelector('small').textContent = text; if (pic) el.style.setProperty('--pic', `url(${at(pic)})`); };
+    set('ranked', emblem(rankRecord(d).p, 34), rankOf(rankRecord(d).p)); set('zombies', icon('zombies'), d.zmBest ? `Best: round ${d.zmBest}` : 'How long can you last?', `maps/${ZMAPS[s.zmap] ? s.zmap : 'ravenmoor'}.jpg`);
+    if (ev.live) set('event', icon('event'), `${ev.name}, ${spanText(ev.left)} left`, eventPic(ev)); set('daily', icon('daily'), `${GUNS[day.gun].name} on ${MAPS[day.map].name}`, `maps/${day.map}.jpg`);
+    set('train', icon('How to play'), 'Learn the controls', 'maps/outpost.jpg'); set('range', icon('range'), 'Try any gun', 'maps/killhouse.jpg');
   }
 
   // With no tab given (after a match) it returns to the lobby you are in, or the tab you left.
@@ -655,9 +675,9 @@ export class UI {
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
     if (t === 'maker') this.maker.render($('tab-maker'));
     if (t === 'story') renderStory(this, $('tab-story')); if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
-    if (t === 'play') { const [n, d] = rankLine(this.game.profile.data); $('play-ranked').innerHTML = `${emblem(rankRecord(this.game.profile.data).p, 40)}<b>${n}</b><span>${d}</span><i>›</i>`; }
-    if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `<b>${n}</b><span>${d}</span><i>›</i>`; $('play-event').classList.toggle('off', !eventNow().live); }
-    if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
+    if (t === 'play') { const [n, d] = rankLine(this.game.profile.data); $('play-ranked').innerHTML = `${emblem(rankRecord(this.game.profile.data).p, 38)}<b>${n}</b><span>${d}</span>`; }
+    if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `${icon('event')}<b>${n}</b><span>${d}</span>`; $('play-event').classList.toggle('off', !eventNow().live); }
+    if (t === 'play') $('play-daily').innerHTML = `${icon('daily')}<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span>`; if (t === 'loadout') this.gunPictures();
     if (t === 'career') { this.pzAsk = false; renderCareer(this, $('tab-career')); }
     if (t === 'social' || t === 'account') { this.renderSocial(); if (t === 'social' && this.game.account) this.game.account.loadProfiles(); if (t === 'social' && this.socTab === 'clan') this.game.clan.fetch(); }
   }
@@ -869,7 +889,7 @@ export class UI {
   // Everyone in the room can vote for the next match's wild card.
   wildVote() {
     const net = this.game.net, h = net.host(), gm = (h && h.presence.gm) || 'tdm', c = net.wildCount(), me = net.me(), mine = (me && me.presence.wv) || '', top = net.wildPick();
-    return `<h2>Wild card <span class="note">${mine ? 'tap again to take your vote back' : 'everyone can vote'}</span></h2><div class="wild-row">${wildFor(gm).map((id) => `<button class="wild-card${id === mine ? ' selected' : ''}${top.includes(id) && c[id] ? ' top' : ''}" data-card="${id}" title="${WILD[id].desc}"><i>${WILD[id].icon}</i><b>${WILD[id].name}</b><em>${c[id] ? `${c[id]} vote${c[id] > 1 ? 's' : ''}` : ''}</em></button>`).join('')}</div>${mine ? `<p class="hint">${WILD[mine].desc}</p>` : ''}`;
+    return `<h2>Wild card <span class="note">${mine ? 'tap again to take your vote back' : 'everyone can vote'}</span></h2><div class="wild-row">${wildFor(gm).map((id) => `<button class="wild-card${id === mine ? ' selected' : ''}${top.includes(id) && c[id] ? ' top' : ''}" data-card="${id}" title="${WILD[id].desc}"><i>${icon(WILD[id].icon)}</i><b>${WILD[id].name}</b><em>${c[id] ? `${c[id]} vote${c[id] > 1 ? 's' : ''}` : ''}</em></button>`).join('')}</div>${mine ? `<p class="hint">${WILD[mine].desc}</p>` : ''}`;
   }
 
   playerName() {
@@ -924,7 +944,7 @@ export class UI {
       const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots || zm ? 4 : 3) - list.length));
       return `<div class="on-team t${side}"><h4>${zm ? 'Survivors' : bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
     };
-    setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">☠</i><b>Grows with your team</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
+    setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">${icon('skull')}</i><b>Grows with your team</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
     $('on-count').textContent = people.length === 1 ? 'just you so far' : people.length + ' here';
     $('on-team').classList.toggle('hidden', bots > 0 || zm);
 
@@ -936,7 +956,7 @@ export class UI {
       const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', ...c }));
       setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
       $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0 } : { gm: '', bots: v === 'co' ? bots || 6 : 0 }); }; });
-      $('on-gm-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, MODES[id].name]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
+      $('on-gm-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
       setHTML($('on-zmap'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('on-zmap'), zmId, (v) => set({ gm: ZMAPS[v] }));
       $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co');
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));

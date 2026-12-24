@@ -4,6 +4,7 @@ import { plan, record, board, msLeft, MEDALS, MEDAL_XP } from './daily.js';
 import { WILD } from './wildcards.js';
 import { renderClips } from './highlights.js';
 import { MAP_NAMES } from './mapinfo.js';
+import { at } from './icons.js';
 import { MAX_LEVEL, MAX_PRESTIGE, rankName, prestigeBadge, favouriteGun, kdOf } from './progression.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +33,7 @@ const BOARDS = { xp: ['Level', (p) => (p.prestige || 0) * 1e3 + (p.level || 0), 
 // Today's challenge: what it is, what it takes, how you did, and how your friends did.
 export function renderDaily(ui, el) {
   const g = ui.game, p = plan(), r = record(g.profile), rows = board(g), left_ = msLeft(), h = Math.floor(left_ / 36e5), m = Math.floor((left_ % 36e5) / 6e4), a = g.account;
-  const html = `<div class="dc panel" style="--pic:url(maps/${p.map}.jpg)"><div class="dc-main"><span class="dc-day">Daily challenge <em>new one in ${h ? `${h} h ` : ''}${m} min</em></span><h1>${p.text}</h1>
+  const html = `<div class="dc panel" style="--pic:url(${at(`maps/${p.map}.jpg`)})"><div class="dc-main"><span class="dc-day">Daily challenge <em>new one in ${h ? `${h} h ` : ''}${m} min</em></span><h1>${p.text}</h1>
       <div class="dc-kit"><span><small>Gun</small><b>${GUNS[p.gun].name}</b></span><span><small>Map</small><b>${MAP_NAMES[p.map]}</b></span>${p.wild !== 'none' ? `<span class="wc"><small>Wild card</small><b>${WILD[p.wild].name}</b></span>` : ''}</div>
       <p>Everyone gets the same today: no perks, no attachments, five bots. Try as often as you like, your best run counts.</p><button id="dc-go" class="primary-btn go">${r.tries ? 'Try again' : 'Play'}</button></div></div>
     <div class="cols"><div class="panel"><h2>Medals</h2><div class="dc-medals">${p.marks.map((n, i) => `<div class="m${i + 1}${r.medal > i ? ' got' : ''}"><i></i><b>${MEDALS[i + 1]}</b><span>${num(n)} ${p.unit}</span><em>${r.medal > i ? 'Earned' : `+${MEDAL_XP[i + 1].toLocaleString()} XP`}</em></div>`).join('')}</div>

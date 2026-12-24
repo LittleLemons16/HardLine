@@ -34,6 +34,9 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 | `src/physics.js` | AABB + ramp colliders, character movement with step-up, ray casts, line of sight |
 | `src/effects.js` | Pooled tracers, GPU particles, decals, flash light |
 | `src/hud.js`, `src/ui.js` | HUD, minimap/UAV, killfeed, damage numbers; menus and settings |
+| `src/menuscene.js` | The soldier with your gun who stands in the current map behind the menus |
+| `src/icons.js` | Every line icon in the menus and the HUD, and the gun pictures in `public/guns` |
+| `tools/gun-pictures.cjs` | Makes `public/guns/*.webp` again after a gun changes (needs the dev server on port 5174 and Playwright) |
 
 ## Match setup
 

@@ -3,6 +3,7 @@ import { MODES } from './modes.js';
 import { WILD } from './wildcards.js';
 import { MAP_INFO, ZMAPS } from './mapinfo.js';
 import { CAMOS } from './weapondata.js';
+import { at } from './icons.js';
 
 const WEEK = 6048e5, OPEN = 2592e5, FIRST = Date.UTC(2026, 0, 2, 12);
 const LIST = [
@@ -35,9 +36,10 @@ export function eventKill(game) {
 }
 
 const swatch = (id) => { const c = CAMOS[id].colors; return `linear-gradient(135deg, ${c.map((x, i) => `${x} ${(i / c.length) * 100}%, ${x} ${((i + 1) / c.length) * 100}%`).join(', ')})`; };
+export const eventPic = (e) => at(`maps/${{ line: 'oldtown', tdm: 'resort', hardpoint: 'city', gungame: 'killhouse', kc: 'dock', snipers: 'whiteout' }[e.mode]}.jpg`);
 export function renderEvent(ui, el) {
   const g = ui.game, e = eventNow(), r = eventRecord(g.profile.data, e), card = WILD[e.wild], own = (g.profile.data.evc || []).filter((id) => EVENT_CAMOS[id]);
-  const html = `<div class="dc ev panel" style="--pic:url(maps/${{ line: 'oldtown', tdm: 'resort', hardpoint: 'city', gungame: 'killhouse', kc: 'dock', snipers: 'whiteout' }[e.mode]}.jpg)"><div class="dc-main"><span class="dc-day">Weekend event <em>${e.live ? `ends in ${spanText(e.left)}` : `starts in ${spanText(e.left)}`}</em></span><h1>${e.name}</h1>
+  const html = `<div class="dc ev panel" style="--pic:url(${eventPic(e)})"><div class="dc-main"><span class="dc-day">Weekend event <em>${e.live ? `ends in ${spanText(e.left)}` : `starts in ${spanText(e.left)}`}</em></span><h1>${e.name}</h1>
       <div class="dc-kit"><span><small>Mode</small><b>${MODES[e.mode].name}</b></span><span class="wc"><small>Wild card</small><b>${card.name}</b></span></div><p>${e.text} A new map every match. ${e.live ? 'Online rooms with the same mode and card count too.' : 'Every event runs from Friday to Monday.'}</p>
       <button id="ev-go" class="primary-btn go" ${e.live ? '' : 'disabled'}>${e.live ? 'Play' : 'Opens soon'}</button></div></div>
     <div class="cols"><div class="panel"><h2>Goals <span class="note">${r.n} kill${r.n === 1 ? '' : 's'} so far</span></h2>${EVENT_GOALS.map(([n, xp, camo]) => `<div class="ev-goal${r.n >= n ? ' got' : ''}">${camo ? `<i style="background:${swatch(e.camo)}"></i>` : `<i class="x">XP</i>`}<div><b>${camo ? `${CAMOS[e.camo].name} camo` : `+${xp.toLocaleString()} XP`}</b><div class="xp"><i style="width:${Math.min(100, (r.n / n) * 100)}%"></i></div></div><span>${r.n >= n ? 'Done' : `${r.n} of ${n}`}</span></div>`).join('')}</div>

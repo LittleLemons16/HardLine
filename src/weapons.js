@@ -902,6 +902,6 @@ export class WeaponManager {
 
   getAmmoInfo() {
     const s = this.slot;
-    return { name: s.def.name, mag: s.mag, magSize: s.def.mag, reserve: s.reserve, mode: s.def.mode };
+    return { id: s.id, name: s.def.name, mag: s.mag, magSize: s.def.mag, reserve: s.reserve, mode: s.def.mode };
   }
 }

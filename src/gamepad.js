@@ -118,8 +118,8 @@ export class Gamepads {
   get screen() { return SCREENS.map($).find((e) => e && !e.classList.contains('hidden')); }
   options() {
     const root = this.screen; if (!root) return []; const extra = ['invite-toast', 'update-banner'].map($).filter((e) => e && !e.classList.contains('hidden')), out = [];
-    for (const r of [root, ...extra]) for (const el of [...(r.tagName === 'BUTTON' ? [r] : []), ...r.querySelectorAll('button, input, select, [data-val]')]) {
-      if (el.disabled || el.classList.contains('gone')) continue; const q = el.getBoundingClientRect(); if (q.width < 4 || q.height < 4 || getComputedStyle(el).visibility === 'hidden') continue; out.push({ el, x: q.left + q.width / 2, y: q.top + q.height / 2, q });
+    for (const r of [root, ...extra]) for (const el of [...(r.tagName === 'BUTTON' ? [r] : []), ...r.querySelectorAll('button, input, select, summary, [data-val]')]) {
+      if (el.disabled || el.classList.contains('gone') || (el.tagName !== 'SUMMARY' && el.closest('details:not([open])'))) continue; const q = el.getBoundingClientRect(); if (q.width < 4 || q.height < 4 || getComputedStyle(el).visibility === 'hidden') continue; out.push({ el, x: q.left + q.width / 2, y: q.top + q.height / 2, q });
     }
     return out;
   }

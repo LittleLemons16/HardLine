@@ -1,16 +1,17 @@
 // Wild cards: one silly rule on top of any mode. Alone you pick it, in a room everybody votes for it.
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
+import { icon } from './icons.js';
 
 export const WILD = {
-  none: { name: 'Normal rules', icon: '–', desc: 'No surprises.' },
-  moon: { name: 'Low Gravity', icon: '☾', desc: 'Jump over cars and float back down.', g: 5.2 },
-  heads: { name: 'Giant Heads', icon: '☻', desc: 'Every head is huge and easy to hit.', head: 2.4 },
-  glass: { name: 'One Shot', icon: '✛', desc: 'Any hit drops you. Any hit drops them.' },
-  boom: { name: 'Explosive Bullets', icon: '✸', desc: 'Every bullet goes off where it lands.' },
-  turbo: { name: 'Turbo', icon: '»', desc: 'Everyone runs, shoots and reloads much faster.', speed: 1.4 },
-  grab: { name: 'Grab Bag', icon: '?', desc: 'Every kill puts a random gun in your hands.' },
-  sharp: { name: 'Headshots Only', icon: '◉', desc: 'Body shots barely hurt. Aim high.' }
+  none: { name: 'Normal rules', icon: 'none', desc: 'No surprises.' },
+  moon: { name: 'Low Gravity', icon: 'moon', desc: 'Jump over cars and float back down.', g: 5.2 },
+  heads: { name: 'Giant Heads', icon: 'head', desc: 'Every head is huge and easy to hit.', head: 2.4 },
+  glass: { name: 'One Shot', icon: 'Crosshair', desc: 'Any hit drops you. Any hit drops them.' },
+  boom: { name: 'Explosive Bullets', icon: 'burst', desc: 'Every bullet goes off where it lands.' },
+  turbo: { name: 'Turbo', icon: 'marathon', desc: 'Everyone runs, shoots and reloads much faster.', speed: 1.4 },
+  grab: { name: 'Grab Bag', icon: 'dice', desc: 'Every kill puts a random gun in your hands.' },
+  sharp: { name: 'Headshots Only', icon: 'headhunter', desc: 'Body shots barely hurt. Aim high.' }
 };
 export const WILD_IDS = Object.keys(WILD);
 const RELOADS = ['reload', 'reloadEmpty', 'reloadStart', 'reloadPer', 'reloadEnd'], NO = { gungame: ['grab'] }; // cards that would break a mode
@@ -25,7 +26,7 @@ export class WildCard {
   set(id, mode) {
     const g = this.game; this.id = WILD[id] && wildFits(mode, id) ? id : 'none'; this.popAt = -9; const c = this.card, tag = document.getElementById('wild-tag');
     g.physics.gravity = c.g || 18; this.head = c.head || 1; this.speed = c.speed || 1; this.glass = this.id === 'glass'; this.boom = this.id === 'boom'; this.sharp = this.id === 'sharp';
-    tag.textContent = this.on ? `${c.icon} ${c.name}` : ''; tag.classList.toggle('hidden', !this.on);
+    tag.innerHTML = this.on ? icon(c.icon) + c.name : ''; tag.classList.toggle('hidden', !this.on);
   }
   // your own guns
   tune(d) {

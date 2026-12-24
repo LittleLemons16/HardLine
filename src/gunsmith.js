@@ -9,6 +9,7 @@ import {
 } from './weapondata.js';
 import { buildGunModel, disposeGunModel } from './gunmodel.js';
 import { FrameLimiter } from './graphics.js';
+import { gunPic, icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const clone = (b) => ({ id: b.id, att: { ...b.att }, camo: b.camo });
@@ -125,9 +126,9 @@ export class Gunsmith {
     const n = attachmentCount(this.build);
     const lvl = this.game.profile.level;
     if (this.previewGun) {
-      $('arm-count').textContent = `🔒 Preview · unlocks at level ${unlockLevel('gun', this.build.id)} (you are ${lvl})`;
+      $('arm-count').textContent = `Preview · unlocks at level ${unlockLevel('gun', this.build.id)} (you are ${lvl})`;
     } else if (this.previewBuild) {
-      $('arm-count').textContent = `🔒 Preview · ${this.note}`;
+      $('arm-count').textContent = `Preview · ${this.note}`;
     } else {
       $('arm-count').textContent = `${n} of ${MAX_ATTACHMENTS} attachments`;
     }
@@ -158,7 +159,7 @@ export class Gunsmith {
       const locked = !this.game.profile.isUnlocked('gun', id);
       b.className = 'arm-gun' + (id === this.build.id ? (this.previewGun ? ' selected previewing' : ' selected') : '') + (locked ? ' locked' : '');
       const n = attachmentCount(this.game.getBuild(id));
-      b.innerHTML = `<b>${g.name}</b>${locked ? `<span class="lock">🔒 Level ${unlockLevel('gun', id)}</span>` : `<span>${d.mag} rounds · ${d.mode.toLowerCase()}</span>`}${n && !locked ? `<em>${n} on</em>` : ''}`;
+      b.innerHTML = `<img src="${gunPic(id)}" alt="" loading="lazy"><b>${g.name}</b>${locked ? `<span class="lock">${icon('lock')} Level ${unlockLevel('gun', id)}</span>` : `<span>${d.mag} rounds · ${d.mode.toLowerCase()}</span>`}${n && !locked ? `<em>${n} on</em>` : ''}`;
       b.addEventListener('click', () => this.selectGun(id));
       wrap.appendChild(b);
     }
@@ -188,11 +189,11 @@ export class Gunsmith {
 
   lockTag(need) {
     const have = this.game.profile.gunKills(this.build.id);
-    return `<span class="lock">🔒 ${this.killsLeft(need)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`;
+    return `<span class="lock">${icon('lock')} ${this.killsLeft(need)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`;
   }
 
   camoLeft(id) { if (CAMOS[id].event) return (CAMOS[id].way ?? 'Weekend event: ') + CAMOS[id].event; const [have, need, what] = this.game.profile.camoNeed(id, this.build.id); return `${Math.min(have, need)} / ${need} ${what}`; }
-  camoTag(id) { if (CAMOS[id].event) return `<span class="lock">🔒 ${this.camoLeft(id)}</span>`; const [have, need] = this.game.profile.camoNeed(id, this.build.id); return `<span class="lock">🔒 ${this.camoLeft(id)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`; }
+  camoTag(id) { if (CAMOS[id].event) return `<span class="lock">${icon('lock')} ${this.camoLeft(id)}</span>`; const [have, need] = this.game.profile.camoNeed(id, this.build.id); return `<span class="lock">${icon('lock')} ${this.camoLeft(id)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`; }
 
   renderOptions() {
     const wrap = $('arm-options');
@@ -335,6 +336,13 @@ export class Gunsmith {
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     this.resizePreview();
+  }
+
+  // A side-on picture of one build with its attachments and camo, for the loadout page.
+  shot(build, w = 720, h = 300) {
+    this.initPreview(); const r = this.renderer, was = this.build, wasP = this.previewBuild, ratio = r.getPixelRatio(); this.build = build; this.previewBuild = null; this.rebuildModel();
+    r.setPixelRatio(1); r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.frameModel(); this.camera.position.z *= 1.04; this.pivot.rotation.set(0.05, -Math.PI / 2 + 0.16, 0); r.render(this.scene, this.camera);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(r.domElement, 0, 0); this.build = was; this.previewBuild = wasP; r.setPixelRatio(ratio); return c.toDataURL('image/webp', 0.9);
   }
 
   resizePreview() {
