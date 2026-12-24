@@ -11,10 +11,13 @@ import { renderClan, tagged } from './clan.js';
 import { mapPic, myMaps, idOf } from './custommap.js';
 import { Maker } from './maker.js';
 import { renderEvent, eventLine, eventNow } from './event.js';
+import { renderStory } from './zm_story.js';
 import { renderRanked, fetchBoard, rankLine, rankResult, emblem, rankRecord } from './ranked.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
+import { LAYOUTS } from './gamepad.js';
+import { teamTable, zombieTable } from './board.js';
 import { Gunsmith } from './gunsmith.js';
 import { usePreset, isGfx } from './graphics.js';
 import { PARTS, PRESETS, SLOTS as HUD_SLOTS, slotName, resolveLayout, layoutPreview } from './hudlayout.js';
@@ -80,8 +83,12 @@ const SETTINGS_SCHEMA = [
   { group: 'Controls', key: 'toggleSprint', label: 'Press once to sprint', type: 'toggle', note: 'Off: hold Shift.' },
   { group: 'Controls', key: 'autoTac', label: 'Always use the fastest sprint', type: 'toggle' },
   { group: 'Controller', key: 'padSens', label: 'Controller sensitivity', type: 'range', min: 1, max: 10, step: 0.5, fmt: num1 },
+  { group: 'Controller', key: 'padAds', label: 'Sensitivity while aiming', type: 'range', min: 0.3, max: 1.5, step: 0.05, fmt: pct },
+  { group: 'Controller', key: 'padAssist', label: 'Aim help', type: 'seg', options: [['off', 'Off'], ['slow', 'Slow down'], ['full', 'Follow']], note: 'Slow down: turning is slower on an enemy. Follow: your aim also moves along with them a little.' },
+  { group: 'Controller', key: 'padLayout', label: 'Buttons', type: 'select', options: Object.entries(LAYOUTS).map(([id, l]) => [id, l.name]) },
+  { group: 'Controller', key: 'padSwap', label: 'Swap sticks', type: 'toggle', note: 'Move with the right stick and look with the left.' },
+  { group: 'Controller', key: 'padDead', label: 'Dead zone', type: 'range', min: 0.04, max: 0.35, step: 0.01, fmt: pct, note: 'Raise it if your view moves by itself.' },
   { group: 'Controller', key: 'padInvert', label: 'Invert up and down', type: 'toggle' },
-  { group: 'Controller', key: 'padAssist', label: 'Aim help', type: 'toggle', note: 'Turning slows down when your crosshair is on an enemy.' },
   { group: 'Controller', key: 'padRumble', label: 'Vibration', type: 'toggle' },
   { group: 'Touch', type: 'layouts' },
   { group: 'Touch', type: 'button', action: 'hudEditor', label: 'Make your own', note: 'Move, resize or hide any button, starting from the layout you picked.' },
@@ -134,7 +141,7 @@ export class UI {
 
     // title
     on('ts-single', () => this.showMenu('play'));
-    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
+    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('zm-story', () => this.setTab('story')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
     on('btn-guns', () => this.gunsmith.open(0));
@@ -426,6 +433,12 @@ export class UI {
       return;
     }
     for (const item of SETTINGS_SCHEMA) if (item.group === this.group) body.appendChild(this.settingRow(item, s, container));
+    if (this.group === 'Controller') this.padChart(body);
+  }
+  // which button does what, with the layout you picked
+  padChart(body) {
+    let el = body.querySelector('.pad-chart'); if (!el) { el = document.createElement('div'); el.className = 'pad-chart'; body.appendChild(el); }
+    el.innerHTML = this.game.pad.chart().map(([b, t]) => `<div><kbd>${b}</kbd><span>${t}</span></div>`).join('');
   }
 
   // Cards with a picture of each ready-made layout, then the player's own ones.
@@ -444,7 +457,7 @@ export class UI {
     row.className = 'set-row';
     row.innerHTML = `<span class="set-label">${item.label}${item.note ? `<small>${item.note}</small>` : ''}</span><span class="set-ctl"></span>`;
     const ctl = row.lastChild;
-    const change = (v) => {
+    const body = () => container.querySelector('.set-body'), change = (v) => {
       if (item.key === 'touchAdsHold') v = v === 'true';
       s[item.key] = v;
       if (item.key === 'gfxPreset') { s.gfxEase = s.gfxLite = 0; this.game.autoTune.stuck = false; this.game.autoTune.rest(); }
@@ -455,7 +468,7 @@ export class UI {
       }
       this.game.applySettings();
       if (item.key === 'announcerVoice') this.game.announcer.sample();
-      if (item.key === 'gfxPreset' || item.key === 'hudMode') this.renderSettings(container);
+      if (item.key === 'gfxPreset' || item.key === 'hudMode') this.renderSettings(container); if (this.group === 'Controller') this.padChart(body());
       if (item.key === 'unlockAll') this.renderProgress();
       this.updateHudToggleLabel();
     };
@@ -629,6 +642,7 @@ export class UI {
     this.setTab(tab || (this.game.net.room ? 'lobby' : this.tab), auto);
   }
 
+  playZombies() { this.game.settings.mode = 'zombies'; this.game.saveSettings(); this.buildMatchOptions(); this.setTab('play'); }
   setTab(t, auto = true) {
     this.tab = t;
     this.menu.dataset.tab = t;
@@ -640,7 +654,7 @@ export class UI {
     if (t === 'lobby') this.openLobby(auto);
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
     if (t === 'maker') this.maker.render($('tab-maker'));
-    if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
+    if (t === 'story') renderStory(this, $('tab-story')); if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
     if (t === 'play') { const [n, d] = rankLine(this.game.profile.data); $('play-ranked').innerHTML = `${emblem(rankRecord(this.game.profile.data).p, 40)}<b>${n}</b><span>${d}</span><i>›</i>`; }
     if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `<b>${n}</b><span>${d}</span><i>›</i>`; $('play-event').classList.toggle('off', !eventNow().live); }
     if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
@@ -1027,7 +1041,7 @@ export class UI {
     $('go-title').className = draw ? '' : win ? 'win' : 'lose';
     $('go-reason').textContent = `${mode} on ${g.map.name}. ${reason}.`;
     $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
-    if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div>`;
+    if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div><div class="gs-coin"><b>+${zm.coins || 0}</b><span>Grave coins</span></div>`;
 
     const day = g.dailyResult; if (day) {
       const p = dailyPlan(), rows = dailyBoard(g); $('go-title').textContent = day.medal ? `${MEDALS[day.medal]} medal` : 'No medal yet'; $('go-title').className = day.medal ? 'win' : 'lose'; $('go-reason').textContent = `${reason}. ${p.text.split('.')[0]} with the ${GUNS[p.gun].name} on ${g.map.name}.`;
@@ -1051,8 +1065,7 @@ export class UI {
     if (r.practice) bits.push(`<p>These bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to earn XP and gun kills.</p>`);
     $('go-xp').innerHTML = bits.join('');
 
-    const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
-    $('go-board').innerHTML = zm ? `<table class="blue"><tr><th>${zm.team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>K</th><th>Downs</th></tr>${zm.team.slice().sort((a, b) => b.k - a.k).map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.pts === null ? '' : p.pts.toLocaleString()}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>` : list('blue', 'Your team') + list('red', 'Enemy'); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
+    $('go-board').innerHTML = zm ? zombieTable(zm.team) : teamTable(r.board, 'blue', 'Your team') + teamTable(r.board, 'red', 'Enemy'); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again'; this.renderVote();
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }

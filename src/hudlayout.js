@@ -36,7 +36,7 @@ const base = {
 };
 
 // Everyone moves to the extra simple layout once. `from` is the save it came from; own layouts stay in their slots.
-export function newHud(s, from) { if (!from.hudMoved) { s.hudPreset = 'starter'; s.hudMoved = 1; } }
+export function newHud(s, from) { if (typeof s.padAssist === 'boolean') s.padAssist = s.padAssist ? 'full' : 'off'; if (!from.hudMoved) { s.hudPreset = 'starter'; s.hudMoved = 1; } }
 
 // `smart` buttons stay out of sight until they are of use
 export const PRESETS = {

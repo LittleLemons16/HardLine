@@ -60,6 +60,11 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 - **Highlights** (`src/highlights.js`): your best run of kills can be watched on the results screen. It is filmed while it plays (MediaRecorder) and the last six clips are kept in IndexedDB, on the Career page.
 - **Ranked** (`src/ranked.js`): 5 vs 5 on a random map and mode, seven tiers, a new season every month (UTC) with its own camo, and a leaderboard read from the players' public cards.
 - **Community maps** (`src/mapfeed.js`): published maps are `names/map:<code>` pages with a `pub` time; a like is its own page, `names/like:<code>:<uid>`.
+- **Zombies story** (`src/zm_story.js`): five pages hang in each Zombies map and tell one story. Grave coins from playing buy small permanent upgrades.
+- **Clan battles** (`src/battle.js`): sign-ups are `names/war:<weekend>:<tag>` pages; the order they were made in decides who fights whom, and members' public cards carry the XP.
+- **Shooting range** (`src/range.js`): every gun and part is free to try there (your own loadout waits in `game.trying`), with a recoil board and damage by distance.
+- **Scoreboard** (`src/board.js`): hold Tab or the View button, or tap the score on a phone.
+- **Controllers** (`src/gamepad.js`): five button layouts, swapped sticks, dead zone, and aim help that slows down near an enemy and can follow them a little.
 - **Zombies bosses** (`src/zm_boss.js`): one of three every seventh round, each with its own attack, a moving core and a prize gun.
 - **Candlewick** (`src/maps_fair.js`, `src/zm_fair.js`): the third Zombies map, a fairground with a carousel trap, its own secret (the organ tune, the hungry carousel, five candles) and The Ringmaster.
 - **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).

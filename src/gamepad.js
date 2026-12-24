@@ -1,17 +1,24 @@
 // Game controllers (Xbox, PlayStation and anything else the browser reports with the standard layout).
 // In a match it feeds the same inputs as the keyboard; in the menus it moves a highlight from button to button.
-const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, START = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
-const XBOX = { use: 'X', reload: 'X', jump: 'A', crouch: 'B', swap: 'Y', fire: 'RT', ads: 'LT', frag: 'RB', tac: 'LB', knife: 'R3', sprint: 'L3', streak: 'D-pad up', move: 'Left stick', look: 'Right stick' };
-const SONY = { ...XBOX, use: '□', reload: '□', jump: '✕', crouch: '○', swap: '△', fire: 'R2', ads: 'L2', frag: 'R1', tac: 'L1' };
+const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
+const SONY = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right'];
+const NORMAL = { jump: A, crouch: B, use: X, swap: Y, tac: LB, frag: RB, ads: LT, fire: RT, sprint: L3, knife: R3, streak: UP };
+export const LAYOUTS = {
+  normal: { name: 'Normal', map: NORMAL }, tactical: { name: 'Tactical: crouch on the right stick', map: { ...NORMAL, crouch: R3, knife: B } },
+  jumper: { name: 'Jumper: jump on the left bumper', map: { ...NORMAL, jump: LB, tac: A } }, bumpers: { name: 'Bumpers: fire and aim with the bumpers', map: { ...NORMAL, fire: RB, ads: LB, frag: RT, tac: LT } },
+  back: { name: 'Knife on the right bumper', map: { ...NORMAL, knife: RB, frag: R3 } }
+};
+const DOES = [['fire', 'Fire'], ['ads', 'Aim'], ['frag', 'Frag grenade'], ['tac', 'Smoke or flash'], ['jump', 'Jump and climb'], ['crouch', 'Crouch and slide'], ['use', 'Reload, hold to use'], ['swap', 'Switch weapon'], ['sprint', 'Sprint'], ['knife', 'Knife'], ['streak', 'Mortar Strike']];
 const KEYS = { use: 'F', reload: 'R', jump: 'SPACE', crouch: 'C', swap: 'X', fire: 'Left click', ads: 'Right click', frag: 'G', tac: 'T', knife: 'V', sprint: 'Shift', streak: '4', move: 'W A S D', look: 'Mouse' };
-const DEAD = 0.16, HOLD = 260;
+const HOLD = 260;
 // front to back: the first one showing gets the highlight
 const SCREENS = ['progress', 'armory', 'welcome', 'exit-screen', 'gameover', 'pause', 'menu', 'title-screen'];
 const BACK = { progress: 'progress-close', armory: 'arm-done', 'exit-screen': 'exit-back', gameover: 'btn-menu', pause: 'btn-resume' };
 const $ = (id) => document.getElementById(id);
 
 // a stick with its middle ignored and a gentle start, so small moves are precise
-export function stick(x, y, power = 1) {
+export function stick(x, y, power = 1, DEAD = 0.14) {
   const l = Math.hypot(x, y); if (l < DEAD) return { x: 0, y: 0, l: 0 };
   const m = Math.min(1, (l - DEAD) / (0.96 - DEAD)), k = Math.pow(m, power) / l; return { x: x * k, y: y * k, l: m };
 }
@@ -26,7 +33,10 @@ export class Gamepads {
   }
 
   // the name of a button on whatever you are playing with
-  key(what) { return this.on ? (this.sony ? SONY : XBOX)[what] : KEYS[what]; }
+  get map() { return (LAYOUTS[this.game.settings.padLayout] || LAYOUTS.normal).map; }
+  get names() { return this.sony ? SONY : XBOX; }
+  key(what) { if (!this.on) return KEYS[what]; if (what === 'move' || what === 'look') return (what === 'move') === !this.game.settings.padSwap ? 'Left stick' : 'Right stick'; return this.names[this.map[what === 'reload' ? 'use' : what]]; }
+  chart() { const n = this.names, w = this.game.settings.padSwap; return [...DOES.map(([k, t]) => [n[this.map[k]], t]), [n[VIEW], 'Scoreboard (hold)'], ['D-pad down', 'Quick chat'], ['D-pad sides', 'Lean'], ['Left stick', w ? 'Look' : 'Move'], ['Right stick', w ? 'Move' : 'Look'], [n[START], 'Pause']]; }
 
   use(on) {
     if (on) this.mouse = 0; if (this.on === on) return;
@@ -51,25 +61,26 @@ export class Gamepads {
     if (!this.on || document.hidden) return;
     if (this.game.state === 'playing') { this.pick(null); this.play(dt); } else { this.calm(); if (this.game.state !== 'loading') this.menu(dt); }
   }
-  calm() { this.held = {}; this.sprint = false; this.move = { x: 0, y: 0 }; this.useAt = 0; }
+  calm() { this.target = null; this.held = {}; this.sprint = false; this.move = { x: 0, y: 0 }; this.useAt = 0; }
   hit(i) { return this.down[i] && !this.was[i]; }
   left(i) { return !this.down[i] && this.was[i]; }
 
   // ---------------- in a match ----------------
   play(dt) {
-    const g = this.game, c = g.controls, p = this.pad, s = g.settings, pl = g.player, now = performance.now(), h = this.held;
+    const g = this.game, c = g.controls, p = this.pad, s = g.settings, pl = g.player, now = performance.now(), h = this.held, k = this.map, w = s.padSwap ? 2 : 0;
     if (this.hit(START)) { g.pause(); return; }
     if (g.quickChat.open && this.chat()) return;
     if (!pl.alive) { const n = g.loadoutList.length; if (n > 1) for (const [b, d] of [[LEFT, -1], [RIGHT, 1]]) if (this.hit(b)) g.pickNextLoadout((s.loadout + d + n) % n); }
-    const m = stick(p.axes[0], p.axes[1]); this.move = { x: m.x, y: -m.y };
+    const m = stick(p.axes[w], p.axes[w + 1], 1, s.padDead); this.move = { x: m.x, y: -m.y };
     // look: slow in the middle, and quicker still when the stick is held right over
-    const l = stick(p.axes[2], p.axes[3], 1.9); this.full = l.l > 0.97 && !this.down[LT] ? Math.min(1, this.full + dt * 2.6) : 0;
-    const speed = 0.72 * s.padSens * (1 + this.full * 0.45) * (s.padAssist && l.l > 0 ? this.friction() : 1);
+    const l = stick(p.axes[2 - w], p.axes[3 - w], 1.9, s.padDead), help = s.padAssist === true ? 'full' : s.padAssist; this.full = l.l > 0.97 && !this.down[k.ads] ? Math.min(1, this.full + dt * 2.6) : 0;
+    const speed = 0.72 * s.padSens * (1 + this.full * 0.45) * (help && help !== 'off' ? this.friction(dt, help === 'full' && (l.l > 0 || m.l > 0)) : 1);
     c.padYaw = l.x * speed * dt; c.padPitch = l.y * speed * 0.68 * dt * (s.padInvert ? -1 : 1);
-    h.fire = this.down[RT]; h.ads = this.down[LT]; if (this.hit(RT)) c.firePressed = true;
-    if (this.hit(A)) c.jumpPressed = true; if (this.hit(Y)) c.swapPressed = true; if (this.hit(R3)) c.knifePressed = true; if (this.hit(UP)) c.killstreakPressed = true; if (this.hit(DOWN)) c.chatPressed = true;
-    if (this.hit(B)) { c.crouchPressed = true; c.crouchAt = now; } if (this.left(B)) c.crouchAt = 0;
-    if (this.hit(RB)) c.fragPressed = true; if (this.hit(LB)) c.tacPressed = true; h.frag = this.down[RB]; h.tac = this.down[LB];
+    h.fire = this.down[k.fire]; h.ads = this.down[k.ads]; if (this.hit(k.fire)) c.firePressed = true;
+    h.board = this.down[VIEW]; if (this.hit(VIEW) && g.modes.obj && g.modes.obj.guns) { g.modes.obj.guns(); return; }
+    if (this.hit(k.jump)) c.jumpPressed = true; if (this.hit(k.swap)) c.swapPressed = true; if (this.hit(k.knife)) c.knifePressed = true; if (this.hit(UP)) c.killstreakPressed = true; if (this.hit(DOWN)) c.chatPressed = true;
+    if (this.hit(k.crouch)) { c.crouchPressed = true; c.crouchAt = now; } if (this.left(k.crouch)) c.crouchAt = 0;
+    if (this.hit(k.frag)) c.fragPressed = true; if (this.hit(k.tac)) c.tacPressed = true; h.frag = this.down[k.frag]; h.tac = this.down[k.tac];
     // one button for both: a tap reloads, holding it uses what is in front of you
     if (this.hit(X)) { this.useAt = now; c.usePressed = true; if (!(g.modes.obj && g.modes.obj.canUse)) { c.reloadPressed = true; this.useAt = 0; } }
     h.use = this.down[X] && this.useAt > 0; if (this.left(X) && this.useAt) { if (now - this.useAt < HOLD) c.reloadPressed = true; this.useAt = 0; }
@@ -78,13 +89,15 @@ export class Gamepads {
     if (this.sprint && (this.move.y < 0.35 || h.fire || h.ads)) this.sprint = false;
     h.lean = pl.alive ? (this.down[RIGHT] ? 1 : 0) - (this.down[LEFT] ? 1 : 0) : 0;
   }
-  // the view turns slower while the crosshair is on or right beside an enemy you can see; it never moves by itself
-  friction() {
-    const g = this.game, pl = g.player; if (!pl.alive) return 1; const e = pl.eyePosition(this._e ||= pl.pos.clone()), q = this._q ||= pl.pos.clone(), f = this._f ||= pl.pos.clone(); g.camera.getWorldDirection(f);
+  // the view turns slower while the crosshair is on or right beside an enemy you can see. With `follow` it also goes along with part of their movement,
+  // but only while you are moving or aiming yourself
+  friction(dt, follow) {
+    const g = this.game, pl = g.player; if (!pl.alive) return 1; const e = pl.eyePosition(this._e ||= pl.pos.clone()), q = this._q ||= pl.pos.clone(), f = this._f ||= pl.pos.clone(); g.camera.getWorldDirection(f); const ads = this.down[this.map.ads], was = this.target; this.target = null;
     for (const b of g.ai.bots) {
       if (!b.alive || b.team !== 'red') continue; b.chestPosition(q); const dx = q.x - e.x, dy = q.y - e.y, dz = q.z - e.z, d = Math.hypot(dx, dy, dz); if (d < 1.5 || d > 60) continue;
       const along = (dx * f.x + dy * f.y + dz * f.z) / d; if (along < 0.9 || Math.acos(Math.min(1, along)) > 0.012 + 0.85 / d) continue;
-      if (g.physics.lineOfSight(e, q)) return this.down[LT] ? 0.55 : 0.65;
+      if (!g.physics.lineOfSight(e, q)) continue; const yaw = Math.atan2(-dx, -dz), up = Math.atan2(dy, Math.hypot(dx, dz)); this.target = { b, yaw, up };
+      if (follow && was && was.b === b) { const t = Math.atan2(Math.sin(yaw - was.yaw), Math.cos(yaw - was.yaw)), v = up - was.up, n = ads ? 0.5 : 0.35; if (Math.abs(t) < 0.12) pl.yaw += t * n; if (Math.abs(v) < 0.08) pl.pitch += v * n * 0.5; } return ads ? 0.55 : 0.65;
     }
     return 1;
   }

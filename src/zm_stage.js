@@ -8,6 +8,7 @@ import { ZPERKS, WONDERS, BOARDS, POWERUPS } from './zm_data.js';
 import { camoMat } from './gunmodel.js';
 import { gearMesh } from './gear.js';
 import * as fair from './zm_fair.js';
+import { tick as pages } from './zm_story.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), pick = (l) => l[(Math.random() * l.length) | 0], cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); };
 
@@ -90,7 +91,7 @@ export class Stage {
 
   // ------------------------------------------------------------ moving all of it
   animate(dt) {
-    const g = this.game, t = this.time, near = (o, r = 24) => Math.abs(o.pos.x - g.player.pos.x) < r && Math.abs(o.pos.z - g.player.pos.z) < r; this.kit.time.value = t;
+    const g = this.game, t = this.time, near = (o, r = 24) => Math.abs(o.pos.x - g.player.pos.x) < r && Math.abs(o.pos.z - g.player.pos.z) < r; this.kit.time.value = t; pages(this, t);
     for (const w of this.windows) { if (w.pull > 0) w.pull -= dt; if (w.held > 0) w.held -= dt; if (!w.moving) continue; for (let j = 0; j < BOARDS; j++) { const to = j < w.boards ? 1 : 0; w.k[j] = to > w.k[j] ? Math.min(1, w.k[j] + dt * 3.4) : Math.max(to, w.k[j] - dt * 1.8); } this.placeBoards(w); }
     for (const d of this.doors) if (!d.shut && d.gr.visible) { d.t += dt; const k = smooth(d.t / 0.9); d.gr.position.y = k * 3.2; d.gr.rotation.z = k * 0.2; d.gr.scale.setScalar(1 - k * 0.7); if (k >= 1) d.gr.visible = false; }
     if (this.power) this.machines.forEach((m, i) => { if (near(m)) m.tick(t, i); }); else this.machines.forEach((m, i) => { if (m.P.free && near(m)) m.tick(t, i); }); for (const c of this.carts) if (near(c)) c.tick(t);

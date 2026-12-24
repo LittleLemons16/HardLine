@@ -3,6 +3,7 @@
 import { SITE } from './maps_zombies.js';
 import { BOARDS } from './zm_data.js';
 import { V } from './zm_stage.js';
+import { boon } from './zm_story.js';
 
 const STALE = 3.6, STATES = ['idle', 'roll', 'ready', 'raven', 'close'], r1 = (v) => Math.round(v * 10) / 10, step = (t) => (t > 0 ? Math.ceil(t / 5) * 5 : 0);
 export class Link {
@@ -45,7 +46,7 @@ export class Link {
     if (w.pw && !z.power) z.powerUp(first); [...w.d].forEach((c, i) => { if (c === '1') z.openDoor(z.doors[i]); }); [...w.o].forEach((c, i) => { const q = z.windows[i], n = +c; if (!q || q.boards === n || q.held > 0) return; if (n < q.boards && !first) z.splinter(q); q.boards = n; q.moving = true; });
     const [st, spot, gun, user, uses] = w.x, state = STATES[st] || 'idle'; if (spot !== b.spot && SITE.boxes[spot]) z.moveBox(spot); b.gun = gun; b.user = user; b.uses = uses; if (!(b.state === 'close' && state === 'ready')) z.boxTo(state);
     if (w.t === 1 && z.trap.on <= 0) z.trap.on = 25; if (w.t !== 1 && z.trap.on > 0 && z.trap.on < 23) z.trap.on = 0; if (w.t === 2 && z.trap.cool <= 0) z.trap.cool = 45; if (!w.t) z.trap.cool = 0;
-    ['touch', 'double', 'sale'].forEach((k, i) => { if (!w.m[i]) z.timers[k] = 0; else if (Math.abs(z.timers[k] - w.m[i]) > 6) z.timers[k] = w.m[i]; });
+    ['touch', 'double', 'sale'].forEach((k, i) => { const own = boon(z.game, 'long', 0); if (!w.m[i]) { if (z.timers[k] > own + 1) z.timers[k] = own; } else if (Math.abs(z.timers[k] - w.m[i]) > 6 + own) z.timers[k] = w.m[i]; });
     for (let i = z.drops.length - 1; i >= 0; i--) if (!w.g.some((d) => d[0] === z.drops[i].n)) z.cutDrop(i); for (const d of w.g) if (!z.drops.some((o) => o.n === d[0]) && !z.grabbed.has(d[0])) z.putDrop(...d);
     if (w.q[0] >= z.quest.step) z.questTo(w.q[0], w.q[1], w.q.slice(2).map((u) => u / 100), first); if (w.v) z.end();
   }

@@ -1,6 +1,7 @@
 // Everything points can buy in Ravenmoor, and everything that makes a gun stranger.
 import { Stage, V, flat, rnd, pick, cl, SITE } from './zm_stage.js';
 import { GUNS, defaultBuild } from './weapondata.js';
+import { boon, page } from './zm_story.js';
 import { ZPERKS, POWERUPS, MODS, MOD_IDS, TONICS, TONIC_BAG, TONIC_COST, WONDERS, FORGED, FORGE_COST, BOX_COST, BOX_GUNS, TRAP_COST, PAD_COST, PERK_LIMIT, BOARD, BOARDS, healthFor } from './zm_data.js';
 import { camoMat } from './gunmodel.js';
 import { ring, jewel } from './zm_relics.js';
@@ -19,6 +20,7 @@ export class Shop extends Stage {
     if (this.has('quick')) { for (const k of ['reload', 'reloadEmpty', 'reloadStart', 'reloadPer', 'reloadEnd']) if (d[k]) d[k] *= 0.5; d.swapTime *= 0.6; }
     if (this.has('twin')) { d.rpm *= 1.25; up(1.3); if (d.boltTime) d.boltTime *= 0.7; }
     if (this.has('eye')) { d.hipSpread *= 0.55; d.recoilV *= 0.75; d.recoilH *= 0.75; d.adsTime *= 0.8; }
+    if (!W && !s.saw) d.reserve = Math.round(d.reserve * boon(this.game, 'ammo', 1));
     return d;
   }
   build(id) { return this.game.getBuild(id) || defaultBuild(id); }
@@ -89,35 +91,35 @@ export class Shop extends Stage {
 
   // ------------------------------------------------------------ power-ups, for everyone at once
   take(e, mine) {
-    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; if (P.prize) { g.audio.power(); if (g.player.alive && !this.out) this.give(id); else this.earn(1000); return; } this.speak('z' + id, 2, 0.3); g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t; if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
+    const g = this.game, id = e.id, P = POWERUPS[id]; if (!P) return; if (P.prize) { g.audio.power(); if (g.player.alive && !this.out) this.give(id); else this.earn(1000); return; } this.speak('z' + id, 2, 0.3); g.hud.notify(P.name, P.sub, 2.4, 'streak'); g.audio.power(); if (P.t && id !== 'saw') this.timers[id] = P.t + boon(g, 'long', 0); if (id === 'ammo') this.fill(); if (id === 'bonus') this.earn(500); if (id === 'sip') this.luckyPerk();
     if (id === 'boards') { for (const w of this.windows) { w.boards = BOARDS; w.moving = true; } this.earn(200); } if (id === 'saw' && mine) this.grind();
     if (id === 'blast') { g.effects.flashAt(g.player.pos, 20, 0.4, 0xfff0c0, 40); g.player.addShake(1); this.earn(400); if (this.lead) { let i = 0; for (const b of this.bodies) if (b.alive && !b.big) { b.hp = 0; b.die(i++ % 3 === 0, null); } } }
   }
   grind() { const w = this.game.weapons, old = w.slots.find((s) => s.saw); if (old) w.takeOut(old, true); w.giveGun(defaultBuild('minigun' in GUNS ? 'minigun' : 'mg42'), { saw: true }, 9); this.saw = 30; this.game.audio.powerOn(); }
 
   // ------------------------------------------------------------ buying and using
-  things() { return (this._things ||= [...this.doors, ...this.buys, ...this.machines, ...this.pads, ...this.carts, this.box, this.forge, this.switch, this.trap, this.statue, ...this.candles]); }
+  things() { return (this._things ||= [...this.doors, ...this.buys, ...this.machines, ...this.pads, ...this.carts, this.box, this.forge, this.switch, this.trap, this.statue, ...this.candles, ...this.pages]); }
   // what you could do right here: { label, cost, hold, act }
   offer() {
     const g = this.game, p = g.player, gun = g.weapons.slot, D = (o, r = 2) => flat(o.pos, p.pos) < r;
-    for (const b of g.ai.allies) if (!b.away && (b.remote ? b.alive && b.down : !b.alive && b.downT > 0) && D(b, 1.9)) return { id: b, help: b, label: `REVIVE ${b.name.toUpperCase()}`, hold: this.has('wind') ? 1.6 : 3.2, act: () => this.lift(b, true) };
+    for (const b of g.ai.allies) if (!b.away && (b.remote ? b.alive && b.down : !b.alive && b.downT > 0) && D(b, 1.9)) return { id: b, help: b, label: `REVIVE ${b.name.toUpperCase()}`, hold: (this.has('wind') ? 1.6 : 3.2) * boon(g, 'hands', 1), act: () => this.lift(b, true) };
     let best = null, bd = 9; for (const o of this.things()) { const d = flat(o.pos, p.pos), r = o.kind === 'door' ? 2.1 : o.kind === 'box' || o.kind === 'forge' || o.kind === 'statue' ? 2.3 : o.kind === 'pad' ? 1.15 : 1.9; if (d < r && d < bd && !(o.kind === 'door' && !o.shut)) { const fx = o.pos.x - p.pos.x, fz = o.pos.z - p.pos.z; if (o.kind !== 'pad' && d > 0.9 && (-Math.sin(p.yaw) * fx - Math.cos(p.yaw) * fz) / d < 0.25) continue; bd = d; best = o; } }
     if (best) { const o = this.deal(best, gun); if (o) return { id: best, hold: 0.22, ...o }; }
-    for (const q of this.windows) if (D(q, 1.7) && q.boards < BOARDS && !q.climber) return { id: q, label: 'BOARD UP THE WINDOW', hold: 0.75, act: () => { q.boards++; q.moving = true; q.held = 0.7; g.audio.hammer(q.pos); this.ask('brd', { i: this.windows.indexOf(q) }, true); if ((this.boardPay = (this.boardPay || 0) + 1) <= 6 + this.round * 4) this.earn(BOARD); } };
+    for (const q of this.windows) if (D(q, 1.7) && q.boards < BOARDS && !q.climber) return { id: q, label: 'BOARD UP THE WINDOW', hold: 0.75 * boon(g, 'hammer', 1), act: () => { q.boards++; q.moving = true; q.held = 0.7; g.audio.hammer(q.pos); this.ask('brd', { i: this.windows.indexOf(q) }, true); if ((this.boardPay = (this.boardPay || 0) + 1) <= 6 + this.round * 4) this.earn(BOARD); } };
     return null;
   }
   deal(o, gun) {
     const g = this.game, w = g.weapons, dark = { label: 'NEEDS POWER' };
     if (o.kind === 'door') return { label: 'CLEAR THE WAY', cost: o.cost, act: () => { this.ask('door', { i: this.doors.indexOf(o), c: o.cost }); this.openDoor(o); } };
     if (o.kind === 'gun') { if (o.id === 'frag') return g.gear.frags >= 4 ? null : { label: 'FRAG GRENADES', cost: o.cost, act: () => { g.gear.frags = g.gear.fragMax = 4; } }; const s = w.slots.find((q) => q.id === o.id && !q.wonder && !q.saw); if (s) { const c = s.mk ? 4500 : Math.round(o.cost / 20) * 10; return s.reserve >= s.def.reserve ? null : { label: `${s.def.name.toUpperCase()} AMMO`, cost: c, act: () => { s.reserve = s.def.reserve; } }; } return { label: GUNS[o.id].name.toUpperCase(), cost: o.cost, act: () => this.give(o.id) }; }
-    if (o.kind === 'blade') return this.blade ? null : { label: 'BONE SAW: STRONGER KNIFE', cost: o.cost, act: () => { this.blade = true; this.knifeDamage = 1100; g.hud.notify('BONE SAW', 'Your knife now hits far harder', 2.4, 'streak'); } };
+    if (o.kind === 'blade') return this.blade ? null : { label: 'BONE SAW: STRONGER KNIFE', cost: o.cost, act: () => { this.blade = true; this.knifeDamage = 1100 * boon(g, 'blade', 1); g.hud.notify('BONE SAW', 'Your knife now hits far harder', 2.4, 'streak'); } };
     if (o.kind === 'perk') { if (this.has(o.id)) return null; if (!this.power && !o.P.free) return dark; if (o.id === 'wind' && this.winds === 0) return { label: 'SECOND WIND IS EMPTY' }; if (this.perks.size >= PERK_LIMIT && !this.blessed) return { label: `YOU CAN CARRY ${PERK_LIMIT} PERKS` }; return { label: `${o.P.name.toUpperCase()}: ${o.P.desc.toUpperCase()}`, cost: o.P.cost, act: () => this.perk(o.id) }; }
     if (o.kind === 'power') return this.power ? null : { label: 'TURN ON THE POWER', act: () => { this.ask('pw', {}); this.powerUp(); } };
     if (o.kind === 'trap') { if (!this.power) return dark; if (o.on > 0 || o.cool > 0) return { label: SITE.trap.says ? SITE.trap.says[o.on > 0 ? 1 : 2] : o.on > 0 ? (SITE.trap.train ? 'THE TRAIN IS COMING' : 'TRAP IS RUNNING') : SITE.trap.train ? 'THE NEXT TRAIN IS FAR AWAY' : 'TRAP IS COOLING DOWN' }; return { label: SITE.trap.says ? SITE.trap.says[0] : SITE.trap.train ? 'CALL THE NIGHT TRAIN' : 'SHOCK TRAP', cost: TRAP_COST, act: () => { this.ask('trap', { c: TRAP_COST }); o.on = 25; g.audio.powerOn(); } }; }
     if (o.kind === 'pad') { if (!this.power) return dark; if (o.cool > 0) return { label: `RIFT IS CALMING DOWN: ${Math.ceil(o.cool)}` }; return { label: 'STEP THROUGH THE RIFT', cost: PAD_COST, hold: 0.5, act: () => this.jump(o) }; }
     if (o.kind === 'cart') { if (this.tonic) return { label: `YOU ALREADY CARRY ${TONICS[this.tonic].name.toUpperCase()}` }; return { label: 'A SURPRISE TONIC', cost: this.tonicPrice(), act: () => { this.drinks = (this.drinks || 0) + 1; const id = this.tonic = pick(TONIC_BAG); g.audio.power(); g.hud.notify(TONICS[id].name.toUpperCase(), `${TONICS[id].desc}${id === 'again' ? '' : g.isTouchUI() ? '. Tap the bottle to drink.' : '. Press 4 to drink.'}`, 3.6, 'streak'); } }; }
     if (o.kind === 'box') return this.boxDeal(o);
-    if (o.kind === 'statue') return this.riddle(); if (o.kind === 'candle') return candle(this, o);
+    if (o.kind === 'statue') return this.riddle(); if (o.kind === 'candle') return candle(this, o); if (o.kind === 'page') return page(this, o);
     if (o.kind === 'forge') {
       if (!this.power) return dark; if (o.state === 'work') return { label: 'THE FORGE IS WORKING' }; if (o.state === 'ready') return { label: `TAKE ${o.slot.def.name.toUpperCase()}`, act: () => this.collect() }; if (!this.forgeable(gun)) return { label: 'HOLD A GUN OF YOUR OWN' };
       const mk = gun.mk || 0, name = gun.def.name.toUpperCase(); if (mk > 1 && gun.wonder) return { label: 'ALREADY PERFECT' }; return { label: mk > 1 ? `NEW EFFECT FOR ${name}` : mk ? `FORGE ${name} AGAIN` : `FORGE ${name}`, cost: FORGE_COST[mk], act: () => this.startForge(gun, Math.min(2, mk + 1), gun.wonder ? null : this.newMod(gun.mod)) };
@@ -125,7 +127,7 @@ export class Shop extends Stage {
     return null;
   }
   boxDeal(b) {
-    const g = this.game, me = this.link.me, price = this.timers.sale > 0 ? 10 : BOX_COST; if (b.state === 'ready') { if (b.user !== me) return { label: 'THIS ONE IS FOR SOMEONE ELSE' }; const W = WONDERS[b.gun], have = g.weapons.slots.some((q) => (W ? q.wonder === b.gun : q.id === b.gun && !q.wonder)); return { label: b.gun === 'lure' ? 'TAKE THE MUSIC BOXES' : have ? 'TAKE THE AMMO' : `TAKE ${(W ? W.name : GUNS[b.gun].name).toUpperCase()}`, act: () => { const id = b.gun; if (id === 'lure') { g.gear.tacs = 3; g.hud.notify('MUSIC BOX', 'Throw it: they all want to hear the tune', 3, 'streak'); } else this.give(id); this.ask('take', {}); this.boxTo('close'); } }; }
+    const g = this.game, me = this.link.me, price = this.timers.sale > 0 ? 10 : BOX_COST - boon(g, 'luck', 0); if (b.state === 'ready') { if (b.user !== me) return { label: 'THIS ONE IS FOR SOMEONE ELSE' }; const W = WONDERS[b.gun], have = g.weapons.slots.some((q) => (W ? q.wonder === b.gun : q.id === b.gun && !q.wonder)); return { label: b.gun === 'lure' ? 'TAKE THE MUSIC BOXES' : have ? 'TAKE THE AMMO' : `TAKE ${(W ? W.name : GUNS[b.gun].name).toUpperCase()}`, act: () => { const id = b.gun; if (id === 'lure') { g.gear.tacs = 3; g.hud.notify('MUSIC BOX', 'Throw it: they all want to hear the tune', 3, 'streak'); } else this.give(id); this.ask('take', {}); this.boxTo('close'); } }; }
     return b.state === 'idle' ? { label: 'MYSTERY CRATE', cost: price, act: () => { const own = g.weapons.slots.map((s) => s.wonder || s.id); if (g.gear.tacs >= 3) own.push('lure'); this.ask('box', { own, c: price }); } } : null;
   }
   // the host rolls the crate for whoever paid

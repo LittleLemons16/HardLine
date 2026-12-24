@@ -24,6 +24,7 @@ import { AudioSys } from './audio.js';
 import { HUD } from './hud.js';
 import { Controls } from './controls.js';
 import { Gamepads } from './gamepad.js';
+import { Board } from './board.js';
 import { Player } from './player.js';
 import { WeaponManager, WEAPONS } from './weapons.js';
 import { GUNS, defaultBuild, sanitizeBuild } from './weapondata.js';
@@ -69,7 +70,11 @@ export const DEFAULT_SETTINGS = {
   sens: 5,
   padSens: 5,
   padInvert: false,
-  padAssist: true,
+  padAssist: 'full',
+  padAds: 0.8,
+  padDead: 0.14,
+  padLayout: 'normal',
+  padSwap: false,
   padRumble: true,
   adsSens: 0.85,
   touchSens: 1,
@@ -199,7 +204,7 @@ class Game {
     this.gear = new Gear(this);
     this.breakables = new Breakables(this);
     this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
-    this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.highlights = new Highlights(this); this.quickChat = new QuickChat(this);
+    this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.highlights = new Highlights(this); this.quickChat = new QuickChat(this); this.board = new Board(this);
     this.audio.blocked = (p) => { const L = this.audio.listener, a = this._fa ||= new THREE.Vector3(), b = this._fb ||= new THREE.Vector3(); return !this.physics.lineOfSight(a.set(L.x, L.y, L.z), b.set(p.x, p.y + 1, p.z)); };
     this.limit = 30;
     this.online = false;
@@ -365,8 +370,10 @@ class Game {
     return { ...DEFAULT_SETTINGS, builds: {}, loadouts: [], huds: {} };
   }
 
+  // on the shooting range you can hold anything; what you really own stays safe in `trying` until you leave
+  get ownSettings() { return this.trying ? { ...this.settings, ...this.trying } : this.settings; }
   saveSettings(quiet = false) {
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch (e) { /* storage unavailable */ }
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.ownSettings)); } catch (e) { /* storage unavailable */ }
     if (!quiet && this.account) this.account.markDirty();
   }
 
@@ -1032,7 +1039,7 @@ class Game {
     this.lastDt = this.state === 'paused' && !this.online ? 0 : dt;
     this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
-    this.pad.update(dt); this.music.update(); this.announcer.tick();
+    this.pad.update(dt); this.board.update(dt); this.music.update(); this.announcer.tick();
     if (this.state === 'loading') return;
     if (this.state === 'playing') this.updatePlaying(dt);
     // a match with other people does not stop because one of them opened the menu

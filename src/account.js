@@ -5,6 +5,8 @@ import { Profile, favouriteGun, kdOf } from './progression.js';
 import { isGfx } from './graphics.js';
 import { newHud } from './hudlayout.js';
 import { mergeEvents } from './event.js';
+import { mergeStory } from './zm_story.js';
+import { mergeBattle } from './battle.js';
 import { mergeRanked, rankCard } from './ranked.js';
 import { mergeMaps, registerAll, idOf } from './custommap.js';
 
@@ -123,7 +125,7 @@ export class Account {
   // ---------------------------------------------------------------- cloud save
   snapshot() {
     // graphics options belong to the device, not the player
-    const settings = Object.fromEntries(Object.entries(this.game.settings).filter(([k]) => !isGfx(k)));
+    const settings = Object.fromEntries(Object.entries(this.game.ownSettings).filter(([k]) => !isGfx(k)));
     return JSON.stringify({ settings, profile: this.game.profile.data });
   }
 
@@ -184,7 +186,7 @@ export class Account {
           const kills = { ...(parsed.profile?.gunKills || {}) };
           for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
           const heads = { ...theirs.gunHeads }; for (const [id, n] of Object.entries(mine.gunHeads || {})) heads[id] = Math.max(heads[id] || 0, n);
-          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeMaps(mine, theirs) }; registerAll(g.profile.data); if (g.settings.map.startsWith('u-') && !g.profile.data.maps.some((e) => idOf(e) === g.settings.map)) g.settings.map = 'dock';
+          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) }; registerAll(g.profile.data); if (g.settings.map.startsWith('u-') && !g.profile.data.maps.some((e) => idOf(e) === g.settings.map)) g.settings.map = 'dock';
           if ((theirs.skill.games || 0) < (mineSkill.games || 0)) g.profile.data.skill = mineSkill;
           g.saveSettings(true); g.profile.save(true);
           try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }

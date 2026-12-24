@@ -133,9 +133,12 @@
     </div>
 
     <!-- ================= TITLE ================= -->
+    <div id="zpage" class="gone" role="status"></div>
     <div id="finale" class="hidden"><i></i><div><small>Last kill</small><b></b><span></span><em></em></div></div>
     <div id="train" class="hidden"></div>
     <div id="range-panel" class="hidden"></div>
+    <div id="range-info" class="hidden"></div>
+    <div id="board" class="hidden"></div>
     <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
     <div id="title-screen" class="screen hidden">
       <div class="ts-inner">
@@ -186,6 +189,7 @@
               <div id="opt-map" class="map-cards"></div>
               <div id="zm-info" class="zm-info gone">
                 <div id="zm-map" class="map-cards"></div>
+                <button id="zm-story" class="play-daily"><b>Story and upgrades</b><span>Read the pages you found and spend your grave coins</span><i>›</i></button>
                 <ul>
                   <li><b>Windows</b> Zombies pull the boards off. Hold use to nail them back and earn points.</li>
                   <li><b>Points</b> Every hit and kill pays. Spend them on doors, wall guns and the mystery crate.</li>
@@ -290,6 +294,7 @@
 
         <section class="tabpane hidden" id="tab-daily"></section>
         <section class="tabpane hidden" id="tab-ranked"></section>
+        <section class="tabpane hidden" id="tab-story"></section>
         <section class="tabpane hidden" id="tab-event"></section>
         <section class="tabpane hidden" id="tab-maker"></section>
         <section class="tabpane hidden" id="tab-career"></section>
@@ -386,6 +391,7 @@
               <div class="kv"><kbd>RB / R1</kbd><span>Frag grenade</span></div>
               <div class="kv"><kbd>LB / L1</kbd><span>Smoke or flash</span></div>
               <div class="kv"><kbd>D-pad</kbd><span>Left and right: lean. Up: Mortar Strike or tonic. Down: quick chat</span></div>
+              <div class="kv"><kbd>View / Create</kbd><span>Hold: scoreboard. On the shooting range: change gun</span></div>
               <div class="kv"><kbd>Start / Options</kbd><span>Pause</span></div>
               <div class="kv"><kbd>Menus</kbd><span>D-pad or left stick to move, A / ✕ to choose, B / ○ to go back, shoulder buttons to change tab</span></div>
             </div>

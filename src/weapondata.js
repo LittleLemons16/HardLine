@@ -508,6 +508,10 @@ export const CAMOS = {
   racer: { name: 'Racer', event: 'Fast Lane', pattern: 'checker', colors: ['#d8281e', '#f4f1ea'], metal: 0.35, rough: 0.25 },
   confetti: { name: 'Confetti', event: 'Lucky Dip', pattern: 'splinter', colors: ['#f2f0e8', '#ff5a4a', '#ffd34d', '#3fc4d8', '#8a5cf0', '#58c46a'], metal: 0.1, rough: 0.45 },
   nightowl: { name: 'Night Owl', event: 'Night Owls', pattern: 'hex', colors: ['#0a1014', '#12343a', '#1f6f74', '#53e0d0'], metal: 0.6, rough: 0.3, glow: '#0c4a4a' },
+  // for winning a clan battle (see battle.js)
+  warbanner: { name: 'War Banner', event: 'Clan battles: win a weekend', way: '', pattern: 'chevron', colors: ['#5a0f16', '#d9a531', '#1a0d10'], metal: 0.6, rough: 0.3, glow: '#4a0c10' },
+  // for reading the whole Zombies story (see zm_story.js)
+  candlelight: { name: 'Candlelight', event: 'Zombies: find all 15 pages', way: '', pattern: 'marble', colors: ['#17110c', '#4a2f16', '#e0a040', '#ffe9b0'], metal: 0.45, rough: 0.35, glow: '#8a4e10' },
   // one for each season of Ranked (see ranked.js), and one for reaching the top
   aurora: { name: 'Aurora', event: 'Ranked: reach Gold in December or June', way: '', pattern: 'marble', colors: ['#061a24', '#0f7f6e', '#5df2b0', '#7a5cff'], metal: 0.55, rough: 0.28, glow: '#0a6a58' },
   ember: { name: 'Ember', event: 'Ranked: reach Gold in January or July', way: '', pattern: 'splinter', colors: ['#160a08', '#5a1408', '#c93a0c', '#ff9a2e'], metal: 0.4, rough: 0.4, glow: '#8a2606' },

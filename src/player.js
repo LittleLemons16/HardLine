@@ -151,11 +151,12 @@ export class Player {
     // ----- look -----
     const fovRatio = this.fov / settings.fov;
     const adsK = weapons.adsEase > 0.5 ? (settings.adsSens * fovRatio + (1 - weapons.adsEase) * 0.2) : 1;
+    const padK = weapons.adsEase > 0.5 ? settings.padAds * fovRatio + (1 - weapons.adsEase) * 0.2 : 1;
     let lookScale;
     if (input.touchMode) lookScale = 0.0042 * settings.touchSens * adsK;
     else lookScale = 0.0022 * (settings.sens / 5) * adsK;
-    this.yaw -= input.lookDX * lookScale + input.padYaw * adsK;
-    this.pitch -= input.lookDY * lookScale * (settings.invertY ? -1 : 1) + input.padPitch * adsK;
+    this.yaw -= input.lookDX * lookScale + input.padYaw * padK;
+    this.pitch -= input.lookDY * lookScale * (settings.invertY ? -1 : 1) + input.padPitch * padK;
     const lo = this.prone ? -0.42 : -1.5, hi = this.prone ? 0.85 : 1.5;
     if (this.pitch < lo || this.pitch > hi) this.pitch += (Math.max(lo, Math.min(hi, this.pitch)) - this.pitch) * (this.prone ? 1 - Math.exp(-14 * dt) : 1);
 
