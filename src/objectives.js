@@ -240,6 +240,4 @@ export class SearchDestroy extends Objective {
     else for (const s of this.sites) out.push({ x: s.pos.x, y: s.pos.y + 1.7, z: s.pos.z, icon: s.letter, text: atk ? 'ATTACK' : 'DEFEND', color: atk ? GOLD : BLUE, dist: true });
     if (!this.planted && atk && this.holder !== p) out.push({ x: this.bomb.position.x, y: this.bomb.position.y + 1, z: this.bomb.position.z, icon: '✸', text: 'BOMB', color: GOLD, size: 'small' });
   }
-  // Watching a teammate after you are out for the round.
-  get watch() { const a = this.alive('blue').filter((o) => !o.isPlayer); if (!a.includes(this.watching)) this.watching = a[0] || null; return this.watching; }
 }

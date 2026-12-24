@@ -1,6 +1,7 @@
 // Game modes layered on the team-deathmatch core. Each mode decides what the
 // score means, which weapons are allowed and what extra objects exist.
 import { Training } from './training.js';
+import { Range } from './range.js';
 import * as THREE from 'three';
 import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
@@ -20,6 +21,7 @@ export const MODES = {
 };
 // the tutorial, started from the main menu
 MODES.training = { name: 'Training', short: 'TR', desc: 'Learn the controls step by step.', obj: Training };
+MODES.range = { name: 'Shooting Range', short: 'SR', desc: 'Try your guns on standing and moving targets.', obj: Range };
 export const MODE_ORDER = ['zombies', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 // what friends can play against each other online, and what has a leader to keep everyone in step

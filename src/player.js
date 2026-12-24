@@ -470,7 +470,7 @@ export class Player {
   }
 
   updateDeathCamera(dt) {
-    const obj = this.game.modes.obj, w = obj && obj.noRespawn && this.game.respawnTimer <= 0 ? obj.watch : null;
+    const w = this.game.spectator.target;
     if (w) {
       // over a teammate's shoulder, pulled in when there is a wall behind
       const cam = this.camera, a = this._wa ||= new THREE.Vector3(), d = this._wd ||= new THREE.Vector3(), s = Math.sin(w.yaw), c = Math.cos(w.yaw);

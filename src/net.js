@@ -1,6 +1,7 @@
 // Online play. Transport is the artifact `room` capability when the page runs
 // inside the artifact host (friends who have the page open), otherwise a
 // same-device BroadcastChannel room (two tabs). All state travels as presence.
+import { MapVote } from './mapvote.js';
 import { GUNS } from './weapondata.js';
 import { isZm } from './mapinfo.js';
 
@@ -69,6 +70,7 @@ export class Net {
     this.remotes = new Map();
     this.lastAttacker = null;
     this.onChange = null;
+    this.vote = new MapVote(this); this.onVote = null;
     this.status = '';
   }
 
@@ -159,7 +161,7 @@ export class Net {
   roster() { return this.peers.filter((p) => p.presence && p.presence.n); }
 
   onPeers(list) {
-    this.peers = Array.from(list);
+    this.peers = Array.from(list); this.vote.sync();
     const me = this.me();
     if (me) this.myId = me.peer;
     if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
@@ -198,7 +200,8 @@ export class Net {
 
   // ----- host actions
   hostStart() {
-    if (!this.room || !this.isHost) return;
+    if (!this.room || !this.isHost || this.game.state === 'loading') return;
+    this.vote.finish(); // starting early ends the vote
     const s = this.game.settings;
     const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' };
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit });

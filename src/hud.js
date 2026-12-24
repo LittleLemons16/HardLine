@@ -329,7 +329,7 @@ export class HUD {
   }
 
   notify(title, sub = '', dur = 2.6, cls = '') {
-    this.bannerTitle.textContent = title;
+    this.bannerTitle.textContent = title; this.game.announcer?.banner(title);
     this.bannerSub.textContent = sub;
     this.banner.className = 'banner show ' + cls;
     this.bannerTimer = dur;
@@ -366,20 +366,15 @@ export class HUD {
   // The wait after a death: who got you and how, how you are doing, what you come back with.
   showDeath(on, d = null) {
     this.deathScreen.classList.toggle('hidden', !on);
-    document.body.classList.toggle('dead', on); this.deathScreen.classList.remove('watch');
+    document.body.classList.toggle('dead', on); 
     if (!on || !d) return;
     const text = (id, t) => { const el = document.getElementById(id); el.textContent = t; el.classList.toggle('hidden', !t); };
     text('death-how', d.how); this.deathKiller.textContent = d.killer; text('death-gun', d.gun);
     document.getElementById('death-facts').innerHTML = d.facts.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><b>${v}</b><span>${k}</span></div>`).join('');
     this.deathTotal = d.total;
   }
-  // Out for the round: the card makes way and you follow a teammate.
   replayBar(k, last) { const t = $('replay-tag'), i = t.querySelector('i'); if (i) i.style.transform = `scaleX(${Math.min(1, Math.max(0, k)).toFixed(3)})`; $('death-screen').classList.toggle('last', last); }
   killcam(name, gun) { const e = $('death-screen'), on = !!name; e.classList.toggle('replay', on); $('replay-tag').classList.toggle('on', on); $('replay-tag').innerHTML = ''; if (on) { const b = document.createElement('b'); b.textContent = 'KILL CAM'; const s = document.createElement('span'); const n = document.createElement('strong'); n.textContent = name; const u = document.createElement('i'); s.textContent = `${gun ? gun + ' · ' : ''}${this.game.isTouchUI() ? 'tap here to skip' : 'Space to skip'}`; $('replay-tag').append(b, n, s, u); } }
-  watching(bot) {
-    const name = bot ? bot.name : ''; if (this.watchName === name && this.deathScreen.classList.contains('watch')) return; this.watchName = name;
-    this.deathScreen.classList.add('watch'); this.deathScreen.dataset.watch = name ? `Watching ${name} · you are back next round` : 'You are back next round';
-  }
   deathTick(t) {
     const n = String(Math.max(1, Math.ceil(t))); if (this.deathTimer.textContent !== n) this.deathTimer.textContent = n;
     this.deathArc.style.strokeDashoffset = (131.9 * (1 - Math.max(0, t) / this.deathTotal)).toFixed(1);

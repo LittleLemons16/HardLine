@@ -101,6 +101,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Weapon view', key: 'weaponSway', label: 'Weapon sway and bob', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'volume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'musicVol', label: 'Music', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
+  { group: 'Audio', key: 'announcerVol', label: 'Announcer', type: 'range', min: 0, max: 1, step: 0.05, fmt: pct },
   { group: 'Audio', key: 'footstepVol', label: 'Footsteps', type: 'range', min: 0, max: 2, step: 0.1, fmt: pct },
   { group: 'Audio', key: 'hitSounds', label: 'Hit marker sounds', type: 'toggle' },
   { group: 'Reset', key: 'unlockAll', label: 'Unlock everything', type: 'toggle', note: 'Use any gun, map or perk without leveling up.' },
@@ -125,6 +126,8 @@ export class UI {
     // title
     on('ts-single', () => this.showMenu('play'));
     on('ts-train', () => this.game.startTraining());
+    for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
+    on('btn-guns', () => this.gunsmith.open(0));
     on('ts-multi', () => this.showMenu('lobby'));
     on('ts-loadout', () => this.showMenu('loadout'));
     on('ts-friends', () => this.showMenu('social'));
@@ -143,7 +146,7 @@ export class UI {
     on('rank-card', () => this.setTab('account'));
 
     // play, loadout, pause, results
-    on('btn-deploy', () => this.game.startMatch());
+    on('btn-deploy', () => this.game.launch());
     on('loadout-primary', () => this.gunsmith.open(0));
     on('loadout-secondary', () => this.gunsmith.open(1));
     on('lo-rename', () => this.renameLoadout());
@@ -151,7 +154,7 @@ export class UI {
     on('progress-close', () => $('progress').classList.add('hidden'));
     on('btn-resume', () => this.game.resume());
     on('btn-quit', () => this.game.quitToMenu());
-    on('btn-again', () => { if (this.game.net.room) this.game.quitToMenu(); else this.game.startMatch(); });
+    on('btn-again', () => { if (this.game.net.room) this.game.quitToMenu(); else this.game.launch(); });
     on('btn-menu', () => { this.game.quitToMenu(); if (this.game.net.room) this.setTab('play'); });
     on('btn-hud-toggle', () => {
       this.game.settings.hudMode = this.game.isTouchUI() ? 'pc' : 'mobile';
@@ -362,7 +365,7 @@ export class UI {
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
       $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
       this.diffNote($('diff-note'), s.difficulty);
-      this.seg($('opt-time'), TIMES, s.time, (v) => { pick('time')(v); g.loadMap(s.map); }); this.seg($('opt-sky'), SKIES, s.sky, (v) => { pick('sky')(v); g.loadMap(s.map); });
+      this.seg($('opt-time'), TIMES, s.time, pick('time')); this.seg($('opt-sky'), SKIES, s.sky, pick('sky'));
       const sizes = sizesFor(s.map);
       this.seg($('opt-team'), sizes.map((k) => [k, `${k}v${k}`]), n, pick('teamSize', true));
       $('opt-team').classList.toggle('many', sizes.length > 6);
@@ -374,7 +377,7 @@ export class UI {
       const locked = !g.profile.isUnlocked('map', id);
       return mapCard(id, locked ? 'locked' : '', locked ? '🔒 Level ' + unlockLevel('map', id) : MAPS[id].desc);
     }).join(''));
-    this.choices($('opt-map'), s.map, (id) => { pick('map')(id); g.loadMap(id); });
+    this.choices($('opt-map'), s.map, pick('map'));
     summary();
   }
 
@@ -810,7 +813,16 @@ export class UI {
     const send = () => { net.sendChat($('on-chat-in').value); $('on-chat-in').value = ''; };
     this.on('on-chat-send', send);
     this.onEnter('on-chat-in', send);
-    net.onChange = () => { this.updateChip(); if (this.showing('lobby')) this.renderOnline(); };
+    net.onChange = () => { this.updateChip(); if (this.showing('lobby')) this.renderOnline(); this.renderVote(); };
+    net.onVote = () => this.renderVote();
+    for (const id of ['go-vote', 'on-vote']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-val]'); if (b) { this.click(); net.vote.pick(b.dataset.val); this.renderVote(); } });
+  }
+
+  // The vote for the next map: on the results screen, and in the lobby for whoever is back there already.
+  renderVote() {
+    const net = this.game.net, v = net.vote, here = !!net.room && !net.inMatch && this.game.state !== 'playing', mine = v.mine;
+    const html = !here ? '' : v.active ? `<h2>Vote for the next map <span class="note">${v.left} s</span></h2><div class="vote-row">${v.maps.map((id) => { const who = v.votes(id); return `<button class="map-card${id === mine ? ' selected' : ''}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><em>${who.length ? who.map((n) => `<i>${esc(n)}</i>`).join('') : 'No votes yet'}</em></span></button>`; }).join('')}</div>` : v.winner && MAPS[v.winner] ? `<p class="vote-won">Next map: <b>${MAPS[v.winner].name}</b></p>` : '';
+    for (const id of ['go-vote', 'on-vote']) { setHTML($(id), html); $(id).classList.toggle('gone', !html); }
   }
 
   playerName() {
@@ -967,6 +979,7 @@ export class UI {
 
   // ---------------- pause and results ----------------
   showPause() {
+    $('btn-guns').classList.toggle('gone', this.game.modeId !== 'range' || !this.game.training);
     $('lo-note').textContent = this.loadoutName(this.game.settings.loadout);
     this.renderLoadoutTabs();
     this.renderSettings($('pause-settings'));
@@ -1001,7 +1014,7 @@ export class UI {
 
     const list = (team, name) => { const l = r.board.filter((p) => p.team === team); return `<table class="${team}"><tr><th>${name}</th><th>K</th><th>D</th></tr>${l.map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>`; };
     $('go-board').innerHTML = zm ? `<table class="blue"><tr><th>${zm.team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>K</th><th>Downs</th></tr>${zm.team.slice().sort((a, b) => b.k - a.k).map((p) => `<tr${p.me ? ' class="me-row"' : ''}><td>${esc(p.name)}</td><td>${p.pts === null ? '' : p.pts.toLocaleString()}</td><td>${p.k}</td><td>${p.d}</td></tr>`).join('')}</table>` : list('blue', 'Your team') + list('red', 'Enemy'); $('go-board').classList.toggle('one', !!zm);
-    $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again';
+    $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again'; this.renderVote();
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }
 }

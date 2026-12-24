@@ -5,6 +5,7 @@ import { RAVENMOOR } from './maps_zombies.js';
 import { FROSTHOLT } from './maps_station.js';
 import * as THREE from 'three';
 import { buildTraining } from './training.js';
+import { buildRange } from './range.js';
 import { buildAirbase, buildFoundry } from './maps_big.js';
 import { MapBuilder, CONT_H, CONT_W, CONT_L } from './mapkit.js';
 import { weatherAll, paint } from './surfaces.js';
@@ -481,6 +482,7 @@ export const MAPS = {
 };
 
 MAPS.training = { id: 'training', name: 'Training Ground', desc: 'Learn the controls', halfW: 12, halfD: 40, theme: { ...MAPS.killhouse.theme, cloud: 0.4, sunInt: 3.1, sunColor: 0xfff0d8, fog: 0xc4d4e0 }, build: buildTraining };
+MAPS.range = { ...MAPS.training, id: 'range', name: 'Shooting Range', desc: 'Try any gun', halfW: 14, halfD: 60, build: buildRange };
 MAPS.city = {
   id: 'city', name: 'Midtown', desc: 'Large · city blocks, plaza and rooftops', halfW: 70, halfD: 90, large: true,
   theme: {
@@ -582,12 +584,15 @@ MAPS.ravenmoor = RAVENMOOR; MAPS.frostholt = FROSTHOLT;
 
 export const MAP_ORDER = ['dock', 'outpost', 'killhouse', 'oldtown', 'city', 'whiteout', 'resort', 'foundry', 'railyard', 'airbase'];
 
-export function buildMap(id, scene, physics, quality, look) {
+// Built in steps, so a loading screen can move along in between. The finished map is the return value.
+export function* buildMap(id, scene, physics, quality, look) {
   const base = MAPS[id] || MAPS.dock, def = look ? { ...base, theme: dress(base.theme, look) } : base;
   const k = new MapBuilder(scene, physics, quality, def);
   k.buildSky();
   k.buildFloor();
+  yield [0.22, 'Placing buildings and cover'];
   def.build(k);
   weatherAll(k);
+  yield [0.5, 'Adding detail'];
   return k.finish();
 }

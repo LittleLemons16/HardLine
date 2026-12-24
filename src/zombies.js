@@ -123,7 +123,6 @@ export class Zombies extends Shop {
   // bled out: watch the others until the next round
   leaveBody() { const g = this.game, p = g.player; this.out = true; p.down = false; p.alive = false; p.deathTime = g.time; g.respawnTimer = 0; this.tonic = ''; if (this.forge.state !== 'idle') { if (this.forge.slot) g.weapons.scrap(this.forge.slot); this.forge.state = 'idle'; this.forge.gun.clear(); this.forge.slot = null; } g.hud.setUse('', -1); g.hud.setScope(null); g.hud.showDeath(true, { how: 'You bled out', killer: '', gun: '', facts: [], total: 0 }); }
   comeBack() { const g = this.game, p = g.player, s = SITE.start[this.seat()]; this.out = false; p.reset({ x: s[0], z: s[1], yaw: 0 }); p.down = false; g.hud.showDeath(false); this.winds = undefined; if (!this.blessed) this.perks.clear(); g.weapons.setLoadout(this.build('m1911')); g.gear.refill(); g.gear.tacs = 0; g.hud.notify('BACK IN THE FIGHT', '', 1.8, 'streak'); }
-  get watch() { const a = this.game.ai.allies.filter((b) => b.alive && !b.away); if (!a.includes(this.watching)) this.watching = a[0] || null; return this.watching; }
   end() { if (this.over) return; this.over = 4.2; const g = this.game; g.hud.showDeath(false); g.hud.notify(this.link.on ? 'EVERYONE IS DOWN' : 'YOU WERE OVERRUN', `You survived ${Math.max(0, this.round - 1)} round${this.round === 2 ? '' : 's'}`, 4, 'bad'); g.audio.sting('lose'); }
 
   // ------------------------------------------------------------ rounds

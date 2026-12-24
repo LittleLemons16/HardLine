@@ -313,3 +313,13 @@ h2.gap { margin-top: 24px; } .panel h2 .note { font-size: 14px; font-weight: 500
   #tab-loadout #perk-panel { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
   #tab-loadout .perk-btn { padding-top: 14px; padding-bottom: 14px; }
 }
+
+.ts-pair { display: flex; gap: 6px; } .ts-pair .ts-btn { gap: 8px; }
+/* loading */
+#loading { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; background: #0b0f10 center / cover; color: #fff; transition: opacity 0.25s; } #loading.hidden { display: none; } #loading.out { opacity: 0; pointer-events: none; }
+.ld-in { width: 100%; padding: 90px calc(6vw + var(--safe-r, 0px)) calc(6vh + var(--safe-b, 0px)) calc(6vw + var(--safe-l, 0px)); background: linear-gradient(0deg, rgba(5, 8, 8, 0.96) 35%, rgba(5, 8, 8, 0)); display: grid; } .ld-in > span { font-size: 16px; color: var(--dim); } #ld-map { font-size: clamp(38px, 7vw, 68px); line-height: 1; font-weight: 700; }
+.ld-bar { height: 5px; margin: 16px 0 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; } .ld-bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); transition: transform 0.45s ease-out; will-change: transform; } #ld-tip { margin: 12px 0 0; font-size: 18px; max-width: 60ch; }
+/* map vote */
+.vote.gone { display: none; } .vote h2 { margin: 0 0 8px; } #go-vote { padding: 0 0 16px; } .vote-row { display: grid; gap: 10px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .vote-row .map-card { aspect-ratio: auto; height: 104px; } .vote-row em { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; font-style: normal; font-size: 12px; color: rgba(255, 255, 255, 0.75); } .vote-row em i { font-style: normal; padding: 0 6px; border-radius: 4px; background: var(--accent); color: #14180f; font-weight: 700; } .vote-won { margin: 0; font-size: 18px; } .vote-won b { color: var(--accent); }
+@media (max-height: 520px) { .vote-row .map-card { height: 74px; } #go-vote { padding-bottom: 8px; } }
+@media (max-width: 560px) { .vote-row { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } }

@@ -14,6 +14,9 @@ import * as THREE from 'three';
 import { Physics } from './physics.js';
 import { buildMap, MAPS } from './maps.js';
 import { disposeMap, buildEnvironment } from './mapkit.js';
+import { Loading, paint } from './loading.js';
+import { Announcer } from './announcer.js';
+import { Spectator } from './spectate.js';
 import { usePreset, applyGraphics, pixelRatio, FrameLimiter } from './graphics.js';
 import { PostFX } from './postfx.js';
 import { Effects } from './effects.js';
@@ -66,6 +69,7 @@ export const DEFAULT_SETTINGS = {
   unlockAll: false,
   perks: DEFAULT_PERKS.slice(),
   volume: 0.8,
+  announcerVol: 0.8,
   btnOpacity: 0.55,
   btnScale: 1,
   damageNumbers: true,
@@ -183,6 +187,7 @@ class Game {
     this.net = new Net(this);
     this.gear = new Gear(this);
     this.breakables = new Breakables(this);
+    this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
     this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.quickChat = new QuickChat(this);
     this.audio.blocked = (p) => { const L = this.audio.listener, a = this._fa ||= new THREE.Vector3(), b = this._fb ||= new THREE.Vector3(); return !this.physics.lineOfSight(a.set(L.x, L.y, L.z), b.set(p.x, p.y + 1, p.z)); };
     this.limit = 30;
@@ -397,15 +402,19 @@ class Game {
   }
 
   // Builds (or rebuilds) the arena: geometry, colliders, theme, minimap, nav grid.
-  loadMap(id) {
+  loadMap(id) { for (const step of this.mapSteps(id)); }
+  mapLook(id) { return ZMAPS[id] ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky); }
+  hasMap(id) { const look = this.mapLook(id); return !!this.map && !this.mapStale && this.mapKey === id + look.time + look.sky; }
+  *mapSteps(id) {
     if (!MAPS[id]) id = 'dock';
-    const look = ZMAPS[id] ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky), key = id + look.time + look.sky;
-    if (this.map && this.mapKey === key && !this.mapStale) return;
-    this.mapKey = key; this.look = look; this.sight = sightOf(look); if (this.rain) { this.scene.remove(this.rain.object); this.rain.dispose(); this.rain = null; }
+    if (this.hasMap(id)) return;
+    const look = this.mapLook(id); this.mapKey = id + look.time + look.sky; this.look = look; this.sight = sightOf(look); if (this.rain) { this.scene.remove(this.rain.object); this.rain.dispose(); this.rain = null; }
     this.mapStale = false;
     if (this.map) disposeMap(this.map);
     this.physics.clear();
-    this.map = buildMap(id, this.scene, this.physics, this.quality, look);
+    yield [0.08, 'Laying out the ground'];
+    this.map = yield* buildMap(id, this.scene, this.physics, this.quality, look);
+    yield [0.72, 'Planning routes for the bots'];
     if (this.map.theme.rain) { this.rain = new Rain(this.physics, this.map.bounds, this.quality.low); this.scene.add(this.rain.object); }
     this.applyTheme(this.map.theme);
     this.hud.buildMinimap(this.map.minimapRects, this.map.bounds);
@@ -477,6 +486,31 @@ class Game {
   set state(v) { this._state = v; document.body.classList.toggle('in-game', v === 'playing'); }
 
   // ---------------- match flow ----------------
+  // Which map the next match is played on.
+  nextMap() {
+    const s = this.settings; if (this.training) return this.training === 'range' ? 'range' : 'training';
+    if (this.online ? isZm(this.onlineCfg.gm) : s.mode === 'zombies') return this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
+    return !this.online && !this.profile.isUnlocked('map', s.map) ? 'dock' : MAPS[s.map] ? s.map : 'dock';
+  }
+  // Starts a match, with a loading screen while its map is built.
+  async launch() {
+    if (this.state === 'loading') return;
+    this.audio.init(); const id = this.nextMap(), net = this.online; if (this.hasMap(id)) { this.startMatch(); return; }
+    this.state = 'loading'; this.ui.hideAll();
+    // these two only work right after a click
+    if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
+    this.tryFullscreen();
+    const L = this.loading, mode = this.training ? MODES[id] : ZMAPS[id] ? MODES.zombies : MODES[net ? this.onlineCfg.gm || 'tdm' : this.settings.mode] || MODES.tdm; L.show(id, mode === MODES[id] ? '' : mode.name); await paint();
+    try {
+      for (const [k, text] of this.mapSteps(id)) { L.set(k, text); await paint(); }
+      L.set(0.86, 'Warming up'); await paint(); this.updateMenuCamera(0); this.render(); L.set(1, 'Ready'); await paint();
+    } catch (e) { console.error(e); this.mapKey = ''; this.abortLaunch(); return; }
+    // the room may have closed, or the match may have ended, in the meantime
+    const host = this.net.room && this.net.host(); if (net && (!this.online || !this.net.room || (host && !host.isMe && !host.presence.live))) { this.abortLaunch(); return; }
+    this.state = 'menu'; this.startMatch(); await paint(); await paint(); L.hide();
+  }
+  abortLaunch() { this.state = 'menu'; this.training = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
+
   startMatch() {
     if (this.online) this.training = false;
     this.audio.init();
@@ -503,12 +537,12 @@ class Game {
     this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
     const undead = this.online ? isZm(this.onlineCfg.gm) : !this.training && s.mode === 'zombies'; this.zmResult = null;
-    const site = !undead ? '' : this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
-    this.loadMap(this.training ? 'training' : site || s.map);
+    const site = undead ? this.nextMap() : '';
+    this.loadMap(this.nextMap()); this.spectator.reset();
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.gear.reset(); this.gear.refill();
 
-    this.modeId = this.training ? 'training' : undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
+    this.modeId = this.training ? this.nextMap() : undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.modes.limitFor(this.modeId, s.scoreLimit);
     this.modes.start(this.modeId);
     this.weapons.setLoadout(...this.loadoutBuilds());
@@ -522,7 +556,7 @@ class Game {
     const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[site || s.map].max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
-    else if (this.training) this.ai.setup(3, 0, 'recruit');
+    else if (this.training) this.ai.setup(this.modeId === 'range' ? 8 : 3, 0, 'recruit');
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty);
     // bots below your skill rank are practice: no XP and no gun kills
     this.botLevel = undead || this.training ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
@@ -545,21 +579,21 @@ class Game {
     else if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
     else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
-    this.audio.radio();
+    this.audio.radio(); this.announcer.start();
     this.last = performance.now();
   }
 
-  startTraining() { this.training = true; this.startMatch(); }
+  startTraining(kind = true) { this.training = kind; this.launch(); }
 
   // Begin a match inside the current online room.
   startOnline(cfg) {
-    if (this.state === 'playing' || this.state === 'paused') return;
-    this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
+    if (this.state === 'playing' || this.state === 'paused' || this.state === 'loading') return;
+    this.training = false; this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
     this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '' }; if (this.onlineCfg.gm) this.onlineCfg.bots = 0;
     this.online = true;
-    this.startMatch();
+    this.launch();
   }
   myName() { return (this.account && this.account.name) || 'You'; }
   maps_ok(id) { return !!MAPS[id]; }
@@ -609,7 +643,7 @@ class Game {
     this.controls.resetAll();
     this.controls.setTouchMode(this.touching);
     this.ui.hideAll();
-    this.hud.show(true);
+    this.hud.show(true); this.modes.obj?.resumed?.();
     // pointer lock must be requested before fullscreen within the same click
     if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
     this.tryFullscreen();
@@ -618,7 +652,7 @@ class Game {
 
   quitToMenu() {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
-    this.state = 'menu'; this.killcam.reset(); this.audio.setRain(false);
+    this.state = 'menu'; this.killcam.reset(); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
     this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
@@ -636,10 +670,11 @@ class Game {
   endMatch(win, reason) {
     if (this.state !== 'playing' && !(this.state === 'paused' && this.online)) return;
     if (this.state === 'paused') this.ui.hideAll();
-    this.state = 'gameover';
+    this.state = 'gameover'; this.spectator.reset(); if (this.modeId !== 'zombies') this.announcer.end(this.teamScore === this.enemyScore ? 'draw' : win ? 'victory' : 'defeat');
+    const voteOn = this.online && this.net.isHost, played = this.online && isZm(this.onlineCfg.gm) ? '' : this.settings.map;
     const board = this.scoreboard();
     this.modes.clear(); this.modes.id = 'tdm';
-    if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
+    if (this.online) { this.net.endMatchNet(); this.leaveOnline(); if (voteOn) this.net.vote.open(played); }
     this.controls.resetAll();
     this.controls.setTouchMode(false);
     this.controls.exitLock();
@@ -750,7 +785,7 @@ class Game {
       this.multiKill++;
       const names = ['Double Kill', 'Triple Kill', 'Fury Kill', 'Frenzy Kill', 'Mega Kill'];
       this.hud.medal(names[Math.min(names.length - 1, this.multiKill - 1)], 50 * this.multiKill);
-      pts += 50 * this.multiKill;
+      pts += 50 * this.multiKill; this.announcer.multi(this.multiKill);
     } else this.multiKill = 0;
     this.lastKillTime = this.time;
     st.score += pts;
@@ -944,7 +979,8 @@ class Game {
     this.lastDt = this.state === 'paused' && !this.online ? 0 : dt;
     this.worldTime += dt;
     if (this.net.online) this.net.update(dt);
-    this.pad.update(dt); this.music.update();
+    this.pad.update(dt); this.music.update(); this.announcer.tick();
+    if (this.state === 'loading') return;
     if (this.state === 'playing') this.updatePlaying(dt);
     // a match with other people does not stop because one of them opened the menu
     else if (this.state === 'paused' && this.online) { this.controls.resetAll(); this.updatePlaying(dt); }
@@ -980,6 +1016,7 @@ class Game {
     this.ai.update(dt);
     this.modes.update(dt);
     this.updateWorld(dt);
+    this.spectator.update(c); this.announcer.watch();
     if (this.killcam.on && (c.jumpPressed || c.usePressed)) this.killcam.skip();
     this.killcam.update(dt); this.quickChat.update(c);
     this.effects.update(dt);
@@ -1005,14 +1042,13 @@ class Game {
     if (!this.player.alive) {
       this.respawnTimer -= dt;
       this.hud.deathTick(this.respawnTimer);
-      if (this.respawnTimer <= 0 && obj && obj.noRespawn) this.hud.watching(obj.watch);
-      else if (this.respawnTimer <= 0 && this.endTimer <= 0) this.respawnPlayer();
+      if (this.respawnTimer <= 0 && !(obj && obj.noRespawn) && this.endTimer <= 0 && !this.spectator.free) this.respawnPlayer();
     }
 
     // audio listener
-    const p = this.player;
+    const p = this.player, ear = this.spectator.target;
     this.listen(dt);
-    this.audio.setListener(p.pos.x, p.pos.y + p.eyeHeight, p.pos.z, p.yaw);
+    if (ear) this.audio.setListener(ear.pos.x, ear.pos.y + 1.6, ear.pos.z, ear.yaw); else this.audio.setListener(p.pos.x, p.pos.y + p.eyeHeight, p.pos.z, p.yaw);
     this.audio.heartbeat(dt, p.alive && p.health < 35 ? (35 - p.health) / 35 : 0);
 
     this.updateHUD(dt);
@@ -1073,7 +1109,7 @@ class Game {
     const r = this.renderer;
     if (this.sunOffset && this.map.bounds.maxZ > 60) {
       // large maps: keep the shadow frustum centred on the player (snapped to avoid shimmer)
-      const c = this.state === 'menu' || this.state === 'gameover' ? this.camera.position : this.player.pos;
+      const c = this.state !== 'playing' && this.state !== 'paused' || this.spectator.on ? this.camera.position : this.player.pos;
       const sx = Math.round(c.x / 4) * 4, sz = Math.round(c.z / 4) * 4;
       this.sun.target.position.set(sx, 0, sz);
       this.sun.position.set(sx + this.sunOffset.x, this.sunOffset.y, sz + this.sunOffset.z);

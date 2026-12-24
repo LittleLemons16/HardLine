@@ -84,11 +84,13 @@
       <div id="chat-lines"></div>
       <div id="death-screen" class="hidden">
         <div id="replay-tag"></div>
+        <div id="spec-bar" class="hidden"><div class="sp-line"><button id="spec-prev" aria-label="Previous teammate">‹</button><div><small>Watching</small><b id="spec-name"></b></div><button id="spec-next" aria-label="Next teammate">›</button></div><span id="spec-note"></span><button id="spec-back" class="go">Come back</button><em id="spec-keys"></em></div>
         <div class="death-card">
           <div class="dc-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="death-arc" cx="24" cy="24" r="21"/></svg><b id="death-timer">3</b></div>
           <div class="dc-who"><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
           <div class="dc-facts" id="death-facts"></div>
           <div class="dc-loads" id="death-loads"></div>
+          <button id="spec-open" class="hidden">Watch your team<kbd>F</kbd></button>
         </div>
       </div>
     </div>
@@ -131,12 +133,14 @@
 
     <!-- ================= TITLE ================= -->
     <div id="train" class="hidden"></div>
+    <div id="range-panel" class="hidden"></div>
+    <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
     <div id="title-screen" class="screen hidden">
       <div class="ts-inner">
         <div class="ts-logo">HARDLINE</div>
         <nav class="ts-buttons">
           <button id="ts-single" class="ts-btn"><b>Single Player</b><span>Play against bots</span></button>
-          <button id="ts-train" class="ts-btn"><b>Training <i id="ts-new" class="badge hidden">Start here</i></b><span>Learn the controls</span></button>
+          <div class="ts-pair"><button id="ts-train" class="ts-btn"><b>Training <i id="ts-new" class="badge hidden">Start here</i></b></button><button id="ts-range" class="ts-btn"><b>Shooting Range</b></button></div>
           <button id="ts-multi" class="ts-btn"><b>Multiplayer</b><span>Play online with friends</span></button>
           <button id="ts-loadout" class="ts-btn"><b>Loadout</b><span>Guns, attachments, perks</span></button>
           <button id="ts-friends" class="ts-btn"><b>Friends <i id="ts-badge" class="badge hidden"></i></b><span>Add and join friends</span></button>
@@ -224,6 +228,7 @@
             </div>
           </div>
           <div id="online-lobby" class="hidden">
+            <section id="on-vote" class="panel vote gone"></section>
             <div class="panel room-head">
               <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
               <button id="on-copy" class="primary-btn">Copy invite link</button>
@@ -259,7 +264,7 @@
         </section>
 
         <section class="tabpane hidden" id="tab-loadout">
-          <div class="lo-bar"><div id="lo-tabs" class="seg"></div><button id="lo-rename" class="ghost-btn small">Rename</button></div>
+          <div class="lo-bar"><div id="lo-tabs" class="seg"></div><button id="lo-rename" class="ghost-btn small">Rename</button><button id="lo-range" class="ghost-btn small">Test in range</button></div>
           <div class="cols">
             <div class="panel">
               <h2>Weapons <span class="note">tap a gun to change or customize it</span></h2>
@@ -450,6 +455,7 @@
           <h1>Paused</h1>
           <button id="btn-resume" class="primary-btn">Resume</button>
           <div class="lo-pause"><h3>Loadout</h3><div id="lo-pause" class="seg"></div><p id="lo-note" class="hint"></p></div>
+          <button id="btn-guns" class="ghost-btn gone">Change guns</button>
           <button id="btn-hud-toggle" class="ghost-btn">Switch to Mobile HUD</button>
           <button id="btn-quit" class="ghost-btn danger">Quit match</button>
         </aside>
@@ -468,6 +474,7 @@
           <section class="go-you"><div id="go-level"></div><div id="go-stats"></div><div id="go-xp"></div></section>
           <section id="go-board"></section>
         </div>
+        <section id="go-vote" class="vote gone"></section>
         <footer class="go-foot"><button id="btn-menu" class="ghost-btn">Main menu</button><button id="btn-again" class="primary-btn">Play again</button></footer>
       </div>
     </div>

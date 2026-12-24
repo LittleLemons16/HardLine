@@ -49,7 +49,7 @@ export class Gamepads {
     const busy = this.down.some((b, i) => b && !this.was[i]) || Math.hypot(p.axes[0], p.axes[1]) > 0.45 || Math.hypot(p.axes[2], p.axes[3]) > 0.45;
     if (busy) { this.sony = /054c|dualsense|dualshock|playstation|^wireless controller/i.test(p.id); const first = !this.on; this.use(true); if (first && this.game.state !== 'playing') { this.menu(0, true); return; } }
     if (!this.on || document.hidden) return;
-    if (this.game.state === 'playing') { this.pick(null); this.play(dt); } else { this.calm(); this.menu(dt); }
+    if (this.game.state === 'playing') { this.pick(null); this.play(dt); } else { this.calm(); if (this.game.state !== 'loading') this.menu(dt); }
   }
   calm() { this.held = {}; this.sprint = false; this.move = { x: 0, y: 0 }; this.useAt = 0; }
   hit(i) { return this.down[i] && !this.was[i]; }
