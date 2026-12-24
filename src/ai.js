@@ -291,12 +291,7 @@ class Bot {
     this.team = team;
     this.skill = mgr.diff;
     this.isPlayer = false;
-    const wb = BOT_WEAPONS[weaponKey] || BOT_WEAPONS.ar;
-    const variant = wb.variants[(Math.random() * wb.variants.length) | 0];
-    this.weapon = { ...wb, key: weaponKey, name: variant[0], sound: variant[1], gunId: variant[2] };
-    if (wb.close) this.weapon.interval = wb.interval * (variant[0] === 'AA-12' ? 0.4 : 1);
-    this.mag = MAGS[weaponKey] || 30;
-    this.ammo = this.mag;
+    this.arm(weaponKey);
     this.reloadT = 0;
     const close = weaponKey === 'shotgun' || weaponKey === 'smg', far = weaponKey === 'marksman' || weaponKey === 'lmg';
     const rr = Math.random();
@@ -325,6 +320,14 @@ class Bot {
     this.lastKnown = new THREE.Vector3();
     this.path = null;
     this.pathIdx = 0;
+  }
+
+  // a gun of that kind, or exactly `gunId`
+  arm(weaponKey, gunId = '') {
+    const wb = BOT_WEAPONS[weaponKey] || BOT_WEAPONS.ar, v = (gunId && wb.variants.find((o) => o[2] === gunId)) || wb.variants[(Math.random() * wb.variants.length) | 0];
+    this.weapon = { ...wb, key: weaponKey, name: gunId && GUNS[gunId] ? GUNS[gunId].name : v[0], sound: gunId && GUNS[gunId] ? GUNS[gunId].sound || v[1] : v[1], gunId: gunId || v[2] };
+    if (wb.close) this.weapon.interval = wb.interval * (this.weapon.gunId === 'aa12' ? 0.4 : 1);
+    this.mag = this.ammo = MAGS[weaponKey] || 30;
   }
 
   buildMesh() {
@@ -407,13 +410,17 @@ class Bot {
     amount = this.game.wild.hit(amount, headshot, !!weaponDef || !!attacker);
     if (this.remote) {
       const g = this.game;
-      if (this.team === 'red' && attacker === null) g.net.sendHit(this, amount, headshot, g.vehicles.tag || g.weapons.def.id);
+      if (attacker === null) { if (this.team === 'red') g.net.sendHit(this, amount, headshot, g.vehicles.tag || g.hitTag || g.weapons.def.id); }
+      else if (attacker.netId && !attacker.remote && attacker.team !== this.team) g.net.sendHit(this, amount, headshot, g.hitTag || (attacker.ride && attacker.ride.seat === 0 ? 'veh' : attacker.weapon.gunId), attacker.netId);
       return false;
     }
-    if (this.ride) amount = this.game.vehicles.shield(this, amount, attacker || this.game.player);
+    return this.hurt(amount, headshot, fromPos, attacker || this.game.player);
+  }
+  // what is left after armour and wild cards; `src` is whoever did it
+  hurt(amount, headshot, fromPos, src) {
+    if (this.ride) amount = this.game.vehicles.shield(this, amount, src);
     this.hp -= amount; if (!this.alive) return false;
     this.lastDamaged = this.game.time;
-    const src = attacker || this.game.player;
     this.lastAttacker = src;
     this.lastKnown.copy(src.pos);
     this.hasLastKnown = true;
@@ -647,7 +654,7 @@ class Bot {
     if (p.a && !this.alive) this.netSpawn(p);
     else if (!p.a && this.alive) this.netDie();
     if (p.sc !== undefined && p.sc !== this.shotSeen) {
-      const n = (p.sc - this.shotSeen + 100000) % 100000;
+      const wide = this.netId ? 1000 : 100000, n = (p.sc - this.shotSeen + wide) % wide;
       this.shotSeen = p.sc;
       if (n > 0 && n < 50 && this.alive) this.netShot();
     }
@@ -678,6 +685,7 @@ class Bot {
     const hit = game.physics.raycast(this.eye(this._eye), dir, 150);
     const end = hit ? hit.point.clone() : this.eye(this._eye).clone().addScaledVector(dir, 150);
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
+    if (game.net.bots.led) this.mgr.notifyNoise(this.pos, 35, this.team); // bots on this device hear it
     if (car) { this.lastShotTime = game.time; return; }
     game.audio.gunshot(this.weapon.sound, false, muzzle);
     this.flash.visible = true;
@@ -1089,6 +1097,7 @@ class Bot {
       const fall = w.close ? Math.max(0.15, 1 - Math.max(0, dist - w.falloff * 0.5) / w.falloff) : (dist > w.falloff ? 0.8 : 1);
       const dmg = w.damage * (w.close && w.name === 'AA-12' ? 0.55 : 1) * diff.damageMul * fall;
       if (t.isPlayer) {
+        if (this.netId) game.net.lastAttacker = { id: this.netId, name: this.name, w: car ? 'veh' : w.gunId, hs: false, at: game.time };
         t.takeDamage(dmg, this.pos, this.name);
       } else {
         if (t.takeDamage(dmg, Math.random() < 0.15, null, this.pos, this)) game.onBotKilledByBot(this, t);
@@ -1115,7 +1124,7 @@ class Bot {
     game.breakables.shot(muzzle, this._eye.subVectors(end, muzzle).normalize(), muzzle.distanceTo(end));
     game.effects.tracer(muzzle, end, this.team === 'red' ? 0xff8a5a : 0x9fd8ff, 380, 4);
     if (!car) game.audio.gunshot(this.weapon.sound, false, muzzle);
-    this.lastShotTime = game.time;
+    this.lastShotTime = game.time; this.sc = ((this.sc || 0) + 1) % 1000;
     this.mgr.notifyNoise(this.pos, 35, this.team); if (car) { game.vehicles.bark(car, muzzle); return; }
     this.flash.visible = true;
     this.flash.rotation.z = Math.random() * 3;
@@ -1212,6 +1221,18 @@ export class AIManager {
     for (const b of this.bots) this.respawnBot(b, true);
   }
 
+  freeName(side, used) { const l = side ? NAMES : ALLY_NAMES, s = (Math.random() * l.length) | 0; for (let i = 0; i < l.length; i++) { const n = l[(s + i) % l.length]; if (!used.has(n)) return n; } return l[s] + ' ' + (used.size + 1); }
+  // online: a bot this device moves for everybody
+  addLocal(name, team, difficulty) {
+    const bot = new Bot(this, name, this.forceKey || pickBotWeapon(), team); bot.skill = skillFor(difficulty);
+    this.bots.push(bot); (team === 'blue' ? this.allies : this.enemies).push(bot); return bot;
+  }
+  // a bot another device moved until now carries on here, from the same spot
+  takeOver(b, difficulty) {
+    const y = b.pos.y, n = b.net || {}, id = b.weapon.gunId; b.remote = false; b.peerId = ''; b.skill = skillFor(difficulty); b.kills = n.k | 0; b.deaths = n.d | 0; b.sc = n.sc | 0;
+    b.arm(Object.keys(BOT_WEAPONS).find((k) => BOT_WEAPONS[k].variants.some((v) => v[2] === id)) || 'ar', id); this.refreshTargets();
+    if (b.alive) { b.spawn({ x: b.pos.x, z: b.pos.z, yaw: b.yaw }); b.pos.y = y; } else { b.dying = true; b.deathTime = Math.min(b.deathTime || 0, this.game.time); b.respawnAt = this.game.time + 2; }
+  }
   addRemote(peerId, name, team, gunId) {
     const bot = new Bot(this, name, 'ar', team);
     bot.remote = true; bot.peerId = peerId;

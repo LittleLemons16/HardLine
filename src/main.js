@@ -45,6 +45,8 @@ import { Music } from './music.js';
 import { QuickChat } from './quickchat.js';
 import { Rain, lookOf, lookName, sightOf } from './weather.js';
 import { Challenges } from './challenges.js';
+import { howCode } from './bots_net.js';
+import { Matchmaker } from './matchmaking.js';
 import { MenuScene } from './menuscene.js';
 import { Profile, DEFAULT_PERKS, PERKS, unlockLevel } from './progression.js';
 import { GunLight } from './gunlight.js';
@@ -207,7 +209,7 @@ class Game {
     this.weapons = new WeaponManager(this, this.vmScene);
     this.weapons.setLoadout(...this.loadoutBuilds());
     this.ai = new AIManager(this);
-    this.mutes = new Mutes(this); this.net = new Net(this);
+    this.mutes = new Mutes(this); this.net = new Net(this); this.finder = new Matchmaker(this);
     this.gear = new Gear(this);
     this.breakables = new Breakables(this); this.vehicles = new Vehicles(this);
     this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
@@ -590,14 +592,14 @@ class Game {
     this.player.reset(sp);
     // teams are always even: you + (size - 1) teammates vs size enemies
     const size = Math.max(1, Math.min(s.teamSize | 0, (MAP_INFO[site || s.map] || MAP_INFO.dock).max));
-    this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
-    if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
+    this.ai.forceKey = MODES[this.modeId].botKey || null;
+    if (this.online) { this.ai.setup(0, 0, this.onlineCfg.bd); this.net.bots.start(this.onlineCfg); }
     else if (this.daily) this.ai.setup(5, 0, 'regular');
     else if (this.training) this.ai.setup(this.modeId === 'range' ? 8 : 3, 0, 'recruit');
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty, s.allies);
     this.ranked = !this.online && !!s.ranked; if (this.ranked) beginRanked();
     // bots below your skill rank are practice: no XP and no gun kills
-    this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
+    this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots || (this.onlineCfg.fill && !this.onlineCfg.pub) ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody(); trimGuns(this.isMobileDevice ? 12 : 24);
     this.modes.begin(); this.vehicles.reset(); if (!undead) this.weapons.retune(); this.wild.deal();
@@ -648,7 +650,7 @@ class Game {
     this.training = this.daily = false; this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '', wc: WILD[cfg.wc] ? cfg.wc : 'none' }; if (this.onlineCfg.gm) this.onlineCfg.bots = 0;
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), fill: Math.max(0, Math.min(8, cfg.fill | 0)), pub: cfg.pub ? 1 : 0, bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '', wc: WILD[cfg.wc] ? cfg.wc : 'none' }; if (isZm(cfg.gm)) this.onlineCfg.bots = this.onlineCfg.fill = 0;
     this.online = true;
     this.launch();
   }
@@ -712,7 +714,7 @@ class Game {
     if (this.ranked && this.state !== 'gameover') this.leftRanked(); this.ranked = false;
     this.stage.close(); this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.highlights.drop(); this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
     this.modes.clear(); this.modes.id = 'tdm'; this.vehicles.clear();
-    if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
+    if (this.online) { const out = this.finder.open; this.net.endMatchNet(); this.leaveOnline(); if (out) this.finder.stop(); } // leaving a match with strangers leaves their room too
     this.ai.clear();
     this.effects.clear();
     this.hud.show(false);
@@ -771,7 +773,7 @@ class Game {
   // Everyone in the match, best first.
   scoreboard() {
     const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths, gun: this.settings.primary }];
-    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0, id: b.peerId || '', gun: b.rig ? b.rig.gunId : 'm4' });
+    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0, id: (!b.netId && b.peerId) || '', bot: this.online && !!b.netId, gun: b.rig ? b.rig.gunId : 'm4' });
     return rows.sort((a, b) => b.k - a.k || a.d - b.d);
   }
 
@@ -807,7 +809,7 @@ class Game {
       if (fMin < 9) score -= 14; // spread out: nobody should appear in a bunch
       if (this.time >= sp.used && this.time - sp.used < 8) score -= 18;
       const half = this.map.bounds.maxZ * 0.5;
-      if (initial) score += ((team === 'red') !== (this.online && self === this.player && this.net.mySide() === 1) ? sp.z < -half : sp.z > half) ? 60 : -20;
+      if (initial) score += ((team === 'red') !== (this.online && this.net.mySide() === 1) ? sp.z < -half : sp.z > half) ? 60 : -20;
       const field = !initial && this.modes.obj; if (field && field.spawnScore) score += field.spawnScore(team, sp);
       if (score > bestScore) { bestScore = score; best = sp; }
     }
@@ -869,7 +871,7 @@ class Game {
     this.modes.onBotDeath(bot, 'player');
     const own = !this.modes.killScores;
     if (!own && this.endTimer <= 0) this.teamScore++;
-    if (this.online && this.net.coop && !bot.remote) this.net.myK++;
+    if (this.online && bot.netId && !bot.remote) this.net.bots.mine(bot, info);
     this.hud.feed(this.myName(), bot.name, info.weapon, info.headshot, 'killer');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
 
@@ -894,7 +896,7 @@ class Game {
   onBotKilledByBot(killer, victim, how = '') {
     if (this.state !== 'playing') return;
     if (victim.zombie) { this.modes.obj?.onBotKill(killer); return; }
-    killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1;
+    killer.kills = (killer.kills || 0) + 1; victim.deaths = (victim.deaths || 0) + 1; if (this.online) this.net.bots.bots(killer, victim, how);
     this.modes.onBotDeath(victim, killer); this.killcam.mark(killer, victim, how || killer.weapon.name);
     const own = !this.modes.killScores;
     if (killer.team === 'blue') {
@@ -919,7 +921,7 @@ class Game {
     this.streak = 0;
     this.uavEarned = false;
     this.mortarEarned = false;
-    const killerBot = (shot && this.net.remotes.get(shot.id)) || this.ai.bots.find((b) => b.name === attacker); if (killerBot) this.killcam.mark(killerBot, 'me', byFrag || killerBot.gunName || killerBot.weapon.name);
+    const killerBot = (shot && this.net.who(shot.id)) || this.ai.bots.find((b) => b.name === attacker); if (killerBot) this.killcam.mark(killerBot, 'me', byFrag || killerBot.gunName || killerBot.weapon.name);
     this.modes.onPlayerDeath();
     this.killcam.died(killerBot); const total = this.killcam.wait > 0 ? REPLAY_TIME : RESPAWN_TIME; this.respawnTimer = total;
     const netGun = shot && GUNS[shot.w];
@@ -967,7 +969,7 @@ class Game {
     const from = new THREE.Vector3(pos.x, pos.y + 0.6, pos.z);
     const tmp = new THREE.Vector3();
     let anyHit = false;
-    const zm = this.modes.obj; if (zm) zm.blasting = true;
+    const zm = this.modes.obj; if (zm) zm.blasting = true; this.hitTag = howCode(source);
     for (const b of this.ai.bots) {
       if (ghost || !b.alive || b.team === (by ? by.team : 'blue')) continue;
       tmp.set(b.pos.x, b.pos.y + 1.1, b.pos.z);
@@ -980,7 +982,7 @@ class Game {
       this.hud.damageNumber(tmp, dmg, false, killed);
       if (killed) this.onBotKilled(b, { headshot: false, weapon: source, distance: d });
     }
-    if (zm) zm.blasting = false;
+    if (zm) zm.blasting = false; this.hitTag = '';
     if (anyHit) { this.hud.hit(false, false); this.audio.hitmarker(); }
     this.breakables.blast(pos, radius, maxDmg); this.vehicles.blast(pos, radius, maxDmg, by, ghost);
     // enemy grenades hurt; your own mortars, grenades and barrel blasts never do (only the shake reaches you)

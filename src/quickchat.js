@@ -2,6 +2,7 @@
 import { sign } from './icons.js';
 
 const MATCH = ['Nice shot!', 'Behind you!', 'Enemy ahead', 'Follow me', 'Need help!', 'Cover me', 'Thanks!', 'Good game'], HORDE = ['Come to me!', 'Behind you!', 'Opening a door', 'Fix the windows', 'Need help!', 'Leave one alive', 'Thanks!', 'Good game'];
+export const QUICK = new Set([...MATCH, ...HORDE]);
 const ICONS = { 'Nice shot!': '◎', 'Behind you!': '⟲', 'Enemy ahead': '▲', 'Follow me': '➤', 'Need help!': '✚', 'Cover me': '⛨', 'Thanks!': '♥', 'Good game': '★', 'Come to me!': '➤', 'Opening a door': '▯', 'Fix the windows': '▤', 'Leave one alive': '①' };
 export class QuickChat {
   constructor(game) {

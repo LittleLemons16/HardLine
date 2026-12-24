@@ -250,7 +250,15 @@ export class ModeSystem {
   begin() { if (this.def.obj) this.obj = new this.def.obj(this.game, this.group); }
   get prompt() { return this.obj ? this.obj.prompt : this.hint || ''; }
   marks(out) { if (this.obj && this.obj.marks) this.obj.marks(out); if (this.zone) out.push({ x: this.zone.x, y: this.zone.y + 2.6, z: this.zone.z, icon: '◆', text: 'ZONE', color: '#' + this.ringMat.color.getHexString(), dist: true }); }
-  job(bot) { return this.obj && this.obj.job ? this.obj.job(bot) : null; }
+  job(bot) { return this.obj && this.obj.job ? this.obj.job(bot) : this.id === 'kc' && this.link ? this.tagJob(bot) : null; }
+  // online nobody gets a tag for free, so the closest bots run for them
+  tagJob(bot) {
+    const g = this.game; if (g.time > (this.tagT || 0) || g.time < this.tagT - 2) {
+      this.tagT = g.time + 0.6; this.runs = new Map();
+      for (const t of this.tags) for (const team of ['blue', 'red']) { let b = null, bd = 26; for (const o of g.ai.bots) { if (!o.alive || o.remote || o.ride || o.team !== team || this.runs.has(o)) continue; const d = Math.hypot(o.pos.x - t.mesh.position.x, o.pos.z - t.mesh.position.z); if (d < bd) { bd = d; b = o; } } if (b) this.runs.set(b, { pos: t.mesh.position, r: 0.6, urgent: !b.seeing, hunt: true, stop: 0.3 }); }
+    }
+    return this.runs.get(bot) || null;
+  }
 
   update(dt) {
     if (this.link) this.link.frame(dt);

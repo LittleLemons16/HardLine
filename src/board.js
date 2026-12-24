@@ -3,7 +3,7 @@ import { MODES } from './modes.js';
 import { MAPS } from './maps.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), $ = (id) => document.getElementById(id);
-const row = (p, i, cells) => `<tr${p.me ? ' class="me-row"' : ''}><td>${i + 1}</td><td>${esc(p.name)}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+const row = (p, i, cells) => `<tr${p.me ? ' class="me-row"' : ''}><td>${i + 1}</td><td>${esc(p.name)}${p.bot ? '<em>bot</em>' : ''}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 export const teamTable = (list, team, name) => `<table class="${team}"><tr><th></th><th>${name}</th><th>Kills</th><th>Deaths</th><th>K/D</th></tr>${list.filter((p) => p.team === team).map((p, i) => row(p, i, [p.k, p.d, (p.k / Math.max(1, p.d)).toFixed(1)])).join('')}</table>`;
 export const zombieTable = (team) => `<table class="blue"><tr><th></th><th>${team.length > 1 ? 'Survivors' : 'You'}</th><th>Points</th><th>Kills</th><th>Downs</th></tr>${team.slice().sort((a, b) => b.k - a.k).map((p, i) => row(p, i, [p.pts === null ? '' : p.pts.toLocaleString(), p.k, p.d])).join('')}</table>`;
 

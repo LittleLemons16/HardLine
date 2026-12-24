@@ -272,7 +272,7 @@ export class Gear {
       const vel = V((aim.x + (Math.random() - 0.5) * spread - from.x) / T, 0, (aim.z + (Math.random() - 0.5) * spread - from.z) / T); vel.y = (aim.y - from.y) / T + GRAVITY * T / 2;
       // needs a clear throw: test the first part of the arc
       const probe = from.clone().addScaledVector(vel, 0.35); if (!g.physics.lineOfSight(from, probe)) continue;
-      this.spawn(flash ? 'flash' : 'frag', from, vel, flash ? T + 0.3 : T + 1.5, b.team, b);
+      this.spawn(flash ? 'flash' : 'frag', from, vel, flash ? T + 0.3 : T + 1.5, b.team, b); if (b.netId) g.net.sendGrenade(flash ? 'flash' : 'frag', from, vel, flash ? T + 0.3 : T + 1.5, b.netId);
       b.shotPause = 0.7; g.audio.whoosh(0.4, from);
       this.botTimer = b.team === 'red' ? 9 + Math.random() * 9 + (1 - iq) * 9 : 7;
       return;

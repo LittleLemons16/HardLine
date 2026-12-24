@@ -1,6 +1,8 @@
 // Menus: title, first-play login, top bar tabs, lobby, settings, pause and results.
 import { TACTICALS } from './gear.js';
 import { Net } from './net.js';
+import { KINDS } from './matchmaking.js';
+import { QUICK } from './quickchat.js';
 import { MODES, MODE_ORDER, ONLINE_MODES } from './modes.js';
 import { GUNS, SLOTS, ATTACHMENTS, CAMOS, slotDefault, computeStats } from './weapondata.js';
 import { DIFFICULTY } from './ai.js';
@@ -177,7 +179,7 @@ export class UI {
     on('btn-resume', () => this.game.resume());
     on('btn-quit', () => this.game.quitToMenu());
     on('btn-again', () => { if (this.game.net.room) this.game.quitToMenu(); else this.game.launch(); });
-    on('btn-menu', () => { this.game.quitToMenu(); if (this.game.net.room) this.setTab('play'); });
+    on('btn-menu', () => { if (this.game.finder.open) this.game.finder.stop(); this.game.quitToMenu(); if (this.game.net.room) this.setTab('play'); });
     on('btn-hud-toggle', () => {
       this.game.settings.hudMode = this.game.isTouchUI() ? 'pc' : 'mobile';
       this.game.applySettings();
@@ -862,6 +864,9 @@ export class UI {
       this.enterRoom(c, false);
     };
     for (const [btn, box] of [['on-join', 'on-code'], ['on-join2', 'on-code2']]) { this.on(btn, join(box)); this.onEnter(box, join(box)); }
+    const F = this.game.finder; F.onChange = () => { if (this.showing('lobby')) this.renderOnline(); };
+    $('on-find').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; this.click(); if (b.dataset.kind) F.find(b.dataset.kind); else { F.stop(); this.openLobby(true); } });
+    $('on-quick').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { this.click(); net.sendChat(b.textContent); } });
     this.on('on-team', () => { const me = net.me(); net.setPresence({ t: me && !net.sideOf(me) ? 1 : 0 }); });
     this.on('on-start', () => net.hostStart());
     this.on('on-ready', () => { if (this.canJoinLive()) net.joinLive(); else net.toggleReady(); });
@@ -917,7 +922,7 @@ export class UI {
     this.renderOnline();
     net.connect().then(() => {
       // opening Multiplayer makes a room straight away, so there is a code to share
-      if (auto && !net.room && this.showing('lobby')) return this.enterRoom(Net.makeCode(), true);
+      if (auto && !net.room && this.showing('lobby') && !this.game.finder.searching) return this.enterRoom(Net.makeCode(), true);
       if (auto) this.connecting = false;
       this.renderOnline();
       return null;
@@ -927,18 +932,18 @@ export class UI {
   canJoinLive() { const h = this.game.net.host(); return !!(h && !h.isMe && h.presence.live); }
 
   renderOnline() {
-    const net = this.game.net, a = this.game.account, inRoom = !!net.room;
-    this.menu.classList.toggle('in-room', inRoom);
-    $('online-connect').classList.toggle('hidden', inRoom || this.connecting);
+    const net = this.game.net, a = this.game.account, F = this.game.finder, seek = F.searching, inRoom = !!net.room && !seek, pub = F.open || seek;
+    this.menu.classList.toggle('in-room', inRoom); this.renderFinder(pub);
+    $('online-connect').classList.toggle('hidden', inRoom || this.connecting || seek);
     $('online-lobby').classList.toggle('hidden', !inRoom);
     $('on-name-box').classList.toggle('hidden', !!(a && a.name));
     $('online-status').textContent = this.connecting ? 'Connecting…'
       : net.mode === 'local' ? 'You are offline. Rooms only work between tabs on this device until you are connected.' : '';
-    if (!inRoom) return;
+    if (!inRoom) return; const boss = net.isHost && !pub; $('on-head').classList.toggle('gone', pub); $('on-say').classList.toggle('gone', pub); $('on-quick').classList.toggle('gone', !pub); if (pub) setHTML($('on-quick'), [...QUICK].slice(0, 8).map((t) => `<button class="chip">${t}</button>`).join(''));
     $('on-room').textContent = net.code.toUpperCase();
     const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
     const people = net.roster();
-    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = kind === 'vs' && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, fill = hp.fill | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = !zm && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
 
     this.game.stage.bar($('on-emotes')); $('on-stage').parentElement.classList.remove('gone');
     // players
@@ -946,7 +951,7 @@ export class UI {
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + (p.isMe ? '' : muteButton(this.game, p)) + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
-      const open = '<div class="on-p open">Open spot</div>'.repeat(Math.max(0, (bots || zm ? 4 : 3) - list.length));
+      const open = `<div class="on-p open">${fill ? 'Bot, until someone joins' : 'Open spot'}</div>`.repeat(Math.max(0, (fill || (bots || zm ? 4 : 3)) - list.length));
       return `<div class="on-team t${side}"><h4>${zm ? 'Survivors' : bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
     };
     setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">${icon('skull')}</i><b>Grows with your team</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
@@ -954,16 +959,16 @@ export class UI {
     $('on-team').classList.toggle('hidden', bots > 0 || zm);
 
     // match options: the host picks, everyone else sees them
-    $('on-cfg').classList.toggle('hidden', !net.isHost);
-    $('on-cfg-view').classList.toggle('hidden', net.isHost);
-    $('on-cfg-who').textContent = net.isHost ? 'you choose' : 'the host chooses';
-    if (net.isHost) {
-      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', ...c }));
+    $('on-cfg').classList.toggle('hidden', !boss);
+    $('on-cfg-view').classList.toggle('hidden', boss);
+    $('on-cfg-who').textContent = pub ? 'a new mode every time' : boss ? 'you choose' : 'the host chooses';
+    if (boss) {
+      const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', fill, ...c }));
       setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
-      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0 } : { gm: '', bots: v === 'co' ? bots || 6 : 0 }); }; });
-      $('on-gm-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
+      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0, fill: 0 } : { gm: zm ? '' : hp.gm || '', bots: v === 'co' ? bots || 6 : 0, fill: v === 'co' ? 0 : fill }); }; });
+      $('on-gm-box').classList.toggle('gone', zm); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
       setHTML($('on-zmap'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('on-zmap'), zmId, (v) => set({ gm: ZMAPS[v] }));
-      $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co');
+      $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co'); $('on-fill-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-fill'), [[0, 'Off'], [3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5'], [6, '6 v 6']], fill, (v) => set({ fill: +v }));
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), [...new Set([...MAP_ORDER, ...this.ownMaps(), map])].map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
@@ -971,25 +976,32 @@ export class UI {
       this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
       this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
       this.diffNote($('on-diff-note'), bd);
-      $('on-bdiff-box').classList.toggle('hidden', !bots);
+      $('on-bdiff-box').classList.toggle('hidden', !bots && !fill);
     } else {
-      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(${mapPic(map)})"><span><b>${esc(MAPS[map].name)}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(${mapPic(map)})"><span><b>${esc(MAPS[map].name)}</b></span></div><div><p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : fill ? `Two teams of ${fill}. Bots fill the empty places` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar
     const others = people.filter((p) => !p.presence.host), ready = others.filter((p) => p.presence.rdy).length;
     const live = this.canJoinLive(), isReady = !!(me && me.presence.rdy);
-    $('on-start').classList.toggle('hidden', !net.isHost);
-    $('on-ready').classList.toggle('hidden', net.isHost || !hostPeer);
+    $('on-start').classList.toggle('hidden', !boss);
+    $('on-ready').classList.toggle('hidden', boss || !hostPeer);
     $('on-ready').classList.toggle('on', isReady && !live);
     $('on-ready').textContent = live ? 'Join match' : isReady ? 'Ready ✓' : 'Ready up';
-    setHTML($('on-hint'), net.isHost
-      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots || zm ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Add enemy bots.')
+    setHTML($('on-hint'), pub ? 'Everyone ready? Then it starts sooner.' : net.isHost
+      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots || zm || fill ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Use Find match or add bots.')
       : !hostPeer ? '<b>There is no host in this room.</b> Check the code, or leave and make your own.' : live ? 'The match has already started.' : 'The host starts the match when everyone is ready.');
 
     setHTML($('on-friends'), (a && this.friendRows(true)) || '<div class="fr-empty">Add friends in the Friends tab and you can invite them here.</div>');
     const ch = $('on-chat');
     if (setHTML(ch, net.chat.map((m) => `<div class="${m.mine ? 'me-msg' : ''}"><b>${esc(m.n)}</b> ${esc(m.t)}</div>`).join('') || '<span class="note">No messages yet</span>')) ch.scrollTop = ch.scrollHeight;
+  }
+
+  // the panel at the top of Multiplayer: play with whoever is looking right now
+  renderFinder(on) {
+    const F = this.game.finder, busy = this.connecting && !on; setHTML($('on-find'), on ? `<i class="fm-spin"></i><div><b>${esc(F.text || 'Public match')}</b><span>${KINDS[F.kind] ? KINDS[F.kind].name : 'Public match'}. Anyone who is looking can come in.</span></div><button class="ghost-btn danger">${F.searching ? 'Cancel' : 'Leave'}</button>`
+      : `<div><b>Find match</b><span>Play with other people who are online. Bots fill the empty places.</span></div>${Object.entries(KINDS).map(([k, v], i) => `<button class="${i ? 'ghost' : 'primary'}-btn" data-kind="${k}"${busy || (this.game.net.room && !this.game.net.isHost) ? ' disabled' : ''}>${v.name}</button>`).join('')}`);
+    $('on-find').classList.toggle('on', on);
   }
 
   roomLink(code) { return location.origin + location.pathname + '?room=' + code; }

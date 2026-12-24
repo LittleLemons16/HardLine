@@ -2,13 +2,15 @@
 // inside the artifact host (friends who have the page open), otherwise a
 // same-device BroadcastChannel room (two tabs). All state travels as presence.
 import { MapVote } from './mapvote.js';
-import { GUNS } from './weapondata.js';
 import { isZm } from './mapinfo.js';
 import { WILD, wildFor } from './wildcards.js';
 import { tagged } from './clan.js';
 import { packed, unpack, isCustom } from './custommap.js';
+import { QUICK } from './quickchat.js';
+import { BotLink, HOW, howName } from './bots_net.js';
 
-const SEND_HZ = 12, ODD = { veh: 'Vehicle gun', ram: 'Run over' }; // hits that do not come from a gun you carry
+const SEND_HZ = 12, QUIET = 5; // seconds without a sign of life before someone else takes the match over
+const above = (a, b) => (a.presence.ht | 0) - (b.presence.ht | 0) || (a.peer < b.peer ? 1 : -1); // of two hosts, the later one stays
 const TOPICS = ['start', 'hit', 'kill'];
 
 class LocalRoom {
@@ -74,6 +76,7 @@ export class Net {
     this.lastAttacker = null;
     this.onChange = null;
     this.vote = new MapVote(this); this.onVote = null;
+    this.bots = new BotLink(this);
     this.status = '';
   }
 
@@ -116,13 +119,13 @@ export class Net {
     return s;
   }
 
+  openRoom(name) { const rn = 'hl-' + name; return this.mode === 'local' ? new LocalRoom(rn) : this.root.join(rn); }
   async join(code, name, host) {
     await this.connect();
     this.leave(true);
     this.code = code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
     this.name = (name || 'Player').slice(0, 14);
-    const rn = 'hl-' + this.code;
-    this.room = this.mode === 'local' ? new LocalRoom(rn) : this.root.join(rn);
+    this.room = this.openRoom(this.code); this.placed = !!host;
     this.myId = this.mode === 'artifact' ? '' : this.room.id;
     this.isHost = !!host;
     this.lobbyOpen = true; // follow the host into a match that is already running
@@ -161,7 +164,9 @@ export class Net {
   setPresence(p) { if (p.map) p = { ...p, md: packed(p.map) }; Object.assign(this.mine, p); if (this.room) this.room.presence(p); }
 
   me() { return this.peers.find((p) => p.isMe); }
-  host() { return this.peers.find((p) => p.presence && p.presence.host); }
+  host() { let b = null; for (const p of this.peers) if (p.presence && p.presence.host && (!b || above(p, b) > 0)) b = p; return b || undefined; }
+  // the soldier behind an id: another player, or a bot
+  who(id) { return this.remotes.get(id) || this.bots.list.get(id) || null; }
   roster() { return this.peers.filter((p) => p.presence && p.presence.n); }
 
   onPeers(list) {
@@ -170,7 +175,8 @@ export class Net {
     if (me) this.myId = me.peer;
     if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
     // team against team with everybody on one side: every other player goes to the other one, once for each group of people, so you can still choose yourself
-    if (me && !this.inMatch) { const all = this.roster(), ids = all.map((p) => p.peer).sort(), key = this.botsOn || all.length < 2 ? '' : ids.join(); if (key !== this.sorted) { this.sorted = key; if (key && all.every((p) => this.sideOf(p) === this.sideOf(me)) && ids.indexOf(me.peer) % 2) { const t = this.sideOf(me) ? 0 : 1; this.mine.t = t; this.room.presence({ t }); } } }
+    if (me && !this.inMatch) { const all = this.roster(), ids = all.map((p) => p.peer).sort(), key = this.botsOn || all.length < 2 || all.some((p) => p.presence.pub) ? '' : ids.join(); if (key !== this.sorted) { this.sorted = key; if (key && all.every((p) => this.sideOf(p) === this.sideOf(me)) && ids.indexOf(me.peer) % 2) { const t = this.sideOf(me) ? 0 : 1; this.mine.t = t; this.room.presence({ t }); } } }
+    this.place(me);
     this.keepHost(me);
     if (this.inMatch) this.syncRemotes();
     else {
@@ -183,18 +189,35 @@ export class Net {
     if (this.onChange) this.onChange();
   }
 
+  // whoever comes in later goes to the team with fewer people
+  place(me) {
+    const h = this.host(); if (this.placed || !me || !h || h.isMe) return; this.placed = true; if (this.botsOn || !(h.presence.live || h.presence.pub)) return;
+    const n = [0, 0]; for (const p of this.roster()) if (!p.isMe) n[this.sideOf(p) ? 1 : 0]++; const t = n[1] < n[0] ? 1 : n[1] > n[0] ? 0 : 1 - this.sideOf(h); if (t !== this.sideOf(me)) { this.mine.t = t; this.room.presence({ t }); }
+  }
+
   // A room always has exactly one host. When the host leaves, in the lobby or in the middle of a match, the next person takes
   // the room over with the same settings; if an old host comes back from a lost connection, one of the two steps down.
   keepHost(me) {
-    const h = this.peers.find((p) => !p.isMe && p.presence && p.presence.host);
-    if (this.isHost) { if (h && me && h.peer < me.peer) { this.isHost = false; this.setPresence({ host: 0, live: 0 }); } return; }
-    if (h) { clearTimeout(this.heirT); this.heirT = 0; this.hadHost = this.code; const q = h.presence; this.hostCfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm, wc: q.wc }; return; }
+    const best = this.host(), h = best && !best.isMe ? best : this.peers.find((p) => !p.isMe && p.presence && p.presence.host);
+    if (this.isHost) { if (h && me && h === best) { this.isHost = false; this.setPresence({ host: 0, live: 0 }); } return; }
+    if (h) { clearTimeout(this.heirT); this.heirT = 0; this.hadHost = this.code; const q = h.presence; this.hostCfg = { map: q.map, limit: q.limit, bots: q.bots, bd: q.bd, tod: q.tod, wx: q.wx, gm: q.gm, wc: q.wc, fill: q.fill, pub: q.pub, ht: q.ht }; return; }
     if (this.heirT || this.hadHost !== this.code || !me) return;
     this.heirT = setTimeout(() => {
       this.heirT = 0; if (!this.room || this.isHost || this.host()) return; const all = this.roster(), busy = all.filter((p) => p.presence.im), ids = (busy.length ? busy : all).map((p) => p.peer).sort();
       if (ids[0] !== this.myId) { this.keepHost(this.me()); return; } // the one in line may be gone too, so look again
-      const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true; this.setPresence({ host: 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '', wc: c.wc || 'none' }); this.onPeers(this.room.peers());
+      this.claim();
     }, 2500);
+  }
+  // this device is the host from now on, with the settings of the last one
+  claim() {
+    const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true;
+    this.setPresence({ host: 1, ht: (c.ht | 0) + 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, fill: c.fill | 0, pub: c.pub ? 1 : 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '', wc: c.wc || 'none' }); this.onPeers(this.room.peers());
+  }
+  // a host whose game stands still (a hidden tab, a locked phone) holds everyone up, so the next in line takes over
+  watch(dt) {
+    const h = this.host(); if (!h || h.isMe || !h.presence.im || h.presence.hb === undefined) { this.still = 0; return; }
+    if (h.presence.hb !== this.hbSeen || h.peer !== this.hbOf) { this.hbSeen = h.presence.hb; this.hbOf = h.peer; this.still = 0; return; }
+    this.still += dt; const ids = this.roster().filter((p) => p.presence.im && p.peer !== h.peer).map((p) => p.peer).sort(); if (this.still > QUIET + ids.indexOf(this.myId) * 1.5) { this.still = 0; this.claim(); }
   }
 
   // the host is on a map this game could not get
@@ -203,7 +226,7 @@ export class Net {
   joinLive() {
     const p = this.host().presence;
     this.joining = true;
-    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, bd: p.bd, tod: p.tod, wx: p.wx, gm: p.gm, wc: p.wc, late: true });
+    this.game.startOnline({ map: p.map, limit: p.limit || 20, bots: p.bots | 0, fill: p.fill | 0, pub: p.pub | 0, bd: p.bd, tod: p.tod, wx: p.wx, gm: p.gm, wc: p.wc, late: true });
     this.joining = false;
   }
 
@@ -212,7 +235,7 @@ export class Net {
     if (!this.room || !this.isHost || this.game.state === 'loading') return;
     this.vote.finish(true); // starting early ends the vote
     const s = this.game.settings;
-    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' }; const top = this.wildPick(); cfg.wc = isZm(cfg.gm) ? 'none' : top[(Math.random() * top.length) | 0] || 'none';
+    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, fill: this.mine.fill | 0, pub: this.mine.pub | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' }; const top = this.wildPick(); cfg.wc = isZm(cfg.gm) ? 'none' : top[(Math.random() * top.length) | 0] || 'none';
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit, wc: cfg.wc });
     try { this.room.emit('start', cfg); } catch (e) { /* players already in the lobby will see the live room */ }
     this.game.startOnline(cfg);
@@ -221,8 +244,8 @@ export class Net {
   wildCount() { const c = {}; for (const p of this.roster()) if (WILD[p.presence.wv]) c[p.presence.wv] = (c[p.presence.wv] || 0) + 1; return c; }
   wildPick() { const c = this.wildCount(), h = this.host(), l = wildFor((h && h.presence.gm) || 'tdm').filter((id) => c[id]), top = Math.max(0, ...l.map((id) => c[id])); return l.filter((id) => c[id] === top); }
   // ----- lobby helpers
-  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '') { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) ? gm !== m.gm : map !== m.map);
-    this.setPresence({ map, limit, bots: bots | 0, bd, tod, wx, gm, ...(picked && { vm: '' }) }); if (picked) this.onPeers(this.room.peers()); // the host chose one, so there is nothing left to vote on
+  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '', fill = 0) { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) ? gm !== m.gm : map !== m.map);
+    this.setPresence({ map, limit, bots: bots | 0, fill: fill | 0, bd, tod, wx, gm, ...(picked && { vm: '' }) }); if (picked) this.onPeers(this.room.peers()); // the host chose one, so there is nothing left to vote on
   }
   // Zombies with friends: everyone on one side against the horde
   get undead() { const h = this.host(); return !!(h && isZm(h.presence.gm)); }
@@ -231,11 +254,11 @@ export class Net {
   toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
   // Things others should see happen: thrown grenades and smashed crates.
   sendFx(d) { if (!this.room || !this.inMatch) return; try { this.room.emit('fx', { f: this.myId, ...d }); } catch (e) { /* optional */ } }
-  sendGrenade(kind, p, v, fuse) { const r = (n) => Math.round(n * 100) / 100; this.sendFx({ k: 'g', g: kind, p: [r(p.x), r(p.y), r(p.z)], v: [r(v.x), r(v.y), r(v.z)], t: r(fuse) }); }
+  sendGrenade(kind, p, v, fuse, by) { const r = (n) => Math.round(n * 100) / 100; this.sendFx({ ...(by && { f: by }), k: 'g', g: kind, p: [r(p.x), r(p.y), r(p.z)], v: [r(v.x), r(v.y), r(v.z)], t: r(fuse) }); }
   sendBreak(i) { this.sendFx({ k: 'b', i }); }
   onFx(d) {
     if (!this.inMatch || !d || d.f === this.myId) return;
-    const g = this.game, from = this.remotes.get(d.f);
+    const g = this.game, from = this.who(d.f); if (from && !from.remote) return; // our own bot
     if (d.k === 'b') { g.breakables.smash(d.i | 0); return; }
     if (d.k === 'v') { const n = +d.d; if (Number.isFinite(n) && n > 0) g.vehicles.netHurt(g.vehicles.list[d.i | 0], Math.min(700, n), from, d.f); return; }
     if (d.k !== 'g' || !from || !['frag', 'smoke', 'flash', 'lure'].includes(d.g) || !Array.isArray(d.p) || !Array.isArray(d.v)) return;
@@ -250,7 +273,9 @@ export class Net {
     try { this.room.emit('chat', { n: this.name, t, f: this.myId }); } catch (e) { /* chat unavailable */ }
     this.pushChat(this.name, t, true);
   }
-  onChat(d, from) { const p = d && this.peers.find((q) => q.peer === (typeof from === 'string' && from ? from : d.f)); if (d && d.t && this.game.mutes.hears(p)) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
+  onChat(d, from) { const p = d && this.peers.find((q) => q.peer === (typeof from === 'string' && from ? from : d.f)); if (d && d.t && this.game.mutes.hears(p) && this.fit(p, d.t)) this.pushChat(String(d.n || '?').slice(0, 14), String(d.t).slice(0, 120), false); }
+  // between strangers only the ready-made messages come through
+  fit(p, t) { return !this.game.finder.open || QUICK.has(t) || !!(p && p.presence.u && this.game.account && this.game.account.friends.includes(p.presence.u)); }
   pushChat(n, t, mine) {
     this.chat.push({ n, t, mine });
     if (this.chat.length > 40) this.chat.shift();
@@ -260,14 +285,14 @@ export class Net {
 
   onStart(d) {
     if (!d || this.inMatch) return;
-    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, bd: d.bd, tod: d.tod, wx: d.wx, gm: d.gm, wc: d.wc });
+    this.game.startOnline({ map: d.map, limit: d.limit || 20, bots: d.bots | 0, fill: d.fill | 0, pub: d.pub | 0, bd: d.bd, tod: d.tod, wx: d.wx, gm: d.gm, wc: d.wc });
   }
 
   // ----- match lifecycle
   beginMatch(cfg) {
     this.inMatch = true;
     this.cfg = cfg;
-    this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm);
+    this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm); this.hb = 0; this.still = 0;
     this.myK = 0; this.myD = 0;
     this.shots = 0;
     this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '', vh: '', vs: '', ...(this.isHost && { live: 1 }) }); // someone who took the room over while the map was loading runs the match too
@@ -276,9 +301,9 @@ export class Net {
   endMatchNet() {
     this.inMatch = false; this.zm = false;
     this.lobbyOpen = false; // whoever quits stays out until they ask to rejoin or the next match starts
-    this.clearRemotes();
+    this.clearRemotes(); this.bots.stop();
     if (this.isHost) this.setPresence({ live: 0 });
-    this.setPresence({ a: 0, im: 0, ob: '', vh: '', vs: '' });
+    this.setPresence({ a: 0, im: 0, ob: '', vh: '', vs: '', bl: '', bt: '' });
   }
 
   mySide() { const me = this.me(); return me ? this.sideOf(me) : 0; }
@@ -300,6 +325,7 @@ export class Net {
       b.netUpdate(p.presence);
     }
     for (const [id, b] of this.remotes) if (!ids.has(id)) { ai.removeRemote(b); this.remotes.delete(id); }
+    this.bots.sync();
     const z = this.zm && this.game.modes.obj; if (z && z.link) z.link.peers(this.peers);
   }
   clearRemotes() {
@@ -317,54 +343,55 @@ export class Net {
       if (race) { if (this.sideOf(p) === side) mine = Math.max(mine, k); else theirs = Math.max(theirs, k); continue; } // everybody climbs their own ladder
       if (this.sideOf(p) === side) mine += k; else theirs += k;
     }
+    if (this.bots.on) { const a = this.bots.kills(side), b = this.bots.kills(1 - side); if (race) { mine = Math.max(mine, a[1]); theirs = Math.max(theirs, b[1]); } else { mine += a[0]; theirs += b[0]; } }
     return [mine, theirs];
   }
 
   // ----- per-frame
   update(dt) {
     if (!this.room || !this.inMatch) return;
-    this.sendT -= dt;
+    this.sendT -= dt; this.hb += dt; this.watch(dt); this.bots.frame(dt);
     const g = this.game, p = g.player;
     if (this.sendT <= 0) {
       this.sendT = 1 / SEND_HZ;
       this.room.presence({
         x: r1(p.pos.x), y: r1(p.pos.y), z: r1(p.pos.z), yw: Math.round(p.yaw * 100) / 100, p: Math.round(p.pitch * 100) / 100,
         g: g.weapons.def.id, a: p.alive ? 1 : 0, sc: this.shots, k: this.myK, d: this.myD,
-        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...g.vehicles.fields(), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : g.modes.link ? g.modes.link.fields() : null)
+        c: p.climb ? 3 : p.prone ? 2 : p.crouching ? 1 : 0, sp: r1(Math.hypot(p.vel.x, p.vel.z)), ...g.vehicles.fields(), ...(this.isHost && { hb: this.hb | 0 }), ...this.bots.fields(), ...(this.zm && g.modes.obj && g.modes.obj.link ? g.modes.obj.link.fields() : g.modes.link ? g.modes.link.fields() : null)
       });
     }
     this.hitT -= dt;
     if (this.hitT <= 0 && this.pendingHits.size) {
       this.hitT = 0.08;
-      for (const [to, h] of this.pendingHits) this.room.emit('hit', { to, f: this.myId, dmg: Math.round(h.dmg), hs: h.hs, w: h.w, n: this.name });
+      for (const h of this.pendingHits.values()) this.room.emit('hit', { to: h.to, f: h.f, dmg: Math.round(h.dmg), hs: h.hs, w: h.w, n: this.name });
       this.pendingHits.clear();
     }
     if (this.zm || g.modes.link) return; // these keep their own score
     // remote bots follow presence between peer updates
     const [a, b] = this.totals();
-    g.teamScore = a;
-    if (!this.coop) g.enemyScore = b; // against bots the enemy score is counted on this device
+    g.teamScore = a; g.enemyScore = b;
     g.hud.setScore(a, g.enemyScore, g.limit);
     if ((a >= g.limit || g.enemyScore >= g.limit) && g.endTimer <= 0) g.endTimer = 1.4;
   }
 
   onShot() { this.shots = (this.shots + 1) % 100000; }
 
-  sendHit(bot, dmg, hs, weapon) {
-    if (!this.room || !bot.peerId) return;
-    const h = this.pendingHits.get(bot.peerId) || { dmg: 0, hs: false, w: weapon };
+  // `by` is one of our bots, or nobody when it was you
+  sendHit(bot, dmg, hs, weapon, by = '') {
+    if (!this.room || !bot.peerId) return; const key = by + '>' + bot.peerId;
+    const h = this.pendingHits.get(key) || { to: bot.peerId, f: by || this.myId, dmg: 0, hs: false, w: weapon };
     h.dmg += dmg; h.hs = h.hs || hs; h.w = weapon;
-    this.pendingHits.set(bot.peerId, h);
+    this.pendingHits.set(key, h);
   }
 
   onHit(d) {
-    if (!this.inMatch || !d || d.to !== this.myId) return;
-    const g = this.game, from = this.remotes.get(d.f);
+    if (!this.inMatch || !d) return; if (d.to !== this.myId) { if (this.bots.led) this.bots.hit(d); return; }
+    const g = this.game, from = this.who(d.f);
     if (!from || from.team === 'blue' || !g.player.alive) return; // no friendly fire, and a late bullet does not count for the next life
     const dmg = Math.max(0, Math.min(250, +d.dmg || 0));
-    this.lastAttacker = { id: d.f, name: from.name, w: ODD[d.w] ? d.w : from.netGun || d.w, hs: !!d.hs, at: g.time };
-    if (ODD[d.w]) g.fragKill = ODD[d.w];
-    if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name); if (ODD[d.w]) g.fragKill = null;
+    this.lastAttacker = { id: d.f, name: from.name, w: HOW[d.w] ? d.w : from.netGun || d.w, hs: !!d.hs, at: g.time };
+    if (HOW[d.w]) g.fragKill = HOW[d.w];
+    if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name); if (HOW[d.w]) g.fragKill = null;
   }
 
   // whoever hit you last, if that was just now
@@ -381,16 +408,15 @@ export class Net {
   }
 
   onKill(d) {
-    if (!this.inMatch || !d) return;
-    const g = this.game;
-    const victim = this.remotes.get(d.v);
-    if (victim && victim.alive) victim.netDie();
-    const gunName = ODD[d.w] || (GUNS[d.w] ? GUNS[d.w].name : 'Rifle');
+    if (!this.inMatch || !d || d.f === this.myId) return;
+    const g = this.game, victim = this.who(d.v);
+    if (victim && victim.remote && victim.alive) victim.netDie();
+    const gunName = howName(d.w);
     if (d.k === this.myId) {
       this.myK++;
       if (victim) g.onBotKilled(victim, { headshot: !!d.hs, weapon: gunName, distance: g.player.pos.distanceTo(victim.pos) });
     } else if (d.v !== this.myId) {
-      const killer = this.remotes.get(d.k);
+      const killer = this.who(d.k); if (killer && killer.netId && !killer.remote) killer.kills = (killer.kills || 0) + 1;
       if (victim) { g.modes.onBotDeath(victim, killer); if (killer) g.killcam.mark(killer, victim, gunName, !!d.hs); }
       const cls = killer && killer.team === 'blue' ? 'ally' : 'enemy';
       const none = !killer && { Gravity: 'Fall', Wreck: 'Explosion' }[d.kn]; g.hud.feed(none ? '' : d.kn || '?', d.vn || '?', none || gunName, !!d.hs, cls);

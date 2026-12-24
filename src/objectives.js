@@ -64,12 +64,12 @@ export class CaptureFlag extends Objective {
   back(f, o) { const g = this.game; this.reset(f); if (o) g.audio.uiClick(); g.hud.notify(f.team === 'blue' ? (o ? 'YOUR FLAG IS SAFE' : 'YOUR FLAG IS BACK') : 'ENEMY FLAG IS BACK', '', 1.8); if (o && o.isPlayer) this.reward('Flag Returned', 100); }
   scored(f, o) { const g = this.game, us = f.team === 'red'; this.reset(f); g.audio.killConfirm(); g.hud.notify(us ? 'FLAG CAPTURED!' : 'THEY SCORED', o ? (o.isPlayer ? 'You did it!' : `by ${o.name}`) : '', 2.6, 'streak'); if (o && o.isPlayer) { this.reward('Flag Capture', 400); g.stats.captures = (g.stats.captures || 0) + 1; } }
   // online: [state, carrier, x, y, z] for side 0 and side 1
-  pack(my) { const id = (o) => (!o ? '' : o.isPlayer ? this.game.net.myId : o.peerId || ''); return [0, 1].map((s) => { const f = this.flags[s === my ? 'blue' : 'red'], p = f.state === 'home' ? f.home : f.pos; return [['home', 'taken', 'dropped'].indexOf(f.state), id(f.by), ...(f.state === 'taken' ? [0, 0, 0] : [r1(p.x), r1(p.y), r1(p.z)])]; }); }
+  pack(my) { const id = (o) => (!o ? '' : o.isPlayer ? this.game.net.myId : o.netId || o.peerId || ''); return [0, 1].map((s) => { const f = this.flags[s === my ? 'blue' : 'red'], p = f.state === 'home' ? f.home : f.pos; return [['home', 'taken', 'dropped'].indexOf(f.state), id(f.by), ...(f.state === 'taken' ? [0, 0, 0] : [r1(p.x), r1(p.y), r1(p.z)])]; }); }
   apply(list, my, us, them, first) {
     const g = this.game;
     list.forEach((q, s) => {
       const f = this.flags[s === my ? 'blue' : 'red'], st = ['home', 'taken', 'dropped'][q[0]], was = f.state, by = f.by; if (!st) return;
-      if (st === 'taken') { const o = q[1] === g.net.myId ? g.player : g.net.remotes.get(q[1]); if (!o || (was === 'taken' && by === o)) return; if (first) { f.state = 'taken'; f.by = o; } else this.take(f, o); }
+      if (st === 'taken') { const o = q[1] === g.net.myId ? g.player : g.net.who(q[1]); if (!o || (was === 'taken' && by === o)) return; if (first) { f.state = 'taken'; f.by = o; } else this.take(f, o); }
       else if (st === 'dropped') { if (was === 'taken' && by) this.drop(f); f.state = 'dropped'; f.t = FLAG_BACK; f.by = null; f.pos.set(+q[2], +q[3], +q[4]); f.mesh.rotation.set(0, 0, 0.35); }
       else if (was !== 'home') { if (first) this.reset(f); else if (was === 'taken' && (f.team === 'red' ? us > g.teamScore : them > g.enemyScore)) this.scored(f, by); else this.back(f, was === 'dropped' && g.player.alive && f.team === 'blue' && flat(g.player.pos, f.pos) < 2.4 ? g.player : null); }
       if (st === 'home' && Math.hypot(f.home.x - q[2], f.home.z - q[4]) > 0.2) { f.home.set(+q[2], +q[3], +q[4]); f.pos.copy(f.home); f.pad.position.set(f.home.x, f.home.y + 0.05, f.home.z); }

@@ -124,7 +124,7 @@ export class Vehicles {
     }
     if (p.ride && p.ride.seat === 0) { this.gun(p.ride.v, dt, c); c.fire = c.firePressed = c.ads = c.fragPressed = c.tacPressed = c.knifePressed = c.reloadPressed = c.swapPressed = c.fragHeld = c.tacHeld = false; c.weaponSelect = -1; g.controls.touchAds = false; } else if (p.ride) c.knifePressed = false;
     for (const v of this.list) for (let i = 0; i < 3; i++) { const w = v.seats[i]; if (!w) continue; this.seatPos(v, i, w.pos); w.vel.set(v.vx, 0, v.vz); w.grounded = true; }
-    this.driverBody(dt); this.sounds(); if (!g.online) this.recruit(dt);
+    this.driverBody(dt); this.sounds(); if (!g.online || g.net.bots.led) this.recruit(dt);
   }
   // stick or keys to throttle, steering and handbrake. A stick pushed fully sideways still drives on.
   input(c) {
@@ -256,7 +256,7 @@ export class Vehicles {
   wreck(v) {
     if (v.dead) return; const g = this.game, by = v.by, me = by === g.player, riders = v.seats.slice(); v.hp = 0; v.dead = g.time || 0.01; v.vx = v.vz = 0; const at = v.pos.clone(); at.y += 0.8; for (const w of riders) if (w) { w.ride = null; w.pos.copy(this.spot(v, Math.max(0, riders.indexOf(w)))); } v.seats.fill(null);
     for (const w of riders) {
-      if (!w || !w.alive || w.remote) continue; if (w.isPlayer) { if (g.online && v.byPeer) { const f = g.net.remotes.get(v.byPeer); if (f) g.net.lastAttacker = { id: v.byPeer, name: f.name, w: 'veh', hs: false, at: g.time }; } w.spawnProtect = 0; g.fragKill = 'Explosion'; w.takeDamage(999, at, by && !me ? by.name : 'Wreck'); g.fragKill = null; } else if (me) { if (w.takeDamage(999, false, null, at)) g.onBotKilled(w, { headshot: false, weapon: 'Vehicle blast', distance: g.player.pos.distanceTo(at) }); } else if (by && by.team !== w.team) { if (w.takeDamage(999, false, null, at, by)) g.onBotKilledByBot(by, w, 'Vehicle blast'); } else if (w.alive) w.die(false);
+      if (!w || !w.alive || w.remote) continue; if (w.isPlayer) { if (g.online && v.byPeer) { const f = g.net.who(v.byPeer); if (f) g.net.lastAttacker = { id: v.byPeer, name: f.name, w: 'veh', hs: false, at: g.time }; } w.spawnProtect = 0; g.fragKill = 'Explosion'; w.takeDamage(999, at, by && !me ? by.name : 'Wreck'); g.fragKill = null; } else if (me) { if (w.takeDamage(999, false, null, at)) g.onBotKilled(w, { headshot: false, weapon: 'Vehicle blast', distance: g.player.pos.distanceTo(at) }); } else if (by && by.team !== w.team) { if (w.takeDamage(999, false, null, at, by)) g.onBotKilledByBot(by, w, 'Vehicle blast'); } else if (w.alive) w.die(false);
     }
     g.explode(at, 6.5, 130, 'Vehicle blast', me ? null : by && by.team ? by : null, !by || !!by.remote); if (me && riders.some((w) => w && !w.isPlayer && w.team === 'red')) { g.hud.medal('Vehicle Destroyed', 100); g.stats.score += 100; g.awardXp(100); }
     const M = v.mesh, burnt = M.burn(); M.lod(false); for (const [m] of v.skins) if (m.name !== 'glass') m.material = burnt; M.top.visible = M.steer.visible = false; g.audio.engine(v.id, null);
@@ -288,7 +288,7 @@ export class Vehicles {
   free(v, b) { const t = this.team(v); return !v.dead && v.seats.indexOf(null) >= 0 && (!t || t === b.team); }
   // now and then someone near a parked vehicle takes it out, and people close by climb in with whoever drives
   recruit(dt) {
-    this.recruitT -= dt; if (this.recruitT > 0) return; this.recruitT = 0.7; const g = this.game, p = g.player, bots = g.ai.bots, fit = (b) => b.alive && !b.ride && !b.boarding && !b.seeing && !b.climb && g.time > (b.rideT || 0) && !b.dummy;
+    this.recruitT -= dt; if (this.recruitT > 0) return; this.recruitT = 0.7; const g = this.game, p = g.player, bots = g.ai.bots, fit = (b) => b.alive && !b.remote && !b.ride && !b.boarding && !b.seeing && !b.climb && g.time > (b.rideT || 0) && !b.dummy;
     for (const v of this.list) {
       if (v.dead || v.seats.indexOf(null) < 0) continue; const w = v.driver;
       if (w) { if (v.speed < 3 && v.hp > v.K.hp * 0.35 && (!w.isPlayer || (v.still += 0.7) > 0.6)) { let n = v.seats.filter((s) => !s).length - bots.filter((b) => b.boarding === v).length; for (const b of bots) if (n > 0 && b.team === (w.isPlayer ? 'blue' : w.team) && fit(b) && v.gap(b.pos) < 9) { b.boarding = v; b.boardT = g.time + 4; n--; } } else v.still = 0; continue; }

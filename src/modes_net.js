@@ -18,6 +18,7 @@ export class ModeLink {
   frame(dt) {
     this.beat += dt; const t = this.top();
     if (this.lead) { if (!t || t.s.e < this.epoch || (t.s.e === this.epoch && t.id > this.net.myId)) return; this.lead = false; this.raw = ''; }
+    if (this.net.bots.led && this.heard) { this.lead = true; this.epoch = Math.max(this.epoch, t ? t.s.e : 0) + 1; return; } // whoever moves the bots also runs the rules
     if (t && t.raw !== this.raw) { this.raw = t.raw; this.epoch = t.s.e; this.wait = 0; try { this.modes.apply(t.s, !this.heard); } catch (e) { console.warn('mode state', e); } this.heard = true; } else this.wait += dt;
     const ids = this.net.peers.filter((p) => p.presence && p.presence.im && !(t && p.peer === t.id)).map((p) => p.peer).sort(), turn = Math.max(0, ids.indexOf(this.net.myId));
     if (this.wait > (t || !this.heard ? LOST : 1.5) + turn * 1.5) { this.lead = true; this.epoch = (t ? Math.max(t.s.e, this.epoch) : this.epoch) + 1; }

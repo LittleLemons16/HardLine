@@ -233,6 +233,7 @@
 
         <section class="tabpane hidden" id="tab-lobby">
           <div id="online-status" class="on-status"></div>
+          <div id="on-find" class="panel finder"></div>
           <div id="online-connect" class="cols">
             <div class="panel">
               <h2>Create a room</h2>
@@ -247,7 +248,7 @@
             </div>
           </div>
           <div id="online-lobby" class="hidden">
-            <div class="panel room-head">
+            <div id="on-head" class="panel room-head">
               <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
               <button id="on-copy" class="primary-btn">Copy invite link</button>
               <div class="field"><input id="on-code2" class="txt code" maxlength="8" placeholder="Other code" autocomplete="off" /><button id="on-join2" class="ghost-btn">Join</button></div>
@@ -264,7 +265,8 @@
                 <div id="on-friends" class="on-friends"></div>
                 <h3>Chat</h3>
                 <div id="on-chat" class="on-chat"></div>
-                <div class="field"><input id="on-chat-in" class="txt" maxlength="120" placeholder="Say something…" autocomplete="off" /><button id="on-chat-send" class="ghost-btn">Send</button></div>
+                <div id="on-quick" class="chips gone"></div>
+                <div id="on-say" class="field"><input id="on-chat-in" class="txt" maxlength="120" placeholder="Say something…" autocomplete="off" /><button id="on-chat-send" class="ghost-btn">Send</button></div>
               </div>
               <div class="panel">
                 <h2>Match <span id="on-cfg-who" class="note"></span></h2>
@@ -276,6 +278,7 @@
                   <h3>Time of day</h3><div id="on-time" class="chips"></div>
                   <h3>Weather</h3><div id="on-sky" class="chips"></div>
                   <div id="on-bots-box"><h3>Enemy bots</h3><div id="on-bots" class="seg"></div></div>
+                  <div id="on-fill-box"><h3>Fill the teams with bots</h3><div id="on-fill" class="seg"></div></div>
                   <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div></div>
                 </div>
                 <div id="on-cfg-view" class="cfg-view"></div>
