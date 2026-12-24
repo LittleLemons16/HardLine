@@ -11,7 +11,7 @@ export const KINDS = {
   vs: { name: 'Versus', desc: 'Two teams, a different mode every match', max: 10, fill: 5 },
   zm: { name: 'Zombies', desc: 'Survive together', max: 4, fill: 0 }
 };
-const MODES_VS = ['tdm', 'tdm', 'line', 'ctf', 'hardpoint', 'kc'];
+const MODES_VS = ['tdm', 'tdm', 'line', 'zones', 'ctf', 'hardpoint', 'kc'];
 // the better of two open rooms: people in it or already playing first, then the fuller one, then the lower code
 const better = (a, b) => (b.c > 1 || b.l ? 1 : 0) - (a.c > 1 || a.l ? 1 : 0) || b.c - a.c || (a.r < b.r ? -1 : 1);
 

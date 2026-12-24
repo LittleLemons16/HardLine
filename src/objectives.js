@@ -6,12 +6,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => 
 const BLUE = '#5ab8ff', RED = '#ff5a4a', GOLD = '#ffd34d', other = (t) => (t === 'blue' ? 'red' : 'blue');
 
 // Open, reachable ground near a wished-for spot.
-export function openSpot(g, x, z, reach = 9, room = 2.2) {
+export function openSpot(g, x, z, reach = 9, room = 2.2, low = 0) {
   const nav = g.ai.nav, p = V(); let best = null, bs = -1e9;
   for (const k of nav.validList) {
     nav.pos(k, p); const d = Math.hypot(p.x - x, p.z - z); if (d > reach || p.y > 1.2 || (g.map.lake && g.map.lake.reach(p.x, p.z) > -2)) continue;
     let open = 0; for (let a = 0; a < 8; a++) if (!g.physics.footprintBlocked(p.x + Math.cos(a * 0.785) * room, p.z + Math.sin(a * 0.785) * room, 0.35, p.y, 1.7, 0.45)) open++;
-    const nb = nav.neighbors[k].length, s = open * 1.6 + nb * 0.12 - d * 0.55; if (s > bs) { bs = s; best = p.clone(); }
+    const nb = nav.neighbors[k].length, s = open * 1.6 + nb * 0.12 - d * 0.55 - Math.abs(p.y) * low; if (s > bs) { bs = s; best = p.clone(); }
   }
   return best || nav.pos(nav.nearest(x, z), V());
 }

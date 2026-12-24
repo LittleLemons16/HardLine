@@ -7,12 +7,14 @@ import { GUNS } from './weapondata.js';
 import { CaptureFlag, SearchDestroy } from './objectives.js';
 import { Hardline } from './frontline.js';
 import { Daily } from './daily.js';
+import { ThreeZones } from './zones.js';
 import { Zombies } from './zombies.js';
 import { ModeLink, r1 } from './modes_net.js';
 
 export const MODES = {
   zombies: { name: 'Zombies', short: 'ZM', desc: 'Hold out against endless rounds of the undead. Earn points, buy guns and perks, open the place up.', obj: Zombies, alone: true },
   line: { name: 'Hardline', short: 'HL', desc: 'Push the glowing line into their base. Kills, holding ground and surges move it. Your own side gives faster reloads and healing.', obj: Hardline, aims: ['Short', 'Normal', 'Long'] },
+  zones: { name: 'Three Zones', short: '3Z', desc: 'Take zones A, B and C and hold on to them. The more you hold, the faster you score.', obj: ThreeZones, limits: [100, 150, 200], of: 'points' },
   tdm: { name: 'Team Deathmatch', short: 'TDM', desc: 'First team to the kill limit.' },
   hardpoint: { name: 'Hardpoint', short: 'HP', desc: 'Hold the moving zone to score. Kills do not count.' },
   kc: { name: 'Kill Confirmed', short: 'KC', desc: 'Collect dog tags to score. Grab your allies\' tags to deny.' },
@@ -26,11 +28,11 @@ export const MODES = {
 MODES.training = { name: 'Training', short: 'TR', desc: 'Learn the controls step by step.', obj: Training };
 MODES.range = { name: 'Shooting Range', short: 'SR', desc: 'Try your guns on standing and moving targets.', obj: Range };
 MODES.daily = { name: 'Daily Challenge', short: 'DC', desc: 'The same map, gun and goal for everyone today.', obj: Daily };
-export const MODE_ORDER = ['zombies', 'line', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+export const MODE_ORDER = ['zombies', 'line', 'zones', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 // what friends can play against each other online, and what has a leader to keep everyone in step
-export const ONLINE_MODES = ['line', 'tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
-const LED = ['line', 'ctf', 'hardpoint', 'kc'];
+export const ONLINE_MODES = ['line', 'zones', 'tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+const LED = ['line', 'zones', 'ctf', 'hardpoint', 'kc'];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 
