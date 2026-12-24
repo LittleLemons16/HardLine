@@ -229,7 +229,7 @@ export class UI {
   }
 
   // ---------------- skill rank ----------------
-  skillTag(rank, note = '') { return rank >= 0 ? `<i class="sk sk${rank}">${skillLabel(rank)}${note}</i>` : ''; }
+  skillTag(rank, note = '') { return SKILLS[rank] ? `<i class="sk sk${rank}">${skillLabel(rank)}${note}</i>` : ''; }
 
   // Tells the player, before they start, when a bot level is below their rank.
   diffNote(el, bd) {
@@ -798,7 +798,7 @@ export class UI {
     const a = this.game.account;
     setHTML($('fr-results'), (this.found || []).map((p) => {
       const note = p.note || (a.friends.includes(p.uid) ? 'Friend' : (a.sent || []).some((r) => r.to === p.uid && r.status === 'pending') ? 'Request sent' : '');
-      return `<div class="fr-row"><b>${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}<i>Level ${esc(p.level)}</i>${note ? `<i>${esc(note)}</i>` : `<button class="primary-btn" data-act="add" data-id="${esc(p.uid)}">Add</button>`}</div>`;
+      return `<div class="fr-row"><b>${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}<i class="fr-lv">Level ${esc(p.level)}</i>${note ? `<i>${esc(note)}</i>` : `<button class="primary-btn" data-act="add" data-id="${esc(p.uid)}">Add</button>`}</div>`;
     }).join('') || `<div class="fr-empty">${a.cloudAvailable ? 'No players found with that name.' : 'Can\'t connect right now. Try again in a moment.'}</div>`);
   }
 
@@ -811,7 +811,7 @@ export class UI {
       if (rc && !here && !inLobby) tail += `<button class="primary-btn" data-act="join" data-id="${esc(rc)}">Join</button>`;
       if (on && !here) tail += Date.now() - (this.invited.get(uid) || 0) < 15000 ? '<i>Invited</i>' : `<button class="ghost-btn" data-act="invite" data-id="${id}">Invite</button>`;
       if (!inLobby) tail += this.removing === uid ? `<button class="ghost-btn danger" data-act="remove-yes" data-id="${id}">Remove?</button>` : `<button class="ghost-btn" data-act="remove" data-id="${id}" aria-label="Remove friend">✕</button>`;
-      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${prestigeBadge(p.prestige)}${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i>Level ${esc(p.level)}</i>`}${tail}</div>`;
+      return `<div class="fr-row"><span class="dot ${on ? 'on' : ''}"></span><b>${prestigeBadge(p.prestige)}${esc(p.name)}</b>${this.skillTag(p.skill ?? -1)}${inLobby ? '' : `<i class="fr-lv">Level ${esc(p.level)}</i>`}${tail}</div>`;
     }).join('');
   }
 

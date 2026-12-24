@@ -520,7 +520,7 @@ class Game {
   }
   // Starts a match, with a loading screen while its map is built.
   async launch() {
-    if (this.state === 'loading') return; if (this.special && this.special.event && eventNow().live) this.special = eventSetup(this); if (this.special && this.special.ranked) this.special = rankedSetup(this);
+    if (this.state === 'loading') return; if (this.special && this.special.event && eventNow().live) this.special = this.eventRules(); if (this.special && this.special.ranked) this.special = rankedSetup(this);
     this.audio.init(); const id = this.nextMap(), net = this.online; if (this.hasMap(id)) { this.startMatch(); return; }
     this.state = 'loading'; this.ui.hideAll();
     // these two only work right after a click
@@ -632,7 +632,9 @@ class Game {
   startRanked() { this.training = this.daily = false; this.special = rankedSetup(this); this.launch(); }
   // a ranked match you walk away from is lost
   leftRanked() { const m = rankedOpen() ? settleRanked(this, false, false) : null; this.ranked = false; return m; }
-  startEvent() { if (!eventNow().live) return; this.training = this.daily = false; this.special = eventSetup(this); if (tooEasy(this.skill, this.settings.difficulty)) this.special.difficulty = SKILLS[this.skill.rank]; this.launch(); }
+  startEvent() { if (!eventNow().live) return; this.training = this.daily = false; this.special = this.eventRules(); this.launch(); }
+  // bots below your rank would not count, so an event never uses them
+  eventRules() { const e = eventSetup(this); if (tooEasy(this.skill, this.settings.difficulty)) e.difficulty = SKILLS[this.skill.rank]; return e; }
 
   // Begin a match inside the current online room.
   startOnline(cfg) {
@@ -904,16 +906,17 @@ class Game {
     const st = this.stats;
     st.deaths++;
     const byFrag = this.fragKill; this.fragKill = null;
-    const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
+    // `env`: nobody did it. Online the shooter is known by id, as two players may have the same name.
+    const fell = attacker === 'Gravity', env = fell || attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Wreck', shot = this.online && !fell ? this.net.shooter() : null;
     if (!env && this.modes.killScores && this.endTimer <= 0) this.enemyScore++;
     const lost = this.streak;
     this.streak = 0;
     this.uavEarned = false;
     this.mortarEarned = false;
-    const killerBot = this.ai.bots.find((b) => b.name === attacker); if (killerBot) this.killcam.mark(killerBot, 'me', byFrag || killerBot.gunName || killerBot.weapon.name);
+    const killerBot = (shot && this.net.remotes.get(shot.id)) || this.ai.bots.find((b) => b.name === attacker); if (killerBot) this.killcam.mark(killerBot, 'me', byFrag || killerBot.gunName || killerBot.weapon.name);
     this.modes.onPlayerDeath();
     this.killcam.died(killerBot); const total = this.killcam.wait > 0 ? REPLAY_TIME : RESPAWN_TIME; this.respawnTimer = total;
-    const netGun = this.online && this.net.lastAttacker && GUNS[this.net.lastAttacker.w];
+    const netGun = shot && GUNS[shot.w];
     if (this.online) this.net.onLocalDeath(attacker);
     if (killerBot) killerBot.kills = (killerBot.kills || 0) + 1;
     this.killer = killerBot || null;
@@ -922,9 +925,9 @@ class Game {
     if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
     facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
     if (lost > 1) facts.push(['streak lost', lost]);
-    this.hud.showDeath(true, { how: env ? 'Killed by your own' : 'Killed by', killer: env ? attacker.toLowerCase() : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
+    this.hud.showDeath(true, { how: 'Killed by', killer: fell ? 'a long fall' : attacker === 'Wreck' ? 'the wreck' : env ? `your own ${attacker.toLowerCase()}` : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
     this.showDeathLoadouts();
-    this.hud.feed(attacker, this.myName(), env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
+    this.hud.feed(env ? '' : attacker, this.myName(), fell ? 'Fall' : env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
     if (this.modes.killScores && this.enemyScore >= this.limit && this.endTimer <= 0) this.endTimer = 1.8;

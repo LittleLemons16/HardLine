@@ -51,7 +51,7 @@ export class Account {
 
   async init() {
     // leaving the page or switching app saves whatever is still waiting
-    const leave = () => { if (document.visibilityState === 'hidden') this.saveNow(); };
+    const leave = () => { if (document.visibilityState === 'hidden') this.saveNow(); else if (this.stale && this.game.state === 'menu') this.pullSave(); };
     document.addEventListener('visibilitychange', leave);
     window.addEventListener('pagehide', () => this.saveNow());
     window.addEventListener('online', () => this.saveNow());
@@ -147,10 +147,13 @@ export class Account {
   async pushSave() {
     // never write before the online copy has been read, or a new device could wipe it
     if (!this.cloudOn || !this.pulled) return false;
-    this.dirty = false;
     try {
-      const updated = Number(localStorage.getItem(STAMP)) || Date.now();
+      // another device may have saved in the meantime: take that in first, or it would be lost
+      if (this.stale) { await this.pull(); clearTimeout(this.dirtyTimer); }
+      this.dirty = false;
+      const updated = Date.now(); try { localStorage.setItem(STAMP, String(updated)); } catch (e) { /* ignore */ }
       await this.db.doc(`data/users/${this.uid}/save`).set({ blob: this.snapshot(), friends: this.friends, updated });
+      this.cloudAt = updated; this.synced = Date.now();
       this.publishPlayer();
       this.status = 'Saved to your account at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
       this.changed();
@@ -165,35 +168,32 @@ export class Account {
     }
   }
 
-  async pullSave() {
-    try {
-      const snap = await this.db.doc(`data/users/${this.uid}/save`).get();
-      this.pulled = true;
-      if (!snap.exists) { this.markDirty(); return; }
-      const d = snap.data();
-      this.friends = Array.isArray(d.friends) ? d.friends.slice(0, 200) : [];
-      const local = Number(localStorage.getItem(STAMP)) || 0;
-      if (d.blob) {
-        const parsed = JSON.parse(d.blob);
-        const g = this.game;
-        const far = (d) => ((d && d.prestige) || 0) * 1e9 + ((d && d.xp) || 0), there = far(parsed.profile), here = far(g.profile.data);
-        // never let an online copy overwrite more progress made on this device
-        if (there > here || (there === here && d.updated > local)) {
-          for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
-          if (parsed.settings) newHud(g.settings, parsed.settings);
-          const mineSkill = g.profile.data.skill;
-          const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), mine = g.profile.data;
-          const kills = { ...(parsed.profile?.gunKills || {}) };
-          for (const [id, n] of Object.entries(g.profile.data.gunKills || {})) kills[id] = Math.max(kills[id] || 0, n);
-          const heads = { ...theirs.gunHeads }; for (const [id, n] of Object.entries(mine.gunHeads || {})) heads[id] = Math.max(heads[id] || 0, n);
-          g.profile.data = { ...mine, ...theirs, gunKills: kills, gunHeads: heads, zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) }; registerAll(g.profile.data); if (g.settings.map.startsWith('u-') && !g.profile.data.maps.some((e) => idOf(e) === g.settings.map)) g.settings.map = 'dock';
-          if ((theirs.skill.games || 0) < (mineSkill.games || 0)) g.profile.data.skill = mineSkill;
-          g.saveSettings(true); g.profile.save(true);
-          try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
-          g.ui.afterCloudLoad();
-        } else if (here > there || this.dirty) this.markDirty();
-      }
-    } catch (e) { setTimeout(() => this.pullSave(), 30000); }
+  // true when this device has not talked to the online save for a while
+  get stale() { return this.cloudOn && this.pulled && Date.now() - (this.synced || 0) > 9e4; }
+
+  async pullSave() { try { await this.pull(); } catch (e) { setTimeout(() => this.pullSave(), 30000); } }
+
+  // Reads the online save. Whoever got further wins; everything that can be collected is kept from both.
+  async pull() {
+    const snap = await this.db.doc(`data/users/${this.uid}/save`).get();
+    this.pulled = true; this.synced = Date.now();
+    if (!snap.exists) { this.markDirty(); return; }
+    const d = snap.data();
+    this.friends = Array.isArray(d.friends) ? d.friends.slice(0, 200) : [];
+    if (!d.blob || (this.cloudAt && d.updated === this.cloudAt)) return; // still what this device saved or read last
+    this.cloudAt = d.updated;
+    const parsed = JSON.parse(d.blob), g = this.game, mine = g.profile.data, local = Number(localStorage.getItem(STAMP)) || 0;
+    const far = (q) => ((q && q.prestige) || 0) * 1e9 + ((q && q.xp) || 0), there = far(parsed.profile), here = far(mine), ahead = there > here || (there === here && d.updated > local);
+    const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), most = (a = {}, b = {}) => { const o = { ...a }; for (const [id, n] of Object.entries(b)) o[id] = Math.max(o[id] || 0, n); return o; };
+    const both = { gunKills: most(theirs.gunKills, mine.gunKills), gunHeads: most(theirs.gunHeads, mine.gunHeads), zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), skill: (theirs.skill.games || 0) < (mine.skill.games || 0) ? mine.skill : theirs.skill, ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) };
+    g.profile.data = ahead ? { ...mine, ...theirs, ...both } : { ...theirs, ...mine, ...both }; registerAll(g.profile.data);
+    if (!ahead) { g.profile.save(true); if (here > there || this.dirty) this.markDirty(); return; }
+    for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;
+    if (parsed.settings) newHud(g.settings, parsed.settings);
+    if (g.settings.map.startsWith('u-') && !g.profile.data.maps.some((e) => idOf(e) === g.settings.map)) g.settings.map = 'dock';
+    g.saveSettings(true); g.profile.save(true);
+    try { localStorage.setItem(STAMP, String(d.updated)); } catch (e) { /* ignore */ }
+    g.ui.afterCloudLoad();
   }
 
   // a player who logs in on a new device gets their name back
@@ -207,7 +207,7 @@ export class Account {
 
   // After logging in to another account the page reloads; this makes that account's save and name load.
   switchAccount() {
-    clearTimeout(this.dirtyTimer);
+    clearTimeout(this.dirtyTimer); this.cloudAt = 0;
     this.uid = null;
     this.data = { name: '' };
     this.persist();

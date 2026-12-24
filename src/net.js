@@ -270,7 +270,7 @@ export class Net {
     this.coop = (cfg.bots | 0) > 0; this.zm = isZm(cfg.gm);
     this.myK = 0; this.myD = 0;
     this.shots = 0;
-    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '', vh: '', vs: '' });
+    this.setPresence({ k: 0, d: 0, a: 1, rdy: 0, im: 1, wv: '', vh: '', vs: '', ...(this.isHost && { live: 1 }) }); // someone who took the room over while the map was loading runs the match too
     this.syncRemotes();
   }
   endMatchNet() {
@@ -360,18 +360,21 @@ export class Net {
   onHit(d) {
     if (!this.inMatch || !d || d.to !== this.myId) return;
     const g = this.game, from = this.remotes.get(d.f);
-    if (!from || from.team === 'blue') return; // no friendly fire
+    if (!from || from.team === 'blue' || !g.player.alive) return; // no friendly fire, and a late bullet does not count for the next life
     const dmg = Math.max(0, Math.min(250, +d.dmg || 0));
-    this.lastAttacker = { id: d.f, name: from.name, w: ODD[d.w] ? d.w : from.netGun || d.w, hs: !!d.hs };
+    this.lastAttacker = { id: d.f, name: from.name, w: ODD[d.w] ? d.w : from.netGun || d.w, hs: !!d.hs, at: g.time };
     if (ODD[d.w]) g.fragKill = ODD[d.w];
     if (g.player.alive) g.player.takeDamage(dmg, from.pos, from.name); if (ODD[d.w]) g.fragKill = null;
   }
+
+  // whoever hit you last, if that was just now
+  shooter() { const a = this.lastAttacker; return a && this.game.time - a.at < 8 ? a : null; }
 
   // called by Game.onPlayerKilled
   onLocalDeath(attackerName) {
     if (!this.room) return;
     this.myD++;
-    const a = this.lastAttacker;
+    const a = this.shooter();
     const gun = a ? a.w : '';
     this.room.emit('kill', { k: a ? a.id : '', v: this.myId, kn: a ? a.name : attackerName, vn: this.name, w: gun, hs: a ? a.hs : false });
     this.lastAttacker = null;
@@ -390,7 +393,7 @@ export class Net {
       const killer = this.remotes.get(d.k);
       if (victim) { g.modes.onBotDeath(victim, killer); if (killer) g.killcam.mark(killer, victim, gunName, !!d.hs); }
       const cls = killer && killer.team === 'blue' ? 'ally' : 'enemy';
-      g.hud.feed(d.kn || '?', d.vn || '?', gunName, !!d.hs, cls);
+      const none = !killer && { Gravity: 'Fall', Wreck: 'Explosion' }[d.kn]; g.hud.feed(none ? '' : d.kn || '?', d.vn || '?', none || gunName, !!d.hs, cls);
     }
   }
 }
