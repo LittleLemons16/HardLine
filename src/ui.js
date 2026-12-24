@@ -1094,7 +1094,7 @@ export class UI {
     $('go-title').textContent = zm ? 'Overrun' : draw ? 'Draw' : win ? 'Victory' : 'Defeat';
     $('go-title').className = draw ? '' : win ? 'win' : 'lose';
     $('go-reason').textContent = `${mode} on ${g.map.name}. ${reason}.`;
-    $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
+    $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>${(r && r.names || ["Your team"])[0]}</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>${(r && r.names || ["", "Enemy"])[1]}</span></div>`;
     if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div><div class="gs-coin"><b>+${zm.coins || 0}</b><span>Grave coins</span></div>`;
 
     const ms = g.msResult; if (ms) {
