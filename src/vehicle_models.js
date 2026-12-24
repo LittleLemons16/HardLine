@@ -13,12 +13,13 @@ function mats() {
     tube: std({ color: 0x23262a, roughness: 0.42, metalness: 0.6 }), dark: std({ color: 0x191b1e, roughness: 0.75, metalness: 0.2 }), steel: std({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.85 }), seat: std({ color: 0x2c2b28, normalMap: cloth.normalMap, roughness: 0.96 }), tyre: std({ color: 0x1c1d1e, roughness: 0.94 }),
     rim: std({ color: 0x8d9298, roughness: 0.4, metalness: 0.8 }),
     lamp: std({ color: 0xfff6dc, emissive: 0xffe9b0, emissiveIntensity: 1.6, roughness: 0.2 }), tail: std({ color: 0x8c1410, emissive: 0xff2010, emissiveIntensity: 0.9, roughness: 0.4 }), glass: std({ color: 0xa8c4cc, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
+    cockpit: std({ color: 0x0d161b, roughness: 0.06, metalness: 0.5, envMapIntensity: 1.5 }), crate: std({ color: 0x6a5a38, normalMap: cloth.normalMap, roughness: 0.92 }), red: std({ color: 0xb3261b, roughness: 0.42, metalness: 0.15 }), paper: std({ color: 0xe4dcc4, roughness: 0.9 }), screen: std({ color: 0x0b1a16, emissive: 0x4dffb0, emissiveIntensity: 0.8, roughness: 0.3 }), yellow: std({ color: 0xd6a21c, roughness: 0.5, metalness: 0.15 }),
     rubber: std({ color: 0x3a4147, roughness: 0.6, metalness: 0.02 }), rubberB: std({ color: 0xc96a2a, roughness: 0.6, metalness: 0.02 }), deck: std({ color: 0x51575a, roughness: 0.9, metalness: 0.1 }), burnt: std({ color: 0x15130f, roughness: 0.95, metalness: 0.2 })
   };
   for (const m of Object.values(MAT)) m.userData.shared = true; return MAT;
 }
 // collects shapes by material and turns them into a few meshes
-class Kit {
+export class Kit {
   constructor() { this.m = new Map(); }
   add(g, key, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); if (g.index) g = g.toNonIndexed(); for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); if (!this.m.has(key)) this.m.set(key, []); this.m.get(key).push(g); return this; }
   box(w, h, d, key, x, y, z, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d), key, x, y, z, rx, ry, rz); }

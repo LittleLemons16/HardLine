@@ -3,7 +3,7 @@
 // same bots over where they stand.
 // host presence: bl = who they are, bt = where they are and what they do.
 import { GUNS } from './weapondata.js';
-import { isZm } from './mapinfo.js';
+import { isZm, isMs } from './mapinfo.js';
 
 const R = (v, k) => Math.round((v || 0) * k), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // ways to hurt somebody that are not the gun in your hands
@@ -17,7 +17,7 @@ export class BotLink {
 
   // before a match begins
   start(cfg) {
-    this.stop(); this.cfg = cfg; this.on = !isZm(cfg.gm) && ((cfg.bots | 0) > 0 || (cfg.fill | 0) > 0); this.n = 0; this.levelT = 1; this.over = this.age = 0; this.who = this.raw = this.gone = ''; this.odd = false;
+    this.stop(); this.cfg = cfg; this.on = !isZm(cfg.gm) && ((cfg.bots | 0) > 0 || (cfg.fill | 0) > 0 || isMs(cfg.gm)); this.n = 0; this.levelT = 1; this.over = this.age = 0; this.who = this.raw = this.gone = ''; this.odd = false;
     this.led = this.lead; if (this.led) this.level(true);
   }
   stop() { for (const b of this.list.values()) this.game.ai.removeRemote(b); this.list.clear(); this.on = this.led = false; }

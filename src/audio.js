@@ -195,6 +195,15 @@ export class AudioSys {
     const s = o.pos ? this.spatial(o.pos) : { dist: 0, pan: 0 }, hz = (o.boat ? 46 : 38) + o.rev * (o.boat ? 74 : 104), near = o.pos ? 1 / (1 + s.dist * 0.075) : 0.62, wob = 1 + (Math.random() - 0.5) * 0.03, k = 0.07;
     e.a.frequency.setTargetAtTime(hz * wob, t, k); e.b.frequency.setTargetAtTime(hz * 0.5 * wob, t, k); e.lp.frequency.setTargetAtTime((240 + o.rev * 620 + o.load * 420) * (o.pos ? Math.max(0.35, 1 - s.dist / 100) : 1), t, k); e.bp.frequency.setTargetAtTime(o.boat ? 700 : 1500 + o.rev * 900, t, k); e.ng.gain.setTargetAtTime(0.05 + o.rev * (o.boat ? 0.26 : 0.1), t, k); e.g.gain.setTargetAtTime(0.27 * near * (0.6 + o.load * 0.4), t, k); if (e.pan.pan) e.pan.pan.setTargetAtTime(s.pan * 0.8, t, k);
   }
+  // the blades of a helicopter: thumping air, kept going until it is given null
+  rotor(pos, k = 1) {
+    const c = this.ctx; let r = this.blades; if (!pos || !c) { if (r) { this.blades = null; r.g.gain.setTargetAtTime(0, c.currentTime, 0.25); for (const s of r.src) s.stop(c.currentTime + 1.5); } return; }
+    const t = c.currentTime; if (!r) {
+      const n = c.createBufferSource(), lp = c.createBiquadFilter(), chop = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(), hum = c.createOscillator(), hg = c.createGain(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); n.buffer = this.brown || this.noise; n.loop = true; lp.type = 'lowpass'; lp.frequency.value = 420; chop.gain.value = 0.5; lfo.type = 'sawtooth'; lfo.frequency.value = 12.5; depth.gain.value = -0.5; hum.type = 'triangle'; hum.frequency.value = 94; hg.gain.value = 0.05; g.gain.value = 0;
+      n.connect(lp).connect(chop).connect(g); lfo.connect(depth).connect(chop.gain); hum.connect(hg).connect(g); g.connect(pan).connect(this.master); n.start(); lfo.start(); hum.start(); r = this.blades = { g, lp, pan, src: [n, lfo, hum] };
+    }
+    const s = this.spatial(pos); r.g.gain.setTargetAtTime((1.5 * k) / (1 + s.dist * 0.055), t, 0.12); r.lp.frequency.setTargetAtTime(Math.max(150, 900 - s.dist * 8), t, 0.12); if (r.pan.pan) r.pan.pan.setTargetAtTime(s.pan * 0.6, t, 0.12);
+  }
   door(pos) { if (!this.ctx) return; const o = this._at(pos, 0.5, 0.05), t = this.ctx.currentTime; this._noise(o, t, 0.05, 'bandpass', 1700, 2, 0.5); this._tone(o, t + 0.02, 'triangle', 190, 90, 0.09, 0.5); this._noise(o, t + 0.09, 0.08, 'lowpass', 420, 1, 0.7); }
   crash(pos, k, metal) { if (!this.ctx) return; const o = this._at(pos, 0.9 * k + 0.1, 0.25), t = this.ctx.currentTime; this._tone(o, t, 'sine', 120, 42, 0.2, 0.9); this._noise(o, t, 0.16 + k * 0.2, 'lowpass', 900, 0.8, 0.9); if (metal) { this._noise(o, t, 0.22, 'bandpass', 2600, 2, 0.5); this._tone(o, t + 0.01, 'triangle', 540, 330, 0.24, 0.2); } }
   thud(pos) { if (!this.ctx) return; const o = this._at(pos, 0.9, 0.05), t = this.ctx.currentTime; this._tone(o, t, 'sine', 130, 48, 0.16, 1); this._noise(o, t, 0.09, 'lowpass', 700, 1, 0.9); }

@@ -197,7 +197,7 @@ export class HUD {
     }
     // teammates are always visible
     this.game.vehicles.chart(g, (x) => (x - this.mapOrigin.x) * this.mapScale - px, (z) => (z - this.mapOrigin.z) * this.mapScale - pz, dpr / zoom, uavActive); g.fillStyle = '#5fd0ff';
-    for (const b of bots) if (b.alive && b.team === 'blue' && !b.ride) dot(b.pos.x, b.pos.z, 1, 3);
+    for (const b of bots) if (b.alive && b.team === 'blue' && !b.ride && (b.kind !== 'vip' || b.found)) dot(b.pos.x, b.pos.z, 1, 3);
     g.globalAlpha = 1;
     g.restore();
 
@@ -299,10 +299,11 @@ export class HUD {
     this.barEnemy.style.width = Math.min(100, (enemy / limit) * 100) + '%';
   }
 
-  setTimer(sec) {
-    const s = Math.max(0, Math.ceil(sec));
+  // up: it counts what has gone by instead of what is left
+  setTimer(sec, up) {
+    const s = Math.max(0, up ? Math.floor(sec) : Math.ceil(sec));
     this.timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    this.timer.classList.toggle('low', s <= 30);
+    this.timer.classList.toggle('low', !up && s <= 30);
   }
 
   setStreak(count, uavReady, mortarReady, uavActive) {

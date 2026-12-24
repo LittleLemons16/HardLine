@@ -7,6 +7,7 @@ import { newHud } from './hudlayout.js';
 import { mergeEvents } from './event.js';
 import { mergeStory } from './zm_story.js';
 import { mergeBattle } from './battle.js';
+import { mergeMissions } from './missioninfo.js';
 import { mergeRanked, rankCard } from './ranked.js';
 import { mergeMaps, registerAll, idOf } from './custommap.js';
 
@@ -185,7 +186,7 @@ export class Account {
     const parsed = JSON.parse(d.blob), g = this.game, mine = g.profile.data, local = Number(localStorage.getItem(STAMP)) || 0;
     const far = (q) => ((q && q.prestige) || 0) * 1e9 + ((q && q.xp) || 0), there = far(parsed.profile), here = far(mine), ahead = there > here || (there === here && d.updated > local);
     const theirs = Profile.upgrade({ kept: undefined, goldKept: undefined, ...parsed.profile }), most = (a = {}, b = {}) => { const o = { ...a }; for (const [id, n] of Object.entries(b)) o[id] = Math.max(o[id] || 0, n); return o; };
-    const both = { gunKills: most(theirs.gunKills, mine.gunKills), gunHeads: most(theirs.gunHeads, mine.gunHeads), zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), skill: (theirs.skill.games || 0) < (mine.skill.games || 0) ? mine.skill : theirs.skill, ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) };
+    const both = { gunKills: most(theirs.gunKills, mine.gunKills), gunHeads: most(theirs.gunHeads, mine.gunHeads), zmBest: Math.max(mine.zmBest || 0, theirs.zmBest || 0), daily: laterDaily(mine.daily, theirs.daily), skill: (theirs.skill.games || 0) < (mine.skill.games || 0) ? mine.skill : theirs.skill, ...mergeEvents(mine, theirs), ...mergeRanked(mine, theirs), ...mergeStory(mine, theirs), ...mergeMissions(mine, theirs), ...mergeBattle(mine, theirs), ...mergeMaps(mine, theirs) };
     g.profile.data = ahead ? { ...mine, ...theirs, ...both } : { ...theirs, ...mine, ...both }; registerAll(g.profile.data);
     if (!ahead) { g.profile.save(true); if (here > there || this.dirty) this.markDirty(); return; }
     for (const [k, v] of Object.entries(parsed.settings || {})) if (!isGfx(k)) g.settings[k] = v;

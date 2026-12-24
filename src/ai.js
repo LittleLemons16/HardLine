@@ -354,7 +354,7 @@ class Bot {
   }
 
   spawn(sp) {
-    this.pos.set(sp.x, 0, sp.z);
+    this.pos.set(sp.x, sp.y || 0, sp.z);
     this.vel.set(0, 0, 0);
     this.yaw = sp.yaw;
     this.hp = 100;
@@ -418,7 +418,7 @@ class Bot {
   }
   // what is left after armour and wild cards; `src` is whoever did it
   hurt(amount, headshot, fromPos, src) {
-    if (this.ride) amount = this.game.vehicles.shield(this, amount, src);
+    if (this.ride) amount = this.game.vehicles.shield(this, amount, src); if (this.kind) amount = this.game.modes.obj?.soak?.(this, amount) ?? amount;
     this.hp -= amount; if (!this.alive) return false;
     this.lastDamaged = this.game.time;
     this.lastAttacker = src;
@@ -715,7 +715,7 @@ class Bot {
     if (this.remote) { this.updateRemote(dt); return; }
     const game = this.game;
     if (this.dying) { this.updateDeath(dt); return; }
-    if (!this.alive) return; if (this.beast) { game.modes.obj?.drive?.(this, dt); return; }
+    if (!this.alive) return; if (this.beast || this.kind === 'vip') { game.modes.obj?.drive?.(this, dt); return; }
     const diff = this.skill;
 
     this.stateTime += dt;
@@ -1164,7 +1164,7 @@ class Bot {
     }
   }
 
-  showTag(drop) { if (!this.tag) return; const p = this.game.player.pos; this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45; this.tag.position.y = 2.2 - drop; }
+  showTag(drop) { if (!this.tag) return; const p = this.game.player.pos; this.tag.visible = !(this.safe && !this.free) && this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45; this.tag.position.y = 2.2 - drop; }
 
   updateDeath(dt) {
     const t = this.game.time - this.deathTime;
@@ -1174,7 +1174,7 @@ class Bot {
       if (this.tag) this.tag.visible = false;
       if (t > 3.6) this.mesh.visible = false;
     }
-    if (!this.remote && this.game.time >= this.respawnAt && !(this.game.modes.obj && this.game.modes.obj.noRespawn)) {
+    const o = this.game.modes.obj; if (!this.remote && this.game.time >= this.respawnAt && !(o && (o.ready ? !o.ready(this) : o.noRespawn))) {
       this.dying = false;
       this.mgr.respawnBot(this);
     }
@@ -1254,6 +1254,8 @@ export class AIManager {
     if (team === 'blue') { if (!b.tag) { b.tag = nameTag(b.name); b.mesh.add(b.tag); } } else if (b.tag) { b.mesh.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose(); b.tag = null; } this.refreshTargets();
   }
 
+  rename(b, name) { b.name = name; if (b.tag) { b.mesh.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose(); b.tag = nameTag(name); b.mesh.add(b.tag); } }
+
   removeRemote(bot) {
     dropBot(this.game, bot);
     for (const l of [this.bots, this.allies, this.enemies]) { const i = l.indexOf(bot); if (i >= 0) l.splice(i, 1); }
@@ -1281,7 +1283,7 @@ export class AIManager {
     red.length = 0; blue.length = 0;
     const p = this.game.player;
     if (p.alive) red.push(p);
-    for (const b of this.allies) if (b.alive) red.push(b);
+    for (const b of this.allies) if (b.alive && !b.safe) red.push(b); // somebody tied up is no target
     for (const b of this.enemies) if (b.alive) blue.push(b);
   }
 

@@ -27,6 +27,7 @@ import { usePreset, isGfx } from './graphics.js';
 import { PARTS, PRESETS, SLOTS as HUD_SLOTS, slotName, resolveLayout, layoutPreview } from './hudlayout.js';
 import { SKILLS, PLACEMENT, skillLabel, tooEasy } from './skill.js';
 import { MAP_INFO, sizesFor, ZMAPS, isZm, zmMap } from './mapinfo.js';
+import { MISSIONS, MISSION_ORDER, isMs, msOfMap, starsOf, allStars, starRow, starGoals } from './missioninfo.js';
 import { prestigeBadge, PERKS, PERK_TIERS, MAX_LEVEL, rankName, unlockLevel, unlocksAt } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +46,8 @@ function setHTML(el, html) {
   return true;
 }
 const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(${mapPic(id)})"><span><b>${esc(MAPS[id].name)}</b><small>${note}</small></span></button>`;
+
+const missionCard = (d, id, cls = '') => { const m = MISSIONS[id]; return `<button class="ms-card ${cls}" data-val="${id}" style="--pic:url(${mapPic(m.map)})"><small>${m.kind} · ${MAPS[m.map].name}</small><b>${m.name}</b><span>${m.desc}</span>${starRow(starsOf(d, id))}</button>`; };
 
 // What the score in a mode is made of, and how much of it wins.
 const goals = (modes, id) => (id === 'gungame' ? [] : [...new Set((MODES[id].limits || MODES[id].aims ? [20, 30, 50] : [10, 20, 30, 50]))].map((n) => [n, goalText(modes, id, n)]));
@@ -146,8 +149,9 @@ export class UI {
     this.on = on;
 
     // title
-    on('ts-single', () => { const s = this.game.settings; if (s.mode === 'zombies') { s.mode = this.vsMode || 'tdm'; this.game.saveSettings(); this.buildMatchOptions(); } this.showMenu('play'); });
+    on('ts-single', () => { const s = this.game.settings; if ((MODES[s.mode] || MODES.tdm).alone) { s.mode = this.vsMode || 'tdm'; this.game.saveSettings(); this.buildMatchOptions(); } this.showMenu('play'); });
     on('ts-zombies', () => { this.showMenu('play', false); this.playZombies(); });
+    on('ts-missions', () => { this.showMenu('play', false); this.playMode('mission'); });
     on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('zm-story', () => this.setTab('story')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
@@ -273,9 +277,16 @@ export class UI {
   }
 
   // Zombies has its own map and rules, so most of the match options go away.
-  aloneMode(on) {
-    for (const id of ['opt-score', 'opt-wild', 'wild-note', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
-    $('opt-more').classList.toggle('gone', on); $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', !on);
+  // zombies and missions have a page of their own; a mission still asks how good the bots are
+  aloneMode(kind) {
+    const on = !!kind; for (const id of ['opt-score', 'opt-wild', 'wild-note', 'opt-difficulty', 'diff-note', 'opt-time', 'opt-sky']) { if (kind === 'mission' && /diff/.test(id)) { $(id).classList.remove('gone'); $(id).previousElementSibling.classList.remove('gone'); continue; } const e = $(id), h = e.previousElementSibling; e.classList.toggle('gone', on); if (h && h.tagName === 'H3') h.classList.toggle('gone', on); }
+    $('opt-more').classList.toggle('gone', on); $('opt-map').classList.toggle('gone', on); $('zm-info').classList.toggle('gone', kind !== 'zombies'); $('ms-info').classList.toggle('gone', kind !== 'mission'); $('opt-map').previousElementSibling.textContent = kind === 'mission' ? 'Mission' : 'Map';
+  }
+  missionOptions(m, pick) {
+    const s = this.game.settings, d = this.game.profile.data, n = Math.min(4, s.teamSize), id = isMs(s.mission) ? s.mission : 'raid', M = MISSIONS[id]; $('mode-desc').textContent = m.desc; $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot teammate${n > 2 ? 's' : ''}` : 'on your own';
+    this.seg($('opt-team'), [1, 2, 3, 4].map((k) => [k, k === 1 ? 'Solo' : `${k} players`]), n, pick('teamSize', true)); $('opt-team').classList.remove('many'); this.diffNote($('diff-note'), s.difficulty);
+    const got = (d.ms && d.ms[id] && d.ms[id].g) || []; if (setHTML($('ms-info'), `<div class="ms-cards">${MISSION_ORDER.map((q) => missionCard(d, q, q === id ? 'selected' : '')).join('')}</div><ul class="ms-goals">${starGoals(id).map((t, i) => `<li class="${got[i] ? 'on' : ''}"><i>★</i>${t}</li>`).join('')}</ul><p class="hint">Stars add up over several tries. Host a room in Multiplayer and pick Missions to play with friends.</p>`)) this.choices($('ms-info').firstChild, id, pick('mission'));
+    $('play-sum').innerHTML = `<b>${M.name}</b> · ${M.kind} · ${n > 1 ? `you + ${n - 1}` : 'solo'} · ${DIFFICULTY[s.difficulty].label} bots`;
   }
   zombieOptions(m, pick) {
     const s = this.game.settings, n = Math.min(4, s.teamSize), best = this.game.profile.data.zmBest || 0; $('mode-desc').textContent = m.desc; $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot teammate${n > 2 ? 's' : ''}` : 'on your own';
@@ -396,7 +407,7 @@ export class UI {
     const g = this.game, s = g.settings; if (!MAPS[s.map] || (MAPS[s.map].own && !this.ownMaps().includes(s.map))) s.map = 'dock';
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
-      const m = MODES[s.mode] || MODES.tdm; this.aloneMode(!!m.alone); if (m.alone) { this.zombieOptions(m, pick); return; }
+      const m = MODES[s.mode] || MODES.tdm; this.aloneMode(m.alone ? (MODES[s.mode] ? s.mode : '') : ''); if (m.alone) { if (s.mode === 'mission') this.missionOptions(m, pick); else this.zombieOptions(m, pick); return; }
       this.seg($('opt-score'), [20, 30, 50].map((v, i) => [v, m.aims ? m.aims[i] : m.limits ? `${m.limits[i]} ${m.of}` : String(v)]), s.scoreLimit, pick('scoreLimit', true));
       const n = Math.min(s.teamSize, MAP_INFO[s.map].max);
       $('mode-desc').textContent = m.desc; const cards = [...wildFor(s.mode).map((id) => [id, id === 'none' ? 'Off' : WILD[id].name]), ['luck', 'Surprise me']], wild = cards.some(([id]) => id === s.wild) ? s.wild : 'none';
@@ -409,7 +420,7 @@ export class UI {
       this.seg($('opt-team'), sizes.map((k) => [k, `${k}v${k}`]), n, pick('teamSize', true));
       $('opt-team').classList.toggle('many', sizes.length > 6);
     };
-    this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), s.mode, (v) => { if (v !== 'zombies') this.vsMode = v; pick('mode')(v); });
+    this.seg($('opt-mode'), MODE_ORDER.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), s.mode, (v) => { if (!MODES[v].alone) this.vsMode = v; pick('mode')(v); });
     this.seg($('opt-difficulty'), this.diffOptions(), s.difficulty, pick('difficulty'));
 
     setHTML($('opt-map'), MAP_ORDER.map((id) => {
@@ -655,6 +666,7 @@ export class UI {
   titleTiles(ev) {
     const d = this.game.profile.data, day = dailyPlan(), s = this.game.settings, set = (id, ic, text, pic) => { const el = $('ts-' + id); setHTML(el.querySelector('.tile-ic'), ic); el.querySelector('small').textContent = text; if (pic) el.style.setProperty('--pic', `url(${at(pic)})`); };
     set('ranked', emblem(rankRecord(d).p, 34), rankOf(rankRecord(d).p)); set('zombies', icon('zombies'), d.zmBest ? `Best: round ${d.zmBest}` : 'How long can you last?', `maps/${ZMAPS[s.zmap] ? s.zmap : 'ravenmoor'}.jpg`);
+    set('missions', icon('mission'), `${allStars(d)} of ${MISSION_ORDER.length * 3} stars`, `maps/${MISSIONS[isMs(s.mission) ? s.mission : 'raid'].map}.jpg`);
     if (ev.live) set('event', icon('event'), `${ev.name}, ${spanText(ev.left)} left`, eventPic(ev)); set('daily', icon('daily'), `${GUNS[day.gun].name} on ${MAPS[day.map].name}`, `maps/${day.map}.jpg`);
     set('train', icon('How to play'), 'Learn the controls', 'maps/outpost.jpg'); set('range', icon('range'), 'Try any gun', 'maps/killhouse.jpg');
   }
@@ -667,7 +679,8 @@ export class UI {
     this.setTab(tab || (this.game.net.room ? 'lobby' : this.tab), auto);
   }
 
-  playZombies() { this.game.settings.mode = 'zombies'; this.game.saveSettings(); this.buildMatchOptions(); this.setTab('play'); }
+  playZombies() { this.playMode('zombies'); }
+  playMode(id) { this.game.settings.mode = id; this.game.saveSettings(); this.buildMatchOptions(); this.setTab('play'); }
   setTab(t, auto = true) {
     this.tab = t;
     this.menu.dataset.tab = t;
@@ -890,8 +903,8 @@ export class UI {
   // The vote for the next map: on the results screen, and in the lobby for whoever is back there already.
   renderVote() {
     const net = this.game.net, v = net.vote, here = !!net.room && !net.inMatch && this.game.state !== 'playing', mine = v.mine;
-    const html = !here ? '' : v.active ? `<h2>Vote for the next map <span class="note">${v.left} s</span></h2><div class="vote-row">${v.maps.map((id) => { const who = v.votes(id); return `<button class="map-card${id === mine ? ' selected' : ''}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><em>${who.length ? who.map((n) => `<i>${esc(n)}</i>`).join('') : 'No votes yet'}</em></span></button>`; }).join('')}</div>` : v.winner && MAPS[v.winner] ? `<p class="vote-won">Next map: <b>${MAPS[v.winner].name}</b></p>` : '';
-    const rules = here && !net.undead ? this.wildVote() : ''; setHTML($('on-wild'), rules); $('on-wild').classList.toggle('gone', !rules); setHTML($('go-vote'), html + rules); $('go-vote').classList.toggle('gone', !(html + rules));
+    const html = !here ? '' : v.active ? `<h2>Vote for the next ${v.ms ? 'mission' : 'map'} <span class="note">${v.left} s</span></h2><div class="vote-row">${v.maps.map((id) => { const who = v.votes(id); return `<button class="map-card${id === mine ? ' selected' : ''}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${v.ms && msOfMap(id) ? MISSIONS[msOfMap(id)].name : MAPS[id].name}</b><em>${who.length ? who.map((n) => `<i>${esc(n)}</i>`).join('') : 'No votes yet'}</em></span></button>`; }).join('')}</div>` : v.winner && MAPS[v.winner] ? `<p class="vote-won">Next map: <b>${MAPS[v.winner].name}</b></p>` : '';
+    const rules = here && !net.undead && !net.onMission ? this.wildVote() : ''; setHTML($('on-wild'), rules); $('on-wild').classList.toggle('gone', !rules); setHTML($('go-vote'), html + rules); $('go-vote').classList.toggle('gone', !(html + rules));
     for (const id of ['on-vote']) { setHTML($(id), html); $(id).classList.toggle('gone', !html); }
   }
 
@@ -943,7 +956,7 @@ export class UI {
     $('on-room').textContent = net.code.toUpperCase();
     const me = net.me(), hostPeer = net.host(), hp = (hostPeer && hostPeer.presence) || net.mine, s = this.game.settings;
     const people = net.roster();
-    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, fill = hp.fill | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), kind = zm ? 'zm' : bots ? 'co' : 'vs', gm = !zm && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
+    const map = MAPS[hp.map] ? hp.map : s.map, limit = +hp.limit || s.scoreLimit, bots = hp.bots | 0, fill = hp.fill | 0, bd = DIFFICULTY[hp.bd] ? hp.bd : s.difficulty, { time: tod, sky: wx } = lookOf(hp.tod, hp.wx), look = lookName({ time: tod, sky: wx }), zm = isZm(hp.gm), ms = isMs(hp.gm), one = zm || ms, kind = zm ? 'zm' : ms ? 'ms' : bots ? 'co' : 'vs', gm = !zm && ONLINE_MODES.includes(hp.gm) ? hp.gm : 'tdm', zmId = zmMap(hp.gm);
 
     this.game.stage.bar($('on-emotes')); $('on-stage').parentElement.classList.remove('gone');
     // players
@@ -951,12 +964,12 @@ export class UI {
       (p.presence.host ? '<i class="rdy no">Host</i>' : p.presence.rdy ? '<i class="rdy">Ready ✓</i>' : '<i class="rdy no">Not ready</i>') + (p.isMe ? '' : muteButton(this.game, p)) + '</div>';
     const team = (side) => {
       const list = people.filter((p) => net.sideOf(p) === side);
-      const open = `<div class="on-p open">${fill ? 'Bot, until someone joins' : 'Open spot'}</div>`.repeat(Math.max(0, (fill || (bots || zm ? 4 : 3)) - list.length));
-      return `<div class="on-team t${side}"><h4>${zm ? 'Survivors' : bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
+      const open = `<div class="on-p open">${fill ? 'Bot, until someone joins' : 'Open spot'}</div>`.repeat(Math.max(0, (fill || (bots || one ? 4 : 3)) - list.length));
+      return `<div class="on-team t${side}"><h4>${zm ? 'Survivors' : ms ? 'Your squad' : bots ? 'Your team' : side ? 'Red team' : 'Blue team'}</h4>${list.map(row).join('')}${open}</div>`;
     };
-    setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">${icon('skull')}</i><b>Grows with your team</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
+    setHTML($('on-roster'), team(0) + (zm ? `<div class="on-team t1"><h4>The horde</h4><div class="on-p"><i class="av">${icon('skull')}</i><b>Grows with your team</b></div></div>` : ms ? `<div class="on-team t1"><h4>The other side</h4><div class="on-p"><i class="av">${icon('skull')}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : bots ? `<div class="on-team t1"><h4>Enemy bots</h4><div class="on-p"><i class="av">${bots}</i><b>${DIFFICULTY[bd].label} bots</b></div></div>` : team(1)));
     $('on-count').textContent = people.length === 1 ? 'just you so far' : people.length + ' here';
-    $('on-team').classList.toggle('hidden', bots > 0 || zm);
+    $('on-team').classList.toggle('hidden', bots > 0 || one);
 
     // match options: the host picks, everyone else sees them
     $('on-cfg').classList.toggle('hidden', !boss);
@@ -964,11 +977,11 @@ export class UI {
     $('on-cfg-who').textContent = pub ? 'a new mode every time' : boss ? 'you choose' : 'the host chooses';
     if (boss) {
       const set = (c) => net.setConfig(...Object.values({ map, limit, bots, bd, tod, wx, gm: hp.gm || '', fill, ...c }));
-      setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
-      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0, fill: 0 } : { gm: zm ? '' : hp.gm || '', bots: v === 'co' ? bots || 6 : 0, fill: v === 'co' ? 0 : fill }); }; });
-      $('on-gm-box').classList.toggle('gone', zm); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
+      setHTML($('on-mode'), [['vs', 'Versus', 'Team against team'], ['co', 'Co-op', 'All of you against bots'], ['zm', 'Zombies', 'Survive together'], ['ms', 'Missions', 'Up to four of you']].map(([v, n, d]) => `<button data-v="${v}" class="${v === kind ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join(''));
+      $('on-mode').querySelectorAll('button').forEach((el) => { el.onclick = () => { this.game.audio.uiClick(); const v = el.dataset.v; set(v === 'zm' ? { gm: zm ? hp.gm : 'zm', bots: 0, fill: 0 } : v === 'ms' ? { gm: ms ? hp.gm : 'raid', bots: 0, fill: 4 } : { gm: one ? '' : hp.gm || '', bots: v === 'co' ? bots || 6 : 0, fill: v === 'co' || ms ? 0 : fill }); }; });
+      $('on-gm-box').classList.toggle('gone', one); $('on-ms').classList.toggle('gone', !ms); if (ms && setHTML($('on-mission'), MISSION_ORDER.map((q) => missionCard(this.game.profile.data, q, q === hp.gm ? 'selected' : '')).join(''))) this.choices($('on-mission'), hp.gm, (v) => set({ gm: v })); this.seg($('on-gm'), ONLINE_MODES.map((id) => [id, `${icon(id)}<span>${MODES[id].name}</span>`]), gm, (v) => set({ gm: v === 'tdm' ? '' : v })); $('on-gm-desc').textContent = MODES[gm].desc;
       setHTML($('on-zmap'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('on-zmap'), zmId, (v) => set({ gm: ZMAPS[v] }));
-      $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co'); $('on-fill-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-fill'), [[0, 'Off'], [3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5'], [6, '6 v 6']], fill, (v) => set({ fill: +v }));
+      $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', one); $('on-bots-box').classList.toggle('gone', kind !== 'co'); $('on-fill-box').classList.toggle('gone', kind !== 'vs'); this.seg($('on-fill'), [[0, 'Off'], [3, '3 v 3'], [4, '4 v 4'], [5, '5 v 5'], [6, '6 v 6']], fill, (v) => set({ fill: +v }));
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
       setHTML($('on-map'), [...new Set([...MAP_ORDER, ...this.ownMaps(), map])].map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
@@ -976,9 +989,9 @@ export class UI {
       this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
       this.seg($('on-bdiff'), this.diffOptions(), bd, (v) => set({ bd: v }));
       this.diffNote($('on-diff-note'), bd);
-      $('on-bdiff-box').classList.toggle('hidden', !bots && !fill);
+      $('on-bdiff-box').classList.toggle('hidden', !bots && !fill && !ms);
     } else {
-      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(${mapPic(map)})"><span><b>${esc(MAPS[map].name)}</b></span></div><div><p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : fill ? `Two teams of ${fill}. Bots fill the empty places` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : ms ? `<div class="map-card" style="background-image:url(maps/${MISSIONS[hp.gm].map}.jpg)"><span><b>${MISSIONS[hp.gm].name}</b></span></div><div><p><b>${MISSIONS[hp.gm].kind}</b></p><p>${MISSIONS[hp.gm].desc}</p><p>${fill ? 'Bots fill the squad up to four' : 'No bot teammates'}, against ${DIFFICULTY[bd].label} bots</p></div>` : `<div class="map-card" style="background-image:url(${mapPic(map)})"><span><b>${esc(MAPS[map].name)}</b></span></div><div><p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : fill ? `Two teams of ${fill}. Bots fill the empty places` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar
@@ -989,7 +1002,7 @@ export class UI {
     $('on-ready').classList.toggle('on', isReady && !live);
     $('on-ready').textContent = live ? 'Join match' : isReady ? 'Ready ✓' : 'Ready up';
     setHTML($('on-hint'), pub ? 'Everyone ready? Then it starts sooner.' : net.isHost
-      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots || zm || fill ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Use Find match or add bots.')
+      ? (others.length ? `<b>${ready} of ${others.length}</b> ready` : bots || one || fill ? 'Friends can join any time.' : '<b>Send your friends the code or link.</b> No friends on? Use Find match or add bots.')
       : !hostPeer ? '<b>There is no host in this room.</b> Check the code, or leave and make your own.' : live ? 'The match has already started.' : 'The host starts the match when everyone is ready.');
 
     setHTML($('on-friends'), (a && this.friendRows(true)) || '<div class="fr-empty">Add friends in the Friends tab and you can invite them here.</div>');
@@ -1080,6 +1093,10 @@ export class UI {
     $('go-score').innerHTML = `<div class="gs-blue"><b>${g.teamScore}</b><span>Your team</span></div><div class="gs-red"><b>${g.enemyScore}</b><span>Enemy</span></div>`;
     if (zm) $('go-score').innerHTML = `<div class="gs-blue"><b>${zm.rounds}</b><span>Rounds survived</span></div><div class="gs-red"><b>${zm.best}</b><span>${zm.record ? 'New best!' : 'Your best'}</span></div><div class="gs-coin"><b>+${zm.coins || 0}</b><span>Grave coins</span></div>`;
 
+    const ms = g.msResult; if (ms) {
+      $('go-title').textContent = ms.win ? 'Mission complete' : 'Mission failed'; $('go-title').className = ms.win ? 'win' : 'lose'; $('go-reason').textContent = `${mode}. ${reason}.`;
+      $('go-score').innerHTML = `<div class="gs-stars">${starRow(ms.stars)}<span>${ms.fresh ? `${ms.fresh} new star${ms.fresh > 1 ? 's' : ''}` : 'Stars'}</span></div><div class="gs-blue"><b>${Math.floor(ms.time / 60)}:${String(Math.floor(ms.time % 60)).padStart(2, '0')}</b><span>Time</span></div><div class="gs-red"><b>${ms.used}</b><span>Lives lost</span></div>`;
+    }
     const day = g.dailyResult; if (day) {
       const p = dailyPlan(), rows = dailyBoard(g); $('go-title').textContent = day.medal ? `${MEDALS[day.medal]} medal` : 'No medal yet'; $('go-title').className = day.medal ? 'win' : 'lose'; $('go-reason').textContent = `${reason}. ${p.text.split('.')[0]} with the ${GUNS[p.gun].name} on ${g.map.name}.`;
       $('go-score').innerHTML = `<div class="gs-blue"><b>${day.score.toLocaleString()}</b><span>${p.unit}</span></div><div class="gs-red"><b>${Math.max(0, ...rows.filter((q) => q.me).map((q) => q.score)).toLocaleString()}</b><span>${day.record ? 'New best!' : 'Your best today'}</span></div>`;
@@ -1102,7 +1119,7 @@ export class UI {
     if (r.practice) bits.push(`<p>These bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to earn XP and gun kills.</p>`);
     $('go-xp').innerHTML = bits.join('');
 
-    $('go-board').innerHTML = zm ? zombieTable(zm.team) : teamTable(r.board, 'blue', (r.names || ['Your team'])[0]) + teamTable(r.board, 'red', (r.names || ['', 'Enemy'])[1]); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
+    $('go-board').innerHTML = zm ? zombieTable(zm.team) : teamTable(r.board, 'blue', (r.names || ['Your team'])[0]) + teamTable(r.board, 'red', (r.names || ['', 'Enemy'])[1]); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } if (ms) $('go-board').innerHTML = `<ul class="ms-goals">${ms.texts.map((t, i) => `<li class="${ms.goals[i] ? 'on' : ''}"><i>★</i>${t}</li>`).join('')}</ul>${teamTable(r.board, 'blue', 'Your squad')}`; $('go-board').classList.toggle('one', !!zm || !!day || !!ms);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again'; this.renderVote();
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }

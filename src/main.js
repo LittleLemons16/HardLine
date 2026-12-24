@@ -8,6 +8,8 @@ import { Account } from './account.js';
 import { Fit } from './fit.js';
 import { resolveLayout, placeHud, newHud } from './hudlayout.js';
 import { MAP_INFO, ZMAPS, isZm, zmMap } from './mapinfo.js';
+import { MISSIONS, isMs } from './missioninfo.js';
+import { Mission } from './missions.js';
 import { SKILLS, addMatch, tooEasy, skillLabel } from './skill.js';
 import { Gear } from './gear.js';
 import { Breakables } from './breakables.js';
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS = {
   scoreLimit: 30,
   mode: 'tdm',
   zmap: 'ravenmoor', // which Zombies map
+  mission: 'raid', // which co-op mission
   time: 'map',
   sky: 'map',
   killCam: true,
@@ -433,7 +436,9 @@ class Game {
 
   // Builds (or rebuilds) the arena: geometry, colliders, theme, minimap, nav grid.
   loadMap(id) { for (const step of this.mapSteps(id)); }
-  mapLook(id) { return ZMAPS[id] || this.daily ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky); }
+  // the co-op mission that is about to be played, if it is one
+  get task() { const s = this.rules, id = this.online ? this.onlineCfg.gm : !this.training && !this.daily && s.mode === 'mission' ? (isMs(s.mission) ? s.mission : 'raid') : ''; return isMs(id) ? id : ''; }
+  mapLook(id) { const m = this.task; if (m) return lookOf(MISSIONS[m].look.time, MISSIONS[m].look.sky); return ZMAPS[id] || this.daily ? lookOf() : this.online ? lookOf(this.onlineCfg.tod, this.onlineCfg.wx) : lookOf(this.settings.time, this.settings.sky); }
   hasMap(id) { const look = this.mapLook(id); return !!this.map && !this.mapStale && this.mapKey === id + look.time + look.sky; }
   *mapSteps(id) {
     if (!MAPS[id]) id = 'dock';
@@ -523,6 +528,7 @@ class Game {
     if (this.daily) return dailyPlan().map;
     const s = this.rules; if (this.training) return this.training === 'range' ? 'range' : 'training';
     if (this.online ? isZm(this.onlineCfg.gm) : s.mode === 'zombies') return this.online ? zmMap(this.onlineCfg.gm) : ZMAPS[s.zmap] ? s.zmap : 'ravenmoor';
+    if (this.task) return MISSIONS[this.task].map;
     return !this.online && !this.special && !this.profile.isUnlocked('map', s.map) ? 'dock' : MAPS[s.map] ? s.map : 'dock';
   }
   // Starts a match, with a loading screen while its map is built.
@@ -533,7 +539,7 @@ class Game {
     // these two only work right after a click
     if (!this.isTouchUI() && !this.pad.on) this.controls.requestLock();
     this.tryFullscreen();
-    const L = this.loading, mode = this.daily ? MODES.daily : this.training ? MODES[id] : ZMAPS[id] ? MODES.zombies : MODES[net ? this.onlineCfg.gm || 'tdm' : this.rules.mode] || MODES.tdm; L.show(id, mode === MODES[id] ? '' : mode.name); await paint();
+    const L = this.loading, mode = this.daily ? MODES.daily : this.training ? MODES[id] : ZMAPS[id] ? MODES.zombies : MODES[this.task || (net ? this.onlineCfg.gm || 'tdm' : this.rules.mode)] || MODES.tdm; L.show(id, mode === MODES[id] ? '' : mode.name); await paint();
     try {
       for (const [k, text] of this.mapSteps(id)) { L.set(k, text); await paint(); }
       L.set(0.86, 'Warming up'); await paint(); this.updateMenuCamera(0); this.render(); L.set(1, 'Ready'); await paint();
@@ -573,15 +579,15 @@ class Game {
     this.highlights.drop(); this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
     const undead = this.online ? isZm(this.onlineCfg.gm) : !this.training && !this.daily && s.mode === 'zombies'; this.zmResult = this.dailyResult = null;
-    const site = undead ? this.nextMap() : '';
+    const task = this.task, site = undead || task ? this.nextMap() : ''; this.msResult = null;
     this.loadMap(this.nextMap()); this.spectator.reset();
     for (const b of this.map.barrels) this.resetBarrel(b);
     this.breakables.reset(); this.vehicles.clear(); this.gear.reset(); this.gear.refill();
 
-    this.finale = null; this.modeId = this.daily ? 'daily' : this.training ? this.nextMap() : undead ? 'zombies' : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
+    this.finale = null; this.modeId = this.daily ? 'daily' : this.training ? this.nextMap() : undead ? 'zombies' : task ? task : this.online ? this.onlineCfg.gm || 'tdm' : (MODES[s.mode] ? s.mode : 'tdm');
     this.limit = this.daily ? dailyPlan().marks[2] : this.modes.limitFor(this.modeId, s.scoreLimit);
     this.modes.start(this.modeId);
-    this.wild.set(undead || this.training ? 'none' : this.daily ? dailyPlan().wild : this.online ? this.onlineCfg.wc : s.wild === 'luck' ? luckyCard(this.modeId) : s.wild, this.modeId);
+    this.wild.set(undead || task || this.training ? 'none' : this.daily ? dailyPlan().wild : this.online ? this.onlineCfg.wc : s.wild === 'luck' ? luckyCard(this.modeId) : s.wild, this.modeId);
     this.weapons.tune = (d) => { this.wild.tune(d); const o = this.modes.obj; return o && o.tune ? o.tune(d) : d; };
     this.weapons.setLoadout(...this.loadoutBuilds());
     this.hud.setStreakReqs(this.perkOn('hardline') ? 2 : 3, this.perkOn('hardline') ? 4 : 5);
@@ -596,11 +602,12 @@ class Game {
     if (this.online) { this.ai.setup(0, 0, this.onlineCfg.bd); this.net.bots.start(this.onlineCfg); }
     else if (this.daily) this.ai.setup(5, 0, 'regular');
     else if (this.training) this.ai.setup(this.modeId === 'range' ? 8 : 3, 0, 'recruit');
+    else if (task) { const pals = Math.min(4, size) - 1; this.ai.setup(Mission.foes(pals + 1), pals + (MISSIONS[task].vip ? 1 : 0), s.difficulty, 'skilled'); }
     else if (MODES[this.modeId].one) this.ai.setup(0, size * 2 - 1, s.difficulty);
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty, s.allies);
     this.ranked = !this.online && !!s.ranked; if (this.ranked) beginRanked();
     // bots below your skill rank are practice: no XP and no gun kills
-    this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots || (this.onlineCfg.fill && !this.onlineCfg.pub) ? this.onlineCfg.bd : '') : s.difficulty;
+    this.botLevel = undead || task || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots || (this.onlineCfg.fill && !this.onlineCfg.pub) ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody(); trimGuns(this.isMobileDevice ? 12 : 24);
     this.modes.begin(); this.vehicles.reset(); if (!undead) this.weapons.retune(); this.wild.deal();
@@ -619,6 +626,7 @@ class Game {
     if (this.training) this.hud.show(true);
     else if (this.daily) this.hud.notify('DAILY CHALLENGE', lineOf(dailyPlan()), 5);
     else if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
+    else if (task) this.hud.notify(`${MISSIONS[task].kind}: ${MISSIONS[task].name}`.toUpperCase(), MISSIONS[task].desc, 3.4);
     else if (this.ranked) this.hud.notify(`RANKED: ${rankOf(rankRecord(this.profile.data).p).toUpperCase()}`, `${MODES[this.modeId].name} on ${this.map.name}. ${MODES[this.modeId].desc}`, 4);
     else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${MODES[this.modeId].one ? `${size * 2} players` : `${size} vs ${size}`}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.wild.on && !this.daily) this.hud.notify(`WILD CARD: ${this.wild.card.name.toUpperCase()}`, this.wild.card.desc, 3.4, 'streak');
@@ -630,7 +638,7 @@ class Game {
   startTraining(kind = true) { this.special = null; this.training = kind; this.daily = false; this.launch(); }
   startDaily() { this.special = null; this.training = false; this.daily = true; this.launch(); }
   // a match on a map somebody built, with the rest of your settings
-  startCustom(id) { if (!MAPS[id] || this.online) return; const s = this.settings; this.training = this.daily = false; this.special = { map: id, mode: s.mode === 'zombies' ? 'tdm' : s.mode, teamSize: Math.min(s.teamSize, MAP_INFO[id].max) }; this.launch(); }
+  startCustom(id) { if (!MAPS[id] || this.online) return; const s = this.settings; this.training = this.daily = false; this.special = { map: id, mode: (MODES[s.mode] || MODES.tdm).alone ? 'tdm' : s.mode, teamSize: Math.min(s.teamSize, MAP_INFO[id].max) }; this.launch(); }
   // only builds a map and shows it from above, for the map maker
   async showMap(id) {
     if (this.state !== 'menu') return false; this.state = 'loading'; this.ui.hideAll(); const L = this.loading; L.show(id, 'Map maker'); await paint(); let ok = true;
@@ -651,7 +659,7 @@ class Game {
     this.training = this.daily = false; this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
-    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), fill: Math.max(0, Math.min(8, cfg.fill | 0)), pub: cfg.pub ? 1 : 0, bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '', wc: WILD[cfg.wc] ? cfg.wc : 'none' }; if (isZm(cfg.gm)) this.onlineCfg.bots = this.onlineCfg.fill = 0;
+    this.onlineCfg = { map: this.settings.map, limit: this.settings.scoreLimit, bots: Math.max(0, Math.min(16, cfg.bots | 0)), fill: Math.max(0, Math.min(8, cfg.fill | 0)), pub: cfg.pub ? 1 : 0, bd: DIFFICULTY[cfg.bd] ? cfg.bd : this.settings.difficulty, tod: cfg.tod, wx: cfg.wx, gm: isZm(cfg.gm) || isMs(cfg.gm) || (ONLINE_MODES.includes(cfg.gm) && cfg.gm !== 'tdm') ? cfg.gm : '', wc: WILD[cfg.wc] ? cfg.wc : 'none' }; if (isZm(cfg.gm)) this.onlineCfg.bots = this.onlineCfg.fill = 0; if (isMs(cfg.gm)) this.onlineCfg.bots = 0;
     this.online = true;
     this.launch();
   }
@@ -755,7 +763,7 @@ class Game {
     this.hud.show(false);
     this.audio.radio();
     const st = this.stats;
-    const zm = this.zmResult, day = this.dailyResult, bonus = day ? 400 + st.kills * 10 + day.xp : zm ? Math.min(12000, 200 + zm.own * 250) : (win ? 1500 : 600) + st.kills * 10;
+    const zm = this.zmResult, day = this.dailyResult, ms = this.msResult, bonus = ms ? ms.xp : day ? 400 + st.kills * 10 + day.xp : zm ? Math.min(12000, 200 + zm.own * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
     this.awardXp(bonus); this.rankMove = this.ranked ? settleRanked(this, win, this.tied, st) : null;
     if (!practice && !zm && !day) this.profile.recordMatch(win, st.kills, st.headshots, st);
@@ -768,7 +776,7 @@ class Game {
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
     this.lastResult = { board, names, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
     this.highlights.take(); this.ui.showGameOver(win, reason); this.highlights.show();
-    if (!zm && !day && !practice) { const draw = this.tied; this.stage.start(board, draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose'); }
+    if (!zm && !day && !practice && !(ms && !ms.win)) { const draw = this.tied; this.stage.start(ms ? board.filter((r) => r.team === 'blue') : board, ms ? 'Mission complete' : draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose', ms ? 'Good work, everyone made it out.' : ''); }
   }
 
   get tied() { return !this.decided && this.teamScore === this.enemyScore; }
@@ -776,14 +784,14 @@ class Game {
   // Everyone in the match, best first.
   scoreboard() {
     const st = this.stats, rows = [{ me: true, name: this.myName(), team: 'blue', k: st.kills, d: st.deaths, gun: this.settings.primary }];
-    for (const b of this.ai.bots) if (!b.zombie) rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0, id: (!b.netId && b.peerId) || '', bot: this.online && !!b.netId, gun: b.rig ? b.rig.gunId : 'm4' });
+    for (const b of this.ai.bots) if (!b.zombie && b.kind !== 'vip') rows.push({ name: b.name, team: b.team, k: b.remote ? (b.net && b.net.k) | 0 : b.kills || 0, d: b.remote ? (b.net && b.net.d) | 0 : b.deaths || 0, id: (!b.netId && b.peerId) || '', bot: this.online && !!b.netId, gun: b.rig ? b.rig.gunId : 'm4' });
     return rows.sort((a, b) => b.k - a.k || a.d - b.d);
   }
 
   // Team-aware spawn selection: far from (and hidden from) opponents,
   // close to teammates, never on top of anyone.
   chooseSpawn(team, self = null, initial = false) {
-    const pts = this.map.spawnPoints;
+    const own = this.modes.obj?.place?.(team, self); if (own) return own; const pts = this.map.spawnPoints;
     const hostiles = [], friends = [];
     const p = this.player;
     if (p.alive && p !== self) (team === 'blue' ? friends : hostiles).push(p);
@@ -1158,7 +1166,7 @@ class Game {
     hud.setHealth(p.health);
     const a = w.getAmmoInfo();
     hud.setAmmo(a.name, a.mag, a.magSize, a.reserve, a.mode, a.id);
-    hud.setTimer(this.modes.obj && this.modes.obj.clock !== undefined ? this.modes.obj.clock : this.matchTime);
+    const mo = this.modes.obj; hud.setTimer(mo && mo.clock !== undefined ? mo.clock : this.matchTime, !!mo && mo.runsUp);
     hud.setScope(w.scoped && p.alive ? w.scopeType : null);
     hud.setBreath(w.scoped && p.alive && w.scopeType === 'sniper', w.breath);
     const spread = w.crosshairDeg(p);

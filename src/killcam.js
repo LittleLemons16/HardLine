@@ -18,7 +18,7 @@ export class KillCam {
   // what a bot's body was just told to do, noted down for later
   note(bot, params) { bot.act = params; }
   // modes where nothing is filmed: bodies there are not all soldiers
-  get off() { const g = this.game; return !!g.training || g.modeId === 'zombies' || g.modeId === 'infect'; }
+  get off() { const g = this.game; return !!g.training || g.modeId === 'zombies' || g.modeId === 'infect' || (g.modes.def && !!g.modes.def.mission); }
   record() {
     const p = this.game.player, f = { t: this.now, bots: new Map(), me: null }; if (this.frames.length >= KEEP) { this.frames.shift(); if (this.i > 0) this.i--; }
     for (const b of this.game.ai.bots) if (!b.zombie && b.act) f.bots.set(b, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: b.yaw, on: b.alive, act: b.act });

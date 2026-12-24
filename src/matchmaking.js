@@ -4,12 +4,14 @@
 // Whoever finds nothing opens a room and waits there. Two people who both wait see each other, and the rule for which room is
 // better is the same for everybody, so one moves and the other stays. Bots fill the empty places, so nobody waits long.
 import { MAP_ORDER } from './maps.js';
-import { ZMAPS } from './mapinfo.js';
+import { ZMAPS, isMs } from './mapinfo.js';
+import { MISSION_ORDER } from './missioninfo.js';
 
 const VERSION = 1, ALONE = 20, SOON = 15, LOOK = 2.5, pick = (l) => l[(Math.random() * l.length) | 0];
 export const KINDS = {
   vs: { name: 'Versus', desc: 'Two teams, a different mode every match', max: 10, fill: 5 },
-  zm: { name: 'Zombies', desc: 'Survive together', max: 4, fill: 0 }
+  zm: { name: 'Zombies', desc: 'Survive together', max: 4, fill: 0 },
+  ms: { name: 'Missions', desc: 'A mission for up to four', max: 4, fill: 4 }
 };
 const MODES_VS = ['tdm', 'tdm', 'line', 'zones', 'infect', 'ctf', 'hardpoint', 'kc'];
 // the better of two open rooms: people in it or already playing first, then the fuller one, then the lower code
@@ -63,7 +65,7 @@ export class Matchmaker {
     if (n === 1 && !this.played) { const a = this.ads().find((q) => better(q, { r: net.code, c: 1, l: 0 }) < 0); if (a) { this.go(a.r); return; } }
     this.countdown(all, n);
   }
-  kindOf(gm) { return Object.values(ZMAPS).includes(gm) ? 'zm' : 'vs'; }
+  kindOf(gm) { return Object.values(ZMAPS).includes(gm) ? 'zm' : isMs(gm) ? 'ms' : 'vs'; }
   go(code) { this.state = 'try'; this.t = 0; this.target = code; this.net.join(code, this.game.ui.playerName(), false); this.tell(); }
   reject() { this.bad.add(this.target); this.net.leave(true); this.state = 'look'; this.t = 0; this.enter(); this.tell(); }
 
@@ -73,13 +75,13 @@ export class Matchmaker {
   }
   publish(fresh) {
     const net = this.net, k = KINDS[this.kind]; this.played = false; this.cd = 0; this.last = 0;
-    if (fresh || this.kindOf(net.mine.gm) !== this.kind) this.deal(true); net.setPresence({ pub: 1, fill: k.fill, bots: 0, bd: 'mixed', cd: 0 }); net.onPeers(net.room.peers());
+    if (fresh || this.kindOf(net.mine.gm) !== this.kind) this.deal(true); net.setPresence({ pub: 1, fill: k.fill, bots: 0, bd: this.kind === 'ms' ? 'regular' : 'mixed', cd: 0 }); net.onPeers(net.room.peers());
   }
   // what is played next
-  deal(map) { const net = this.net; net.setPresence({ limit: 30, tod: 'map', wx: 'map', ...(this.kind === 'zm' ? { gm: pick(Object.values(ZMAPS)) } : { gm: pick(MODES_VS.filter((m) => m !== (net.mine.gm || 'tdm'))).replace('tdm', ''), ...(map && { map: pick(MAP_ORDER.filter((m) => m !== 'heronmere')) }) }) }); }
+  deal(map) { const net = this.net; net.setPresence({ limit: 30, tod: 'map', wx: 'map', ...(this.kind === 'zm' ? { gm: pick(Object.values(ZMAPS)) } : this.kind === 'ms' ? { gm: pick(MISSION_ORDER) } : { gm: pick(MODES_VS.filter((m) => m !== (net.mine.gm || 'tdm'))).replace('tdm', ''), ...(map && { map: pick(MAP_ORDER.filter((m) => m !== 'heronmere')) }) }) }); }
   countdown(all, n) {
     const net = this.net, g = this.game; if (net.vote.active || g.state === 'loading') { this.cd = 0; return; }
-    if (this.played) { this.played = false; this.again = true; if (this.kind !== 'zm') this.deal(false); } // a new mode after every match
+    if (this.played) { this.played = false; this.again = true; if (this.kind === 'vs') this.deal(false); } // a new mode after every match
     if (n < 2 && this.again && g.state !== 'menu') { this.cd = 0; if (net.mine.cd) net.setPresence({ cd: 0 }); return; } // nobody left, and still on the results: no new match by itself
     if (!this.cd) { this.cd = n > 1 ? SOON : ALONE; this.last = n; } else if (n > 1 && this.last < 2) { this.cd = Math.max(this.cd, 8); this.last = n; } else this.cd--;
     if (n >= KINDS[this.kind].max || all.every((p) => p.presence.rdy)) this.cd = Math.min(this.cd, 3);

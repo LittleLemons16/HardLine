@@ -2,7 +2,7 @@
 // inside the artifact host (friends who have the page open), otherwise a
 // same-device BroadcastChannel room (two tabs). All state travels as presence.
 import { MapVote } from './mapvote.js';
-import { isZm } from './mapinfo.js';
+import { isZm, isMs } from './mapinfo.js';
 import { WILD, wildFor } from './wildcards.js';
 import { tagged } from './clan.js';
 import { packed, unpack, isCustom } from './custommap.js';
@@ -235,7 +235,7 @@ export class Net {
     if (!this.room || !this.isHost || this.game.state === 'loading') return;
     this.vote.finish(true); // starting early ends the vote
     const s = this.game.settings;
-    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, fill: this.mine.fill | 0, pub: this.mine.pub | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' }; const top = this.wildPick(); cfg.wc = isZm(cfg.gm) ? 'none' : top[(Math.random() * top.length) | 0] || 'none';
+    const cfg = { map: this.mine.map || s.map, limit: this.mine.limit || s.scoreLimit, bots: this.mine.bots | 0, fill: this.mine.fill | 0, pub: this.mine.pub | 0, bd: this.mine.bd || s.difficulty, tod: this.mine.tod || 'map', wx: this.mine.wx || 'map', gm: this.mine.gm || '' }; const top = this.wildPick(); cfg.wc = isZm(cfg.gm) || isMs(cfg.gm) ? 'none' : top[(Math.random() * top.length) | 0] || 'none';
     this.setPresence({ live: 1, map: cfg.map, limit: cfg.limit, wc: cfg.wc });
     try { this.room.emit('start', cfg); } catch (e) { /* players already in the lobby will see the live room */ }
     this.game.startOnline(cfg);
@@ -244,13 +244,14 @@ export class Net {
   wildCount() { const c = {}; for (const p of this.roster()) if (WILD[p.presence.wv]) c[p.presence.wv] = (c[p.presence.wv] || 0) + 1; return c; }
   wildPick() { const c = this.wildCount(), h = this.host(), l = wildFor((h && h.presence.gm) || 'tdm').filter((id) => c[id]), top = Math.max(0, ...l.map((id) => c[id])); return l.filter((id) => c[id] === top); }
   // ----- lobby helpers
-  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '', fill = 0) { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) ? gm !== m.gm : map !== m.map);
+  setConfig(map, limit, bots, bd, tod = 'map', wx = 'map', gm = '', fill = 0) { if (!this.isHost) return; const m = this.mine, picked = this.vote.active && (isZm(gm) || isZm(m.gm) || isMs(gm) || isMs(m.gm) ? gm !== m.gm : map !== m.map);
     this.setPresence({ map, limit, bots: bots | 0, fill: fill | 0, bd, tod, wx, gm, ...(picked && { vm: '' }) }); if (picked) this.onPeers(this.room.peers()); // the host chose one, so there is nothing left to vote on
   }
   // Zombies with friends: everyone on one side against the horde
   get undead() { const h = this.host(); return !!(h && isZm(h.presence.gm)); }
+  get onMission() { const h = this.host(); return !!(h && isMs(h.presence.gm)); }
   // with bots in the room everybody plays on one team against them
-  get botsOn() { const h = this.host(); return !!(h && (h.presence.bots > 0 || isZm(h.presence.gm))); }
+  get botsOn() { const h = this.host(); return !!(h && (h.presence.bots > 0 || isZm(h.presence.gm) || isMs(h.presence.gm))); }
   toggleReady() { const me = this.me(); this.setPresence({ rdy: me && me.presence.rdy ? 0 : 1 }); }
   // Things others should see happen: thrown grenades and smashed crates.
   sendFx(d) { if (!this.room || !this.inMatch) return; try { this.room.emit('fx', { f: this.myId, ...d }); } catch (e) { /* optional */ } }

@@ -18,6 +18,7 @@ export const MAP_INFO = {
 };
 // Zombies maps, with the word a room uses for each
 export const ZMAPS = { ravenmoor: 'zm', frostholt: 'zm2', candlewick: 'zm3' };
+export { isMs } from './missioninfo.js';
 export const isZm = (gm) => Object.values(ZMAPS).includes(gm);
 export const zmMap = (gm) => Object.keys(ZMAPS).find((k) => ZMAPS[k] === gm) || 'ravenmoor';
 export const MAP_NAMES = Object.fromEntries(Object.entries(MAP_INFO).map(([id, m]) => [id, m.name]));

@@ -70,11 +70,11 @@ export class Stage {
   }
 
   // ---------------- after a match: the best three, then the results
-  start(board, title, cls) {
+  start(board, title, cls, note = '') {
     const g = this.game; if (g.settings.podium === false || !this.spot() || board.length < 2) return false; const best = board.slice(0, 3); this.hide();
     this.hid = g.ai.bots.map((b) => [b, b.mesh.visible]); for (const b of g.ai.bots) { b.mesh.visible = false; if (b.tag) b.tag.visible = false; }
     this.podium = { t: 0, left: g.net.room ? 7 : 9, who: best.map((r, i) => ({ key: r.me ? 'me' : r.id || 'b' + i, id: r.id, name: r.name, side: r.team, gun: r.gun, bot: !r.me && !r.id, next: 0.9 + i * 1.7 })) };
-    const here = best.some((r) => r.me), place = board.findIndex((r) => r.me) + 1; $('pd-title').textContent = title; $('pd-title').className = cls; $('pd-note').textContent = here ? 'You made the top three. Take a moment.' : `You finished in place ${place} of ${board.length}.`;
+    const here = best.some((r) => r.me), place = board.findIndex((r) => r.me) + 1; $('pd-title').textContent = title; $('pd-title').className = cls; $('pd-note').textContent = note || (here ? 'You made the top three. Take a moment.' : `You finished in place ${place} of ${board.length}.`);
     $('pd-names').innerHTML = best.map((r, i) => `<div class="pd-card${r.me ? ' mine' : ''} ${r.team}"><i>${i + 1}</i><b>${esc(r.name)}</b><small>${r.k} kill${r.k === 1 ? '' : 's'}, ${r.d} death${r.d === 1 ? '' : 's'}</small></div>`).join(''); $('pd-emotes').classList.toggle('gone', !here); this.bar($('pd-emotes'));
     g.ui.over.classList.add('hidden'); $('podium').classList.remove('hidden'); return true;
   }

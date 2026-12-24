@@ -9,6 +9,8 @@ import { Hardline } from './frontline.js';
 import { Daily } from './daily.js';
 import { ThreeZones } from './zones.js';
 import { Infection } from './infection.js';
+import { Mission } from './missions.js';
+import { MISSIONS, MISSION_ORDER } from './missioninfo.js';
 import { Zombies } from './zombies.js';
 import { ModeLink, r1 } from './modes_net.js';
 
@@ -26,15 +28,18 @@ export const MODES = {
   snipers: { name: 'Snipers Only', short: 'SNP', desc: 'Bolt-action and marksman rifles only.', lockCats: ['sniper'], botKey: 'marksman' },
   shotguns: { name: 'Shotguns Only', short: 'SG', desc: 'Close quarters, pump and auto shotguns only.', lockCats: ['shotgun'], botKey: 'shotgun' }
 };
+// what you pick in the menu, and the missions themselves
+MODES.mission = { name: 'Missions', short: 'MS', desc: 'Short missions for you and up to three others against bots.', obj: Mission, alone: true };
+for (const id of MISSION_ORDER) MODES[id] = { name: `${MISSIONS[id].kind}: ${MISSIONS[id].name}`, short: 'MS', desc: MISSIONS[id].desc, obj: Mission, mission: true, one: true };
 // the tutorial, started from the main menu
 MODES.training = { name: 'Training', short: 'TR', desc: 'Learn the controls step by step.', obj: Training };
 MODES.range = { name: 'Shooting Range', short: 'SR', desc: 'Try your guns on standing and moving targets.', obj: Range };
 MODES.daily = { name: 'Daily Challenge', short: 'DC', desc: 'The same map, gun and goal for everyone today.', obj: Daily };
-export const MODE_ORDER = ['zombies', 'line', 'zones', 'infect', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
+export const MODE_ORDER = ['zombies', 'mission', 'line', 'zones', 'infect', 'tdm', 'ctf', 'snd', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
 
 // what friends can play against each other online, and what has a leader to keep everyone in step
 export const ONLINE_MODES = ['line', 'zones', 'infect', 'tdm', 'ctf', 'hardpoint', 'kc', 'gungame', 'snipers', 'shotguns'];
-const LED = ['line', 'zones', 'infect', 'ctf', 'hardpoint', 'kc'];
+const LED = ['line', 'zones', 'infect', 'ctf', 'hardpoint', 'kc', ...MISSION_ORDER];
 
 export const GUN_LADDER = ['mp5', 'uzi', 'p90', 'm4', 'ak47', 'tar21', 'fal', 'ksg', 'm249', 'svd', 'kar98', 'ax50'];
 

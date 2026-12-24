@@ -34,7 +34,7 @@ export class Spectator {
     const key = show ? [t ? t.name : '', round ? 'r' : n, many, keys && g.key('jump')].join('|') : ''; if (key === this.key) return; this.key = key;
     this.el.classList.toggle('hidden', !show); $('death-screen').classList.toggle('watch', show); document.body.classList.toggle('spectating', show); if (!show) return;
     $('spec-name').textContent = t ? t.name : 'Nobody left to watch'; $('spec-prev').classList.toggle('gone', !many); $('spec-next').classList.toggle('gone', !many);
-    $('spec-note').textContent = round ? 'You are back next round' : n > 0 ? `You can come back in ${n}` : ''; const b = $('spec-back'); b.classList.toggle('gone', round || n > 0); b.textContent = keys ? `Come back (${g.key('jump')})` : 'Come back';
+    $('spec-note').textContent = round ? g.modes.obj?.outNote || 'You are back next round' : n > 0 ? `You can come back in ${n}` : ''; const b = $('spec-back'); b.classList.toggle('gone', round || n > 0); b.textContent = keys ? `Come back (${g.key('jump')})` : 'Come back';
     $('spec-keys').textContent = keys && many ? `${g.key('fire')}: next · ${g.key('ads')}: previous` : '';
   }
 }

@@ -18,9 +18,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // material slots of the body mesh
 const TOP = 0, PANTS = 1, KIT = 2, HELM = 3, TRIM = 4, LENS = 5, ACCENT = 6;
 const TEAM = {};
+const plainMat = (color, roughness, o = {}) => new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness, envMapIntensity: 0.5, ...o });
+const STYLE = {
+  heavy: () => { const b = teamMats('red').slice(), kit = camoTex('#3a1f1a', ['#2a1512', '#4d2a22', '#1b1211'], 91); b[KIT] = new THREE.MeshStandardMaterial({ map: kit, vertexColors: true, roughness: 0.55, metalness: 0.35, normalMap: normalFrom('stipple', 0.25), envMapIntensity: 0.8 }); b[HELM] = b[KIT]; b[LENS] = new THREE.MeshStandardMaterial({ color: 0x3a0c06, emissive: 0xff3010, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.1 }); return b; },
+  vip: () => { const b = teamMats('blue').slice(); b[TOP] = plainMat(0x9fb4c4, 0.95); b[PANTS] = plainMat(0x6e6252, 0.95); b[KIT] = plainMat(0xd8742a, 0.85); b[HELM] = plainMat(0xe9e6dc, 0.55); return b; }
+};
 function teamMats(team) {
   if (TEAM[team]) return TEAM[team];
-  const ally = team === 'blue';
+  if (STYLE[team]) return (TEAM[team] = STYLE[team]()); const ally = team === 'blue';
   const weave = normalFrom('weave', 0.55).clone(); weave.repeat.set(26, 26); weave.needsUpdate = true;
   const cloth = (map, roughness) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness, normalMap: weave, envMapIntensity: 0.45 });
   const kit = ally ? camoTex('#6d6147', ['#5d523b', '#7b6e52', '#4c4331'], 53) : camoTex('#262823', ['#1d1f1b', '#30332d', '#3a3730'], 59);
@@ -368,7 +373,7 @@ export function soldierDetail(camera) {
 
 export class SoldierRig {
   constructor(team, gunId, { shadows = true, low = false, first = false } = {}) {
-    this.low = low; this.isFar = false; this.casts = shadows; RIGS.add(this); this.group = new THREE.Group();
+    this.team = team; this.low = low; this.isFar = false; this.casts = shadows; RIGS.add(this); this.group = new THREE.Group();
     this.bones = makeBones(); this.group.add(this.bones[0]); this.group.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(this.bones), mats = teamMats(team);
     const add = (geo, m, cast) => { const o = new THREE.SkinnedMesh(geo, m); o.bind(skeleton, new THREE.Matrix4()); o.castShadow = cast; o.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.7); if (first) o.frustumCulled = false; this.group.add(o); return o; };
@@ -383,6 +388,8 @@ export class SoldierRig {
     this.pose = newPose(); this.setGun(gunId); this.reset();
   }
   dispose() { RIGS.delete(this); this.skeleton.dispose(); }
+  // other clothes: 'heavy' for armour, 'vip' for somebody without a gun, '' for the usual ones
+  dress(name) { this.body.material = teamMats(name || this.team); this.gunBody.visible = name !== 'vip'; this.mag.visible = name !== 'vip' && this.G.magIdle; }
   setGun(id) {
     this.gunId = id;
     this.casts = this.shadows;
