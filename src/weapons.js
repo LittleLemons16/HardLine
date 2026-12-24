@@ -462,7 +462,7 @@ export class WeaponManager {
     const d = s.def;
     const game = this.game;
     s.mag--;
-    s.cooldown = 60 / d.rpm;
+    s.cooldown = Math.max(-0.05, s.cooldown) + 60 / d.rpm; // carries over what was left of the last frame, so slow screens fire just as fast
     s.shotAge = 0; s.turns++;
     if ((d.bolt || d.pump) && s.mag > 0) { s.boltTimer = d.boltTime; s.boltStage = 0; }
     this.lastShotTime = game.time;
@@ -488,14 +488,14 @@ export class WeaponManager {
     if (d.pellets > 1) {
       // shotgun: accumulate pellet damage per target, then apply once
       const hits = this._pelletHits;
-      hits.clear();
+      hits.clear(); const zm = game.modes.obj;
       const cone = THREE.MathUtils.degToRad(d.pelletSpread * (1 - this.adsEase * 0.3));
       let impacts = 0;
       for (let i = 0; i < d.pellets; i++) {
         const pr = Math.tan(cone) * Math.sqrt(Math.random());
         const pt = Math.random() * Math.PI * 2;
         this._pdir.copy(this._dir).addScaledVector(this._right, Math.cos(pt) * pr).addScaledVector(this._up, Math.sin(pt) * pr).normalize();
-        const res = this.traceRay(this._origin, this._pdir, d.maxRange);
+        const res = this.traceRay(this._origin, this._pdir, d.maxRange); if (zm && zm.onBullet) zm.onBullet(this._origin, this._pdir, this._end);
         if (res.kind === 'bot') {
           const bh = res.hit;
           const dmg = damageAt(d, bh.t) * this.regionMult(d, bh.region);

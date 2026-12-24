@@ -21,7 +21,8 @@ export class Fit {
     const px = (v) => parseFloat(v) || 0;
     this.safe = { t: px(cs.paddingTop), r: px(cs.paddingRight), b: px(cs.paddingBottom), l: px(cs.paddingLeft) };
     this.w = w; this.h = h;
-    const small = Math.min(w, h) <= 540, tall = h > w, room = w - this.safe.l - this.safe.r;
+    const tall = h > w, small = tall ? w <= 540 : h <= 520, // the same limit as the compact layout in menu.css
+      room = w - this.safe.l - this.safe.r;
     const big = this.touch ? Math.min(w / 1100, h / 680) : Math.min(w / 1280, h / 720);
     const ui = small ? (tall ? clamp(w / 400, 0.78, 1.35) : clamp(Math.min(room / 740, h / 368), 0.7, 1.35))
       : tall ? clamp(w / 800, 0.8, 1.6) : big < 1 ? Math.max(0.74, big) : Math.min(2.4, Math.pow(big, 0.75));

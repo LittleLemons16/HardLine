@@ -248,6 +248,7 @@ body.board-on :is(#crosshair, .banner, #prompt, #medals, #range-info) { visibili
   .go-foot { position: sticky; bottom: 0; padding: 6px 0; } .go-foot button { min-height: 40px; min-width: 140px; }
   .room-head { padding: 8px 15px; margin-bottom: 10px; gap: 10px; } .room-code b { font-size: 31px; } .room-head .field { width: 190px; }
   .settings { grid-template-columns: 134px 1fr; gap: 16px; } .set-tab { min-height: 35px; padding: 4px 9px; gap: 8px; font-size: 15px; } .set-tab .ic { width: 17px; height: 17px; } .set-row { min-height: 48px; gap: 14px; padding: 5px 0; } .set-label { font-size: 16px; } .set-label small { font-size: 13px; }
+  .pause-box .set-row:not(:has(.switch)) { grid-template-columns: minmax(0, 1fr) minmax(224px, 1.1fr); }
   .pause-box .set-ctl .seg { display: flex; } .pause-box .set-ctl .seg-btn { flex: 1 1 auto; padding: 4px 5px; }
   .pause-box { grid-template-columns: 178px 1fr; border-radius: 12px; } .pause-box aside { padding: 14px 13px; } .pause-box .settings { padding: 10px 14px; grid-template-columns: 122px 1fr; gap: 12px; } .pause-box h1 { font-size: 34px; margin-bottom: 4px; }
   .lcard { padding: 10px 13px 12px; } .lc-name { font-size: 26px; } .lc-pic { height: 78px; margin: 0 0 4px; } .lc-att { margin-bottom: 8px; }

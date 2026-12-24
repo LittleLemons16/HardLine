@@ -21,7 +21,7 @@ export class QuickChat {
   toggle(on) { if (on) this.fill(); this.open = on && this.usable; this.el.classList.toggle('hidden', !this.open); }
   send(i) { this.toggle(false); const t = performance.now(); if (t - this.last < 1200 || !this.list[i]) return; this.last = t; this.game.net.sendChat(this.list[i]); }
   show(name, text, mine) {
-    const d = document.createElement('div'), ic = ICONS[text]; if (mine) d.className = 'mine'; const b = document.createElement('b'); b.textContent = name; d.append(b, text); if (ic) { const i = document.createElement('i'); i.innerHTML = sign(ic); d.prepend(i); } this.lines.append(d); while (this.lines.children.length > 4) this.lines.firstChild.remove(); if (!mine) this.game.audio.message(); setTimeout(() => { d.style.opacity = 0; }, 5200); setTimeout(() => d.remove(), 5700);
+    const d = document.createElement('div'), ic = Object.hasOwn(ICONS, text) && ICONS[text]; if (mine) d.className = 'mine'; const b = document.createElement('b'); b.textContent = name; d.append(b, text); if (ic) { const i = document.createElement('i'); i.innerHTML = sign(ic); d.prepend(i); } this.lines.append(d); while (this.lines.children.length > 4) this.lines.firstChild.remove(); if (!mine) this.game.audio.message(); setTimeout(() => { d.style.opacity = 0; }, 5200); setTimeout(() => d.remove(), 5700);
   }
   update(c) { const on = this.usable; if (on !== this.was) { this.was = on; (this.btn ||= document.getElementById('t-chat')).classList.toggle('ready', on); if (!on) this.toggle(false); } if (c.chatPressed && on) this.toggle(!this.open); }
 }

@@ -310,7 +310,7 @@ function lowerGeometry(low) {
 // ---------------------------------------------------------------- the gun a soldier carries
 const gunCache = new Map();
 function soldierGun(id, low) {
-  if (gunCache.has(id)) return gunCache.get(id);
+  const had = gunCache.get(id); if (had) { gunCache.delete(id); gunCache.set(id, had); return had; } // the ones used last stay at the end
   const gun = GUNS[id] || GUNS.m4, m = buildGunModel(gun, defaultBuild(gun.id), { arms: false, low: true }), pistol = gun.cat === 'pistol';
   // hands are fitted with the same fingers the player sees, then frozen
   m.arms = new Arms(m, null, pistol, low ? 0.0078 : 0.0066); const arms = m.arms;
@@ -349,6 +349,14 @@ const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _pole = V(), _q = new TH
 
 // Every figure in the match, so distant ones can switch to lighter shapes and drop their shadow.
 const RIGS = new Set(), _far = V();
+// Between matches: guns nobody carries any more are let go, the longest unused first.
+export function trimGuns(keep) {
+  const used = new Set([...RIGS].map((r) => r.gunId));
+  for (const [id, o] of [...gunCache]) {
+    if (gunCache.size <= keep) return; if (used.has(id)) continue; gunCache.delete(id);
+    for (const part of [o.body, o.mag]) part.traverse((q) => q.geometry?.dispose()); for (const h of Object.values(o.hands)) h.dispose();
+  }
+}
 export function soldierDetail(camera) {
   const zoom = camera.fov / 70;
   for (const r of RIGS) {

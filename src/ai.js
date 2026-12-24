@@ -280,6 +280,8 @@ function nameTag(text) {
   s.renderOrder = 20;
   return s;
 }
+// a soldier leaves the game for good
+function dropBot(game, b) { game.scene.remove(b.mesh); b.rig.dispose(); if (b.tag) { b.tag.material.map.dispose(); b.tag.material.dispose(); } }
 
 class Bot {
   constructor(mgr, name, weaponKey, team) {
@@ -1220,13 +1222,13 @@ export class AIManager {
   }
 
   removeRemote(bot) {
-    this.game.scene.remove(bot.mesh); bot.rig.dispose();
+    dropBot(this.game, bot);
     for (const l of [this.bots, this.allies, this.enemies]) { const i = l.indexOf(bot); if (i >= 0) l.splice(i, 1); }
   }
 
   clear() {
     this.deathSpots = [];
-    for (const b of this.bots) { this.game.scene.remove(b.mesh); b.rig.dispose(); }
+    for (const b of this.bots) dropBot(this.game, b);
     this.bots = [];
     this.enemies = [];
     this.allies = [];

@@ -1,6 +1,6 @@
 // HARDLINE — entry point: renderer, scene, lighting, game loop,
 // match state (menu / playing / paused / game over), scoring, killstreaks.
-import { soldierDetail } from './soldier.js';
+import { soldierDetail, trimGuns } from './soldier.js';
 import { Net } from './net.js';
 import { Account } from './account.js';
 import { Fit } from './fit.js';
@@ -594,7 +594,7 @@ class Game {
     // bots below your skill rank are practice: no XP and no gun kills
     this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
-    this.player.buildBody();
+    this.player.buildBody(); trimGuns(this.isMobileDevice ? 12 : 24);
     this.modes.begin(); this.vehicles.reset(); if (!undead) this.weapons.retune(); this.wild.deal();
     if (this.modeId === 'gungame') this.modes.equipLadder();
     if (this.online) this.net.beginMatch(this.onlineCfg);
