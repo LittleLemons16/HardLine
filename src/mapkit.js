@@ -1514,6 +1514,7 @@ export class MapBuilder {
   }
 
   finish() {
+    for (const f of this.late || []) f();
     const group = this.group;
     shapeProps(this.physics, [this.solids, this.decos]);
     this.finishGround();
