@@ -507,7 +507,9 @@ class Game {
     } catch (e) { console.error(e); this.mapKey = ''; this.abortLaunch(); return; }
     // the room may have closed, or the match may have ended, in the meantime
     const host = this.net.room && this.net.host(); if (net && (!this.online || !this.net.room || (host && !host.isMe && !host.presence.live))) { this.abortLaunch(); return; }
-    this.state = 'menu'; this.startMatch(); await paint(); await paint(); L.hide();
+    // mouse let go with Escape, or another tab opened, while it was loading: do not start fighting without the player
+    const away = document.hidden || (!this.controls.touchMode && this.controls.wasLocked && !this.controls.locked);
+    this.state = 'menu'; this.startMatch(); if (away) this.pause(); await paint(); await paint(); L.hide();
   }
   abortLaunch() { this.state = 'menu'; this.training = false; this.leaveOnline(); this.controls.exitLock(); this.ui.showMenu(); this.loading.hide(); }
 
@@ -797,7 +799,7 @@ class Game {
     bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
     const own = !this.modes.killScores;
-    if (!own) this.teamScore++;
+    if (!own && this.endTimer <= 0) this.teamScore++;
     if (this.online && this.net.coop && !bot.remote) this.net.myK++;
     this.hud.feed(this.myName(), bot.name, info.weapon, info.headshot, 'killer');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
@@ -827,10 +829,10 @@ class Game {
     this.modes.onBotDeath(victim, killer);
     const own = !this.modes.killScores;
     if (killer.team === 'blue') {
-      if (!own) this.teamScore++;
+      if (!own && this.endTimer <= 0) this.teamScore++;
       this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'ally');
     } else {
-      if (!own) this.enemyScore++;
+      if (!own && this.endTimer <= 0) this.enemyScore++;
       this.hud.feed(killer.name, victim.name, how || killer.weapon.name, false, 'enemy');
     }
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
@@ -842,7 +844,7 @@ class Game {
     st.deaths++;
     const byFrag = this.fragKill; this.fragKill = null;
     const env = attacker === 'Barrel' || attacker === 'Mortar' || attacker === 'Gravity';
-    if (!env && this.modes.killScores) this.enemyScore++;
+    if (!env && this.modes.killScores && this.endTimer <= 0) this.enemyScore++;
     const lost = this.streak;
     this.streak = 0;
     this.uavEarned = false;

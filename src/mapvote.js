@@ -18,11 +18,12 @@ export class MapVote {
     const maps = zm ? Object.keys(ZMAPS) : [...shuffle(MAP_ORDER.filter((m) => m !== last)).slice(0, 3), last];
     n.setPresence({ vm: Math.random().toString(36).slice(2, 7) + '|' + maps.join(',') }); this.sync();
   }
+  set(h) { return (isZm(h.presence.gm) ? zmMap(h.presence.gm) : h.presence.map) || ''; }
   sync() {
     const n = this.net, h = n.room && n.host(), raw = h ? String(h.presence.vm || '') : '', [id, list] = raw.split('|');
     if (id && !h.presence.live) { if (id !== this.id) { this.id = id; this.maps = (list || '').split(',').filter((m) => MAP_ORDER.includes(m) || ZMAPS[m]).slice(0, 4); this.ends = performance.now() + TIME * 1000; this.winner = ''; this.full = 0; } return; }
-    if (this.id) { this.id = ''; this.winner = h && !h.presence.live ? (isZm(h.presence.gm) ? zmMap(h.presence.gm) : h.presence.map) || '' : ''; }
-    if (!h || h.presence.live) this.winner = '';
+    if (this.id) { this.id = ''; this.winner = h && !h.presence.live ? this.set(h) : ''; }
+    if (!h || h.presence.live || this.winner !== this.set(h)) this.winner = ''; // also when the host picks something else afterwards
   }
   pick(map) { if (this.active && this.maps.includes(map)) this.net.setPresence({ vt: this.id + '|' + map }); }
   votes(map) { return this.net.roster().filter((p) => p.presence.vt === this.id + '|' + map).map((p) => String(p.presence.n)); }

@@ -517,7 +517,7 @@ export class SoldierRig {
   // Falling after a fatal hit. t: seconds since, dir: +1 forwards, -1 backwards
   die(t, dir) {
     const b = this.bones, P = b[B.pelvis];
-    if (!this.dead) {
+    this.drop ||= 0; if (!this.dead) {
       const w = (o) => ({ p: o.position.clone(), q: o.quaternion.clone() });
       this.dead = { from: b.map(w), gun: w(this.gun), side: Math.random() < 0.5 ? -1 : 1, r: Array.from({ length: 6 }, Math.random) };
       if (this.posed) { this.mag.visible = this.G.magIdle; this.mag.position.copy(this.model.magHome); this.mag.rotation.copy(this.model.magHomeRot); }
@@ -552,7 +552,7 @@ export class SoldierRig {
     set(B.torso, (F ? 0.05 : -0.05) - 0.3 * flex, 0.12 * sd * tip, 0.06 * sd * tip, limp); set(B.chest, -0.22 * flex + (F ? 0.06 : 0.02) * tip, 0.1 * sd * tip, 0, limp); set(B.head, F ? 0.25 : 0.12, sd * (0.4 + r[3] * 0.5) * tip, 0.12 * sd * tip, limp);
     // arms drop from the gun and trail behind the fall
     const M = _m2.compose(P.position, P.quaternion, ONE); for (const i of [B.torso, B.chest]) M.multiply(_m.compose(b[i].position, b[i].quaternion, ONE));
-    const cm = this._cm.copy(M), cq = this._cq.setFromRotationMatrix(M), w = this._w;
+    const cm = (this._cm ||= new THREE.Matrix4()).copy(M), cq = (this._cq ||= new THREE.Quaternion()).setFromRotationMatrix(M), w = (this._w ||= V()); // a player who was already down when you joined has never been posed
     for (const s of [-1, 1]) {
       const h = s < 0 ? this.handL : this.handR, k = s < 0 ? r[4] : r[5], start = (this._ws ||= {})[s] ||= V();
       if (!D['w' + s]) { D['w' + s] = V().copy(h.position).applyQuaternion(D.gun.q).add(D.gun.p); D['q' + s] = D.gun.q.clone().multiply(h.quaternion); }
