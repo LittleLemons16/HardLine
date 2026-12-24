@@ -507,5 +507,13 @@ export const CAMOS = {
   blueblaze: { name: 'Blue Blaze', event: 'Boom Town', pattern: 'flames', colors: ['#060a18', '#0b2f8a', '#1f8cff', '#bff0ff'], metal: 0.4, rough: 0.35, glow: '#0b4fb0' },
   racer: { name: 'Racer', event: 'Fast Lane', pattern: 'checker', colors: ['#d8281e', '#f4f1ea'], metal: 0.35, rough: 0.25 },
   confetti: { name: 'Confetti', event: 'Lucky Dip', pattern: 'splinter', colors: ['#f2f0e8', '#ff5a4a', '#ffd34d', '#3fc4d8', '#8a5cf0', '#58c46a'], metal: 0.1, rough: 0.45 },
-  nightowl: { name: 'Night Owl', event: 'Night Owls', pattern: 'hex', colors: ['#0a1014', '#12343a', '#1f6f74', '#53e0d0'], metal: 0.6, rough: 0.3, glow: '#0c4a4a' }
+  nightowl: { name: 'Night Owl', event: 'Night Owls', pattern: 'hex', colors: ['#0a1014', '#12343a', '#1f6f74', '#53e0d0'], metal: 0.6, rough: 0.3, glow: '#0c4a4a' },
+  // one for each season of Ranked (see ranked.js), and one for reaching the top
+  aurora: { name: 'Aurora', event: 'Ranked: reach Gold in December or June', way: '', pattern: 'marble', colors: ['#061a24', '#0f7f6e', '#5df2b0', '#7a5cff'], metal: 0.55, rough: 0.28, glow: '#0a6a58' },
+  ember: { name: 'Ember', event: 'Ranked: reach Gold in January or July', way: '', pattern: 'splinter', colors: ['#160a08', '#5a1408', '#c93a0c', '#ff9a2e'], metal: 0.4, rough: 0.4, glow: '#8a2606' },
+  jade: { name: 'Jade', event: 'Ranked: reach Gold in February or August', way: '', pattern: 'marble', colors: ['#0b3a2c', '#1f7d5c', '#8fe0b8', '#d7f5e2'], metal: 0.3, rough: 0.18 },
+  stormglass: { name: 'Storm Glass', event: 'Ranked: reach Gold in March or September', way: '', pattern: 'facets', colors: ['#1d2a3a', '#3f5f80', '#8fb7d6', '#dff1ff', '#2b4058'], metal: 0.75, rough: 0.16, grain: 4, glow: '#1c3f5e' },
+  royal: { name: 'Royal', event: 'Ranked: reach Gold in April or October', way: '', pattern: 'scales', colors: ['#3a1466', '#1d0838', '#d8a93a'], metal: 0.7, rough: 0.25 },
+  solar: { name: 'Solar', event: 'Ranked: reach Gold in May or November', way: '', pattern: 'flames', colors: ['#3a1200', '#d86a00', '#ffc21f', '#fff3b8'], metal: 0.5, rough: 0.3, glow: '#a85a00' },
+  frontrunner: { name: 'Front Runner', event: 'Ranked: reach Hardline', way: '', pattern: 'chevron', colors: ['#101114', '#ff5a44', '#101114'], metal: 0.8, rough: 0.2, glow: '#6a1408' }
 };

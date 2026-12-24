@@ -376,6 +376,7 @@ export class SoldierRig {
   }
   dispose() { RIGS.delete(this); this.skeleton.dispose(); }
   setGun(id) {
+    this.gunId = id;
     this.casts = this.shadows;
     const G = this.G = soldierGun(id, this.low), glove = gloveMaterial();
     for (const o of [this.gunBody, this.mag, this.handR, this.handL, this.handM]) o?.removeFromParent();

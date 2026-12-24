@@ -57,6 +57,9 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 - **Wild cards** (`src/wildcards.js`): one silly rule per match, picked alone or voted for in a room.
 - **Daily challenge** (`src/daily.js`): the same map, gun and goal for everyone each day (UTC), with medals and a friends leaderboard.
 - **Last kill replay** (`src/killcam.js`): every match ends with the last kill in slow motion.
+- **Highlights** (`src/highlights.js`): your best run of kills can be watched on the results screen. It is filmed while it plays (MediaRecorder) and the last six clips are kept in IndexedDB, on the Career page.
+- **Ranked** (`src/ranked.js`): 5 vs 5 on a random map and mode, seven tiers, a new season every month (UTC) with its own camo, and a leaderboard read from the players' public cards.
+- **Community maps** (`src/mapfeed.js`): published maps are `names/map:<code>` pages with a `pub` time; a like is its own page, `names/like:<code>:<uid>`.
 - **Zombies bosses** (`src/zm_boss.js`): one of three every seventh round, each with its own attack, a moving core and a prize gun.
 - **Candlewick** (`src/maps_fair.js`, `src/zm_fair.js`): the third Zombies map, a fairground with a carousel trap, its own secret (the organ tune, the hungry carousel, five candles) and The Ringmaster.
 - **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).

@@ -11,6 +11,7 @@ import { renderClan, tagged } from './clan.js';
 import { mapPic, myMaps, idOf } from './custommap.js';
 import { Maker } from './maker.js';
 import { renderEvent, eventLine, eventNow } from './event.js';
+import { renderRanked, fetchBoard, rankLine, rankResult, emblem, rankRecord } from './ranked.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
@@ -133,7 +134,7 @@ export class UI {
 
     // title
     on('ts-single', () => this.showMenu('play'));
-    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
+    on('ts-daily', () => this.showMenu('daily')); on('play-daily', () => this.setTab('daily')); on('ts-event', () => this.showMenu('event')); on('ts-ranked', () => this.showMenu('ranked')); on('play-ranked', () => this.setTab('ranked')); on('play-event', () => this.setTab('event')); for (const b of $('soc-seg').children) b.addEventListener('click', () => { this.click(); this.socTab = b.dataset.v; this.renderSocial(); if (b.dataset.v === 'clan') this.game.clan.fetch(); });
     on('ts-train', () => this.game.startTraining());
     for (const id of ['ts-range', 'lo-range']) on(id, () => this.game.startTraining('range'));
     on('btn-guns', () => this.gunsmith.open(0));
@@ -639,7 +640,8 @@ export class UI {
     if (t === 'lobby') this.openLobby(auto);
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
     if (t === 'maker') this.maker.render($('tab-maker'));
-    if (t === 'event') renderEvent(this, $('tab-event'));
+    if (t === 'event') renderEvent(this, $('tab-event')); if (t === 'ranked') { renderRanked(this, $('tab-ranked')); fetchBoard(this.game); }
+    if (t === 'play') { const [n, d] = rankLine(this.game.profile.data); $('play-ranked').innerHTML = `${emblem(rankRecord(this.game.profile.data).p, 40)}<b>${n}</b><span>${d}</span><i>›</i>`; }
     if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `<b>${n}</b><span>${d}</span><i>›</i>`; $('play-event').classList.toggle('off', !eventNow().live); }
     if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
     if (t === 'career') { this.pzAsk = false; renderCareer(this, $('tab-career')); }
@@ -1036,6 +1038,7 @@ export class UI {
     const up = r.levelAfter > r.levelBefore, from = !up && r.xpBefore.need ? r.xpBefore.into / r.xpBefore.need : 0, to = lv.need ? lv.into / lv.need : 1, gained = r.bonus + Math.max(0, r.killXp);
     $('go-level').innerHTML = `<div class="gl-num">${lv.level}</div><div class="gl-mid"><div class="gl-line"><b>${up ? `Level up! ${r.levelBefore} to ${r.levelAfter}` : `Level ${lv.level}`}</b><span>${r.practice ? 'No XP: practice match' : `+${gained.toLocaleString()} XP`}</span></div>
       <div class="gl-bar"><i style="width:${from * 100}%"></i></div><small>${lv.need ? `${(lv.need - lv.into).toLocaleString()} XP to level ${lv.level + 1}` : 'Highest level reached'}</small></div>`;
+    $('go-rank').innerHTML = rankResult(g.rankMove);
     setTimeout(() => { const bar = $('go-level').querySelector('.gl-bar i'); if (bar) bar.style.width = to * 100 + '%'; }, 350);
 
     const rows = [['Kills', st.kills], [g.zmResult ? 'Downs' : 'Deaths', st.deaths], ['K/D', (st.kills / Math.max(1, st.deaths)).toFixed(2)], ['Accuracy', (st.shots ? Math.round((st.hits / st.shots) * 100) : 0) + '%'], ['Headshots', st.headshots], ['Best streak', st.bestStreak]];

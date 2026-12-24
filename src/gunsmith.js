@@ -191,7 +191,7 @@ export class Gunsmith {
     return `<span class="lock">🔒 ${this.killsLeft(need)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`;
   }
 
-  camoLeft(id) { if (CAMOS[id].event) return `Weekend event: ${CAMOS[id].event}`; const [have, need, what] = this.game.profile.camoNeed(id, this.build.id); return `${Math.min(have, need)} / ${need} ${what}`; }
+  camoLeft(id) { if (CAMOS[id].event) return (CAMOS[id].way ?? 'Weekend event: ') + CAMOS[id].event; const [have, need, what] = this.game.profile.camoNeed(id, this.build.id); return `${Math.min(have, need)} / ${need} ${what}`; }
   camoTag(id) { if (CAMOS[id].event) return `<span class="lock">🔒 ${this.camoLeft(id)}</span>`; const [have, need] = this.game.profile.camoNeed(id, this.build.id); return `<span class="lock">🔒 ${this.camoLeft(id)}<div class="xp"><i style="width:${Math.min(100, (have / need) * 100)}%"></i></div></span>`; }
 
   renderOptions() {

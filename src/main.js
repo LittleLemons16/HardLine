@@ -30,6 +30,8 @@ import { GUNS, defaultBuild, sanitizeBuild } from './weapondata.js';
 import { AIManager, DIFFICULTY } from './ai.js';
 import { UI } from './ui.js';
 import { KillCam } from './killcam.js';
+import { Highlights } from './highlights.js';
+import { rankedSetup, begin as beginRanked, settle as settleRanked, isOpen as rankedOpen, rankOf, rankRecord } from './ranked.js';
 import { WILD, WildCard, luckyCard } from './wildcards.js';
 import { Clan } from './clan.js';
 import { registerAll, unpack, isCustom } from './custommap.js';
@@ -197,7 +199,7 @@ class Game {
     this.gear = new Gear(this);
     this.breakables = new Breakables(this);
     this.loading = new Loading(); this.announcer = new Announcer(this); this.spectator = new Spectator(this);
-    this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.quickChat = new QuickChat(this);
+    this.modes = new ModeSystem(this); this.killcam = new KillCam(this); this.highlights = new Highlights(this); this.quickChat = new QuickChat(this);
     this.audio.blocked = (p) => { const L = this.audio.listener, a = this._fa ||= new THREE.Vector3(), b = this._fb ||= new THREE.Vector3(); return !this.physics.lineOfSight(a.set(L.x, L.y, L.z), b.set(p.x, p.y + 1, p.z)); };
     this.limit = 30;
     this.online = false;
@@ -205,7 +207,7 @@ class Game {
     this.loadMap(this.settings.map);
     this.pad = new Gamepads(this); this.controls = new Controls(this);
     this.ui = new UI(this);
-    this.account = new Account(this);
+    this.account = new Account(this); if (rankedOpen()) this.leftRanked();
     this.account.onChange = () => this.ui.renderSocial();
     this.account.onInvite = (i) => this.ui.showInvite(i);
     this.account.loading = this.account.init();
@@ -509,7 +511,7 @@ class Game {
   }
   // Starts a match, with a loading screen while its map is built.
   async launch() {
-    if (this.state === 'loading') return; if (this.special && this.special.event && eventNow().live) this.special = eventSetup(this);
+    if (this.state === 'loading') return; if (this.special && this.special.event && eventNow().live) this.special = eventSetup(this); if (this.special && this.special.ranked) this.special = rankedSetup(this);
     this.audio.init(); const id = this.nextMap(), net = this.online; if (this.hasMap(id)) { this.startMatch(); return; }
     this.state = 'loading'; this.ui.hideAll();
     // these two only work right after a click
@@ -551,7 +553,7 @@ class Game {
     this.respawnTimer = 0;
     this.endTimer = 0;
     this.time = 0;
-    this.effects.clear(); this.killcam.reset(); this.killcam.drop();
+    this.highlights.drop(); this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
     const undead = this.online ? isZm(this.onlineCfg.gm) : !this.training && !this.daily && s.mode === 'zombies'; this.zmResult = this.dailyResult = null;
     const site = undead ? this.nextMap() : '';
@@ -577,9 +579,10 @@ class Game {
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else if (this.daily) this.ai.setup(5, 0, 'regular');
     else if (this.training) this.ai.setup(this.modeId === 'range' ? 8 : 3, 0, 'recruit');
-    else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty);
+    else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty, s.allies);
+    this.ranked = !this.online && !!s.ranked; if (this.ranked) beginRanked();
     // bots below your skill rank are practice: no XP and no gun kills
-    this.botLevel = undead || this.training || this.daily ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
+    this.botLevel = undead || this.training || this.daily || this.ranked ? '' : this.online ? (this.onlineCfg.bots ? this.onlineCfg.bd : '') : s.difficulty;
     this.noXp = !!this.botLevel && tooEasy(this.skill, this.botLevel);
     this.player.buildBody();
     this.modes.begin(); if (!undead) this.weapons.retune(); this.wild.deal();
@@ -598,6 +601,7 @@ class Game {
     if (this.training) this.hud.show(true);
     else if (this.daily) this.hud.notify('DAILY CHALLENGE', lineOf(dailyPlan()), 5);
     else if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
+    else if (this.ranked) this.hud.notify(`RANKED: ${rankOf(rankRecord(this.profile.data).p).toUpperCase()}`, `${MODES[this.modeId].name} on ${this.map.name}. ${MODES[this.modeId].desc}`, 4);
     else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.wild.on && !this.daily) this.hud.notify(`WILD CARD: ${this.wild.card.name.toUpperCase()}`, this.wild.card.desc, 3.4, 'streak');
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
@@ -615,6 +619,9 @@ class Game {
     try { for (const [k, text] of this.mapSteps(id)) { L.set(k, text); await paint(); } this.state = 'menu'; this.updateMenuCamera(0); this.render(); } catch (e) { console.error(e); this.mapKey = ''; this.loadMap('dock'); ok = false; }
     this.state = 'menu'; L.hide(); return ok;
   }
+  startRanked() { this.training = this.daily = false; this.special = rankedSetup(this); this.launch(); }
+  // a ranked match you walk away from is lost
+  leftRanked() { const m = rankedOpen() ? settleRanked(this, false, false) : null; this.ranked = false; return m; }
   startEvent() { if (!eventNow().live) return; this.training = this.daily = false; this.special = eventSetup(this); if (tooEasy(this.skill, this.settings.difficulty)) this.special.difficulty = SKILLS[this.skill.rank]; this.launch(); }
 
   // Begin a match inside the current online room.
@@ -685,7 +692,8 @@ class Game {
 
   quitToMenu() {
     if (this.modeId === 'zombies' && this.modes.obj && this.modes.obj.round > 1 && this.state !== 'gameover' && this.state !== 'menu') { const o = this.modes.obj, d = this.profile.data; d.zmBest = Math.max(d.zmBest || 0, o.ownRounds(o.round - 1)); this.profile.save(); } // a run you leave still counts for your best
-    this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
+    if (this.ranked && this.state !== 'gameover') this.leftRanked(); this.ranked = false;
+    this.state = 'menu'; this.daily = false; this.special = null; this.finale = null; this.highlights.drop(); this.killcam.stopFinal(); this.killcam.reset(); this.wild.set('none'); this.spectator.reset(); this.announcer.quiet(); this.audio.setRain(false);
     this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); }
     this.ai.clear();
@@ -729,7 +737,7 @@ class Game {
     const st = this.stats;
     const zm = this.zmResult, day = this.dailyResult, bonus = day ? 400 + st.kills * 10 + day.xp : zm ? Math.min(12000, 200 + zm.own * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
-    this.awardXp(bonus);
+    this.awardXp(bonus); this.rankMove = this.ranked ? settleRanked(this, win, this.teamScore === this.enemyScore, st) : null;
     if (!practice && !zm && !day) this.profile.recordMatch(win, st.kills, st.headshots, st);
     this.challenges.note('match'); if (win && !zm && !day) this.challenges.note('win');
     const rankMove = this.botLevel ? addMatch(this.skill, this.botLevel, st, win) : '';
@@ -739,7 +747,7 @@ class Game {
     this.account.saveNow(); if (this.clan.tag && !day) this.account.publishPlayer(); if (day) { this.account.publishPlayer(); this.account.loadProfiles(); }
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
     this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
-    this.ui.showGameOver(win, reason);
+    this.highlights.take(); this.ui.showGameOver(win, reason); this.highlights.show();
   }
 
   // Everyone in the match, best first.
@@ -838,7 +846,7 @@ class Game {
     if (this.perkOn('scavenger')) this.weapons.addReserve(0.5);
     if (this.perkOn('rush')) this.player.rushT = 4;
     if (this.perkOn('adrenaline')) this.player.health = Math.min(100, this.player.health + 35);
-    eventKill(this); this.modes.onPlayerKill(); this.modes.obj?.onScore?.(info); this.wild.deal(); this.killcam.mark('me', bot, info.weapon, info.headshot);
+    eventKill(this); this.modes.onPlayerKill(); this.modes.obj?.onScore?.(info); this.wild.deal(); this.killcam.mark('me', bot, info.weapon, info.headshot, info.distance || 0);
     bot.deaths = (bot.deaths || 0) + 1;
     this.modes.onBotDeath(bot, 'player');
     const own = !this.modes.killScores;
@@ -1029,9 +1037,10 @@ class Game {
     if (this.state === 'playing') this.updatePlaying(dt);
     // a match with other people does not stop because one of them opened the menu
     else if (this.state === 'paused' && this.online) { this.controls.resetAll(); this.updatePlaying(dt); }
+    else if (this.highlights.on) this.highlights.update(dt);
     else if (this.state === 'menu' || this.state === 'gameover') this.updateMenuCamera(dt);
     // the gunsmith has its own preview renderer; skip the arena behind it
-    if (!(this.ui && this.ui.gunsmith.isOpen)) this.render();
+    if (!(this.ui && this.ui.gunsmith.isOpen)) this.render(); if (this.highlights.on) this.highlights.drawn();
   }
 
   updateMenuCamera(dt) {

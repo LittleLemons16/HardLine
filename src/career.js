@@ -2,6 +2,7 @@
 import { GUNS } from './weapondata.js';
 import { plan, record, board, msLeft, MEDALS, MEDAL_XP } from './daily.js';
 import { WILD } from './wildcards.js';
+import { renderClips } from './highlights.js';
 import { MAP_NAMES } from './mapinfo.js';
 import { MAX_LEVEL, MAX_PRESTIGE, rankName, prestigeBadge, favouriteGun, kdOf } from './progression.js';
 
@@ -23,7 +24,7 @@ export function renderCareer(ui, el) {
     <div class="panel"><h2>Your numbers</h2><div class="cr-rings">${ring(kd / 3, d.kdKills ? kd.toFixed(2) : '0', 'K/D')}${ring(pct(d.hits, d.shots) / 100, pct(d.hits, d.shots) + '%', 'Accuracy', 'blue')}${ring(pct(d.headshots, d.kills) / 100, pct(d.headshots, d.kills) + '%', 'Headshots', 'red')}${ring(pct(d.wins, d.matches) / 100, pct(d.wins, d.matches) + '%', 'Wins', 'green')}</div>
       <div class="stat-grid tiles">${s('Kills', num(d.kills))}${s('Deaths', num(d.deaths))}${s('Best streak', num(d.bestStreak))}${s('Matches', num(d.matches))}</div>
       <div class="cr-zm"><img src="./maps/ravenmoor.jpg" alt=""><div><b>Zombies</b>${d.zmBest ? `<span>Best round <strong>${num(d.zmBest)}</strong></span><span>Dropped <strong>${num(d.zmKills)}</strong></span>` : '<span>Survive a night at Ravenmoor and your best round shows here.</span>'}</div></div>
-      <h3>Favourite guns</h3>${guns.length ? guns.map(([id, n], i) => `<div class="cg-row"><i>${i + 1}</i><b>${GUNS[id].name}</b><div class="xp"><i style="width:${(n / top) * 100}%"></i></div><span>${num(n)}</span></div>`).join('') : '<p class="hint">Play a match and your guns show up here.</p>'}</div></div>`;
+      <h3>Favourite guns</h3>${guns.length ? guns.map(([id, n], i) => `<div class="cg-row"><i>${i + 1}</i><b>${GUNS[id].name}</b><div class="xp"><i style="width:${(n / top) * 100}%"></i></div><span>${num(n)}</span></div>`).join('') : '<p class="hint">Play a match and your guns show up here.</p>'}</div></div><div class="panel" id="cr-clips"></div>`; renderClips(ui, el.querySelector('#cr-clips'));
   const b = el.querySelector('#pz-go'); if (b) b.addEventListener('click', () => { ui.click(); if (!ui.pzAsk) { ui.pzAsk = true; renderCareer(ui, el); setTimeout(() => { if (ui.pzAsk) { ui.pzAsk = false; renderCareer(ui, el); } }, 6000); return; } ui.pzAsk = false; if (pr.goPrestige()) { g.audio.init(); g.audio.power(); if (g.account) g.account.saveNow(); ui.refresh?.(); ui.updateChip(); renderCareer(ui, el); } });
 }
 

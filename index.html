@@ -142,6 +142,7 @@
         <div class="ts-logo">HARDLINE</div>
         <nav class="ts-buttons">
           <button id="ts-single" class="ts-btn"><b>Single Player</b><span>Play against bots</span></button>
+          <button id="ts-ranked" class="ts-btn"><b>Ranked</b><span>Climb from Bronze to Hardline</span></button>
           <div class="ts-pair"><button id="ts-daily" class="ts-btn"><b>Daily Challenge</b><span>Beat your friends today</span></button><button id="ts-event" class="ts-btn gone"><b>Weekend Event</b></button></div>
           <div class="ts-pair"><button id="ts-train" class="ts-btn"><b>Training <i id="ts-new" class="badge hidden">Start here</i></b></button><button id="ts-range" class="ts-btn"><b>Shooting Range</b></button></div>
           <button id="ts-multi" class="ts-btn"><b>Multiplayer</b><span>Play online with friends</span></button>
@@ -178,7 +179,7 @@
       </header>
       <main class="mbody">
         <section class="tabpane" id="tab-play">
-          <div class="play-top"><button id="play-daily" class="play-daily"></button><button id="play-event" class="play-daily"></button></div>
+          <div class="play-top"><button id="play-ranked" class="play-daily"></button><button id="play-daily" class="play-daily"></button><button id="play-event" class="play-daily"></button></div>
           <div class="cols wide-left">
             <div class="panel">
               <h2>Map</h2>
@@ -288,6 +289,7 @@
         </section>
 
         <section class="tabpane hidden" id="tab-daily"></section>
+        <section class="tabpane hidden" id="tab-ranked"></section>
         <section class="tabpane hidden" id="tab-event"></section>
         <section class="tabpane hidden" id="tab-maker"></section>
         <section class="tabpane hidden" id="tab-career"></section>
@@ -492,7 +494,7 @@
           <div id="go-score"></div>
         </header>
         <div class="go-cols">
-          <section class="go-you"><div id="go-level"></div><div id="go-stats"></div><div id="go-xp"></div></section>
+          <section class="go-you"><div id="go-level"></div><div id="go-rank"></div><div id="go-reel" class="gone"></div><div id="go-stats"></div><div id="go-xp"></div></section>
           <section id="go-board"></section>
         </div>
         <section id="go-vote" class="vote gone"></section>

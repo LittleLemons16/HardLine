@@ -1169,12 +1169,12 @@ export class AIManager {
     this.nav = new NavGrid(this.game.physics, this.game.map.bounds, this.game.map.navCell);
   }
 
-  setup(enemyCount, allyCount, difficulty) {
+  setup(enemyCount, allyCount, difficulty, allies = difficulty) {
     this.clear();
     this.diff = DIFFICULTY[difficulty] || DIFFICULTY.regular;
     for (let i = 0; i < allyCount; i++) {
       const bot = new Bot(this, ALLY_NAMES[i % ALLY_NAMES.length], this.forceKey || pickBotWeapon(), 'blue');
-      bot.skill = skillFor(difficulty);
+      bot.skill = skillFor(allies);
       this.bots.push(bot);
       this.allies.push(bot);
     }

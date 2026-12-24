@@ -8,7 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, doc as fsDoc, getDoc, setDoc, updateDoc, deleteDoc,
-  collection as fsCollection, query as fsQuery, where as fsWhere, limit as fsLimit, getDocs, onSnapshot
+  collection as fsCollection, query as fsQuery, where as fsWhere, limit as fsLimit, orderBy as fsOrderBy, getDocs, onSnapshot
 } from 'firebase/firestore';
 import {
   getDatabase, ref, set, update, remove, push, get, onValue, onChildAdded, onDisconnect,
@@ -24,6 +24,7 @@ function makeQuery(col, cons) {
   const wrap = (s) => s.docs.map((d) => ({ id: d.id, data: () => d.data() }));
   return {
     where: (f, op, v) => makeQuery(col, [...cons, fsWhere(f, op, v)]),
+    orderBy: (f, dir) => makeQuery(col, [...cons, fsOrderBy(f, dir)]),
     limit: (n) => makeQuery(col, [...cons, fsLimit(n)]),
     get: async () => ({ docs: wrap(await getDocs(fsQuery(col, ...cons))) }),
     onSnapshot: (cb) => onSnapshot(fsQuery(col, ...cons), (s) => cb({ docs: wrap(s) }))
