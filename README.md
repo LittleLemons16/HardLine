@@ -1,7 +1,7 @@
 # HARDLINE — Tactical Arena
 
 A browser FPS built with Three.js, custom AABB/raycast physics and procedural Web Audio.
-It uses no external assets: every mesh, texture and sound is generated at runtime.
+Every mesh, texture and sound effect is generated at runtime. The only recorded sound is the match announcer (`public/announcer.mp3`), made with a text-to-speech tool.
 
 ## Run
 
