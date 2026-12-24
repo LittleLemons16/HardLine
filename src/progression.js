@@ -210,6 +210,7 @@ export class Profile {
   // Guns, maps and perks unlock by level; a gun's attachments and camos by kills with that gun.
   isUnlocked(kind, id, slot, gunId) {
     if (kind === 'camo' && CAMOS[id] && CAMOS[id].event) return !!(this.data.evc && this.data.evc.includes(id));
+    if (kind === 'map' && id.startsWith('u-')) return true; // built by a player
     if (this.all) return true;
     if (kind === 'att' && GUNS[gunId] && slotDefault(GUNS[gunId], slot) === id) return true;
     if (kind === 'camo' && (id === 'gold' || id === 'diamond')) return this.camoNeed(id, gunId)[0] >= this.camoNeed(id, gunId)[1];

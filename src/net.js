@@ -6,6 +6,7 @@ import { GUNS } from './weapondata.js';
 import { isZm } from './mapinfo.js';
 import { WILD, wildFor } from './wildcards.js';
 import { tagged } from './clan.js';
+import { packed, unpack, isCustom } from './custommap.js';
 
 const SEND_HZ = 12;
 const TOPICS = ['start', 'hit', 'kill'];
@@ -137,7 +138,7 @@ export class Net {
     try { this.room.on('chat', (d) => this.onChat(d)); } catch (e) { this.chatOff = true; } // chat is optional
     const s = this.game.settings;
     this.mine = { n: this.name, t: 0, host: host ? 1 : 0, live: 0, a: 0, rdy: 0, ct: this.game.clan.tag, lv: this.game.profile.level, sk: this.game.skill.rank };
-    if (host) { this.mine.map = s.map; this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
+    if (host) { this.mine.map = s.map; this.mine.md = packed(s.map); this.mine.limit = s.scoreLimit; this.mine.bots = 0; this.mine.bd = s.difficulty; }
     this.room.presence(this.mine);
     if (this.game.account) this.game.account.setRoom(this.code);
     this.onPeers(this.room.peers());
@@ -156,14 +157,15 @@ export class Net {
     if (this.onChange) this.onChange();
   }
 
-  setPresence(p) { Object.assign(this.mine, p); if (this.room) this.room.presence(p); }
+  // a map somebody built travels with the host, so everyone in the room can build it too
+  setPresence(p) { if (p.map) p = { ...p, md: packed(p.map) }; Object.assign(this.mine, p); if (this.room) this.room.presence(p); }
 
   me() { return this.peers.find((p) => p.isMe); }
   host() { return this.peers.find((p) => p.presence && p.presence.host); }
   roster() { return this.peers.filter((p) => p.presence && p.presence.n); }
 
   onPeers(list) {
-    this.peers = Array.from(list); this.vote.sync();
+    this.peers = Array.from(list); { const h = this.host(); if (h && isCustom(h.presence.map) && h.presence.md) unpack(h.presence.md); } this.vote.sync();
     const me = this.me();
     if (me) this.myId = me.peer;
     if (me && !this.inMatch && this.botsOn && this.sideOf(me) !== 0) { this.mine.t = 0; this.room.presence({ t: 0 }); }
@@ -194,6 +196,9 @@ export class Net {
       const c = this.hostCfg || {}, s = this.game.settings; this.isHost = true; this.setPresence({ host: 1, rdy: 0, live: this.inMatch ? 1 : 0, map: c.map || s.map, limit: +c.limit || s.scoreLimit, bots: c.bots | 0, bd: c.bd || s.difficulty, tod: c.tod || 'map', wx: c.wx || 'map', gm: c.gm || '', wc: c.wc || 'none' }); this.onPeers(this.room.peers());
     }, 2500);
   }
+
+  // the host is on a map this game could not get
+  refused() { this.lobbyOpen = false; this.pushChat('Hardline', 'Could not load the map this room is playing on. Try joining again.', false); if (this.onChange) this.onChange(); }
 
   joinLive() {
     const p = this.host().presence;

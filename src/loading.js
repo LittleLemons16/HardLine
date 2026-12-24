@@ -1,5 +1,6 @@
 // The screen shown while a map is being put together: a picture of it, how far along it is, and a tip.
 import { MAPS } from './maps.js';
+import { mapPic } from './custommap.js';
 
 const TIPS = [
   'Reloading takes a moment. Switching to your pistol is quicker.', 'Fire in short bursts. Long sprays climb away from your target.', 'Crouching or lying down makes your gun kick less.',
@@ -16,8 +17,8 @@ export const paint = () => new Promise((ok) => { let done = false; const go = ()
 export class Loading {
   constructor() { this.el = $('loading'); this.bar = this.el.querySelector('.ld-bar i'); this.n = (Math.random() * TIPS.length) | 0; }
   show(id, mode) {
-    clearTimeout(this.gone); this.n = (this.n + 1) % TIPS.length; this.el.style.backgroundImage = `url(maps/${PIC[id] || id}.jpg)`;
-    $('ld-map').textContent = MAPS[id].name; $('ld-mode').textContent = mode; $('ld-tip').textContent = TIPS[this.n]; this.set(0.04, 'Getting ready'); this.el.classList.remove('hidden', 'out');
+    clearTimeout(this.gone); this.n = (this.n + 1) % TIPS.length; this.el.style.backgroundImage = `url(${mapPic(PIC[id] || id)})`;
+    $('ld-map').textContent = MAPS[id].name; $('loading').classList.toggle('own', !!MAPS[id].own); $('ld-mode').textContent = mode; $('ld-tip').textContent = TIPS[this.n]; this.set(0.04, 'Getting ready'); this.el.classList.remove('hidden', 'out');
   }
   set(k, text) { this.k = k; this.bar.style.transform = `scaleX(${k})`; $('ld-step').textContent = text; this.el.setAttribute('aria-valuenow', Math.round(k * 100)); }
   hide() { this.el.classList.add('out'); this.gone = setTimeout(() => this.el.classList.add('hidden'), 260); }

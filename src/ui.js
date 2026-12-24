@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS } from './main.js';
 import { renderCareer, renderBoard, renderDaily, dailyRows } from './career.js';
 import { WILD, wildFor } from './wildcards.js';
 import { renderClan, tagged } from './clan.js';
+import { mapPic, myMaps, idOf } from './custommap.js';
+import { Maker } from './maker.js';
 import { renderEvent, eventLine, eventNow } from './event.js';
 import { plan as dailyPlan, board as dailyBoard, lineOf, MEDALS } from './daily.js';
 import { TIMES, SKIES, lookOf, lookName } from './weather.js';
@@ -34,7 +36,7 @@ function setHTML(el, html) {
   el.innerHTML = html;
   return true;
 }
-const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(maps/${id}.jpg)"><span><b>${MAPS[id].name}</b><small>${note}</small></span></button>`;
+const mapCard = (id, cls = '', note = '') => `<button class="map-card ${cls}" data-val="${id}" style="background-image:url(${mapPic(id)})"><span><b>${esc(MAPS[id].name)}</b><small>${note}</small></span></button>`;
 
 // What the score in a mode is made of, and how much of it wins.
 const goals = (modes, id) => (id === 'gungame' ? [] : [...new Set((MODES[id].limits || MODES[id].aims ? [20, 30, 50] : [10, 20, 30, 50]))].map((n) => [n, goalText(modes, id, n)]));
@@ -181,11 +183,13 @@ export class UI {
       if (b) { this.click(); this.friendAction(b.dataset.act, b.dataset.id); }
     });
 
+    this.maker = new Maker(this.game);
     this.renderProgress();
     this.setupOnline();
     this.setupSocial();
     this.setupWelcome();
     this.checkRoomLink();
+    setTimeout(() => this.maker.fromLink(), 700);
   }
 
   click() { this.game.audio.init(); this.game.audio.uiClick(); }
@@ -361,8 +365,9 @@ export class UI {
   }
 
   // ---------------- single player setup ----------------
+  ownMaps() { return myMaps(this.game.profile.data).map(idOf).filter((id) => MAPS[id]); }
   buildMatchOptions() {
-    const g = this.game, s = g.settings;
+    const g = this.game, s = g.settings; if (!MAPS[s.map] || (MAPS[s.map].own && !this.ownMaps().includes(s.map))) s.map = 'dock';
     const pick = (key, num) => (v) => { s[key] = num ? +v : v; g.saveSettings(); summary(); };
     const summary = () => {
       const m = MODES[s.mode] || MODES.tdm; this.aloneMode(!!m.alone); if (m.alone) { this.zombieOptions(m, pick); return; }
@@ -371,7 +376,7 @@ export class UI {
       $('mode-desc').textContent = m.desc; const cards = [...wildFor(s.mode).map((id) => [id, id === 'none' ? 'Off' : WILD[id].name]), ['luck', 'Surprise me']], wild = cards.some(([id]) => id === s.wild) ? s.wild : 'none';
       this.seg($('opt-wild'), cards, wild, pick('wild')); $('wild-note').textContent = wild === 'luck' ? 'A different silly rule every match.' : wild === 'none' ? 'Add one silly rule to the match.' : WILD[wild].desc;
       $('team-size-label').textContent = n > 1 ? `you and ${n - 1} bot${n > 2 ? 's' : ''} against ${n}` : 'you against 1';
-      $('play-sum').innerHTML = `<b>${MAPS[s.map].name}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${wild === 'none' ? '' : ` · <em class="wc">${wild === 'luck' ? 'Surprise card' : WILD[wild].name}</em>`}${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
+      $('play-sum').innerHTML = `<b>${esc(MAPS[s.map].name)}</b> · ${m.name} · ${n}v${n} · ${DIFFICULTY[s.difficulty].label} bots${wild === 'none' ? '' : ` · <em class="wc">${wild === 'luck' ? 'Surprise card' : WILD[wild].name}</em>`}${lookName(lookOf(s.time, s.sky)) ? ' · ' + lookName(lookOf(s.time, s.sky)) : ''}${tooEasy(g.skill, s.difficulty) ? ' · <em>no XP</em>' : ''}`;
       this.diffNote($('diff-note'), s.difficulty);
       this.seg($('opt-time'), TIMES, s.time, pick('time')); this.seg($('opt-sky'), SKIES, s.sky, pick('sky'));
       const sizes = sizesFor(s.map);
@@ -384,7 +389,8 @@ export class UI {
     setHTML($('opt-map'), MAP_ORDER.map((id) => {
       const locked = !g.profile.isUnlocked('map', id);
       return mapCard(id, locked ? 'locked' : '', locked ? '🔒 Level ' + unlockLevel('map', id) : MAPS[id].desc);
-    }).join(''));
+    }).join('') + this.ownMaps().map((id) => mapCard(id, 'own', 'Your map')).join('') + '<button class="map-card make" data-maker="1"><span><b>Map maker</b><small>Build your own</small></span></button>');
+    $('opt-map').querySelector('[data-maker]').onclick = () => { this.click(); this.setTab('maker'); };
     this.choices($('opt-map'), s.map, pick('map'));
     summary();
   }
@@ -632,6 +638,7 @@ export class UI {
     if (t === 'settings') this.renderSettings($('menu-settings'));
     if (t === 'lobby') this.openLobby(auto);
     if (t === 'daily') { renderDaily(this, $('tab-daily')); if (this.game.account) this.game.account.loadProfiles(); }
+    if (t === 'maker') this.maker.render($('tab-maker'));
     if (t === 'event') renderEvent(this, $('tab-event'));
     if (t === 'play') { const [n, d] = eventLine(); $('play-event').innerHTML = `<b>${n}</b><span>${d}</span><i>›</i>`; $('play-event').classList.toggle('off', !eventNow().live); }
     if (t === 'play') $('play-daily').innerHTML = `<b>Daily challenge</b><span>${lineOf(dailyPlan())}</span><i>›</i>`;
@@ -917,7 +924,7 @@ export class UI {
       setHTML($('on-zmap'), Object.keys(ZMAPS).map((id) => mapCard(id, '', ZNOTES[id])).join('')); this.choices($('on-zmap'), zmId, (v) => set({ gm: ZMAPS[v] }));
       $('on-zm').classList.toggle('gone', !zm); $('on-vs').classList.toggle('gone', zm); $('on-bots-box').classList.toggle('gone', kind !== 'co');
       this.seg($('on-time'), TIMES, tod, (v) => set({ tod: v })); this.seg($('on-sky'), SKIES, wx, (v) => set({ wx: v }));
-      setHTML($('on-map'), MAP_ORDER.map((id) => mapCard(id)).join(''));
+      setHTML($('on-map'), [...new Set([...MAP_ORDER, ...this.ownMaps(), map])].map((id) => mapCard(id)).join(''));
       this.choices($('on-map'), map, (v) => set({ map: v }));
       const aims = goals(this.game.modes, gm); $('on-limit-box').classList.toggle('gone', !aims.length); $('on-limit-box').firstElementChild.textContent = MODES[gm].aims ? 'Match length' : 'First team to'; this.seg($('on-limit'), aims, aims.some(([n]) => n === limit) ? limit : 20, (v) => set({ limit: +v }));
       this.seg($('on-bots'), [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], bots, (v) => set({ bots: +v }));
@@ -925,7 +932,7 @@ export class UI {
       this.diffNote($('on-diff-note'), bd);
       $('on-bdiff-box').classList.toggle('hidden', !bots);
     } else {
-      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(maps/${map}.jpg)"><span><b>${MAPS[map].name}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
+      setHTML($('on-cfg-view'), zm ? `<div class="map-card" style="background-image:url(maps/${zmId}.jpg)"><span><b>${MAPS[zmId].name}</b></span></div><div><p><b>Zombies</b></p><p>All of you against the horde. Friends can join while you play.</p></div>` : `<div class="map-card" style="background-image:url(${mapPic(map)})"><span><b>${esc(MAPS[map].name)}</b></span></div><div>${bots ? '' : `<p><b>${MODES[gm].name}</b></p><p>${MODES[gm].desc}</p>`}${gm === 'gungame' ? '' : `<p>${MODES[gm].aims ? 'Match length:' : 'First team to'} <b>${goalText(this.game.modes, gm, limit)}</b></p>`}${look ? `<p>${look}</p>` : ''}<p>${bots ? `All of you against <b>${bots}</b> ${DIFFICULTY[bd].label} bots` : 'Players only, no bots'}</p></div>`);
     }
 
     // bottom bar
@@ -990,7 +997,7 @@ export class UI {
     this.onEnter('cs-name', save);
     this.on('cs-skip', () => { store.set('hardline-cs-skip', '1'); close(); });
 
-    if (this.linkCode()) return; // came from a friend's link: straight to the lobby
+    if (this.linkCode() || /[?&]map=/.test(location.search)) return; // came from a friend's link: straight to the lobby
     setTimeout(async () => {
       const acc = this.game.account;
       if (acc.hasName) return;

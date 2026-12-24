@@ -1,6 +1,6 @@
 // After an online match everyone in the room picks the next map. The host's game offers the maps, counts the votes and sets the winner.
 // host presence: vm = "id|mapA,mapB,…"; everyone's presence: vt = "id|map".
-import { MAP_ORDER } from './maps.js';
+import { MAPS, MAP_ORDER } from './maps.js';
 import { ZMAPS, isZm, zmMap } from './mapinfo.js';
 
 const TIME = 20, shuffle = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; };
@@ -21,7 +21,7 @@ export class MapVote {
   set(h) { return (isZm(h.presence.gm) ? zmMap(h.presence.gm) : h.presence.map) || ''; }
   sync() {
     const n = this.net, h = n.room && n.host(), raw = h ? String(h.presence.vm || '') : '', [id, list] = raw.split('|');
-    if (id && !h.presence.live) { if (id !== this.id) { this.id = id; this.maps = (list || '').split(',').filter((m) => MAP_ORDER.includes(m) || ZMAPS[m]).slice(0, 4); this.ends = performance.now() + TIME * 1000; this.winner = ''; this.full = 0; } return; }
+    if (id && !h.presence.live) { if (id !== this.id) { this.id = id; this.maps = (list || '').split(',').filter((m) => MAP_ORDER.includes(m) || ZMAPS[m] || (MAPS[m] && MAPS[m].own)).slice(0, 4); this.ends = performance.now() + TIME * 1000; this.winner = ''; this.full = 0; } return; }
     if (this.id) { this.id = ''; this.winner = h && !h.presence.live ? this.set(h) : ''; }
     if (!h || h.presence.live || this.winner !== this.set(h)) this.winner = ''; // also when the host picks something else afterwards
   }

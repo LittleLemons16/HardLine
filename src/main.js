@@ -32,6 +32,7 @@ import { UI } from './ui.js';
 import { KillCam } from './killcam.js';
 import { WILD, WildCard, luckyCard } from './wildcards.js';
 import { Clan } from './clan.js';
+import { registerAll, unpack, isCustom } from './custommap.js';
 import { eventSetup, eventKill, eventNow } from './event.js';
 import { plan as dailyPlan, dailyBuilds, lineOf } from './daily.js';
 import { Music } from './music.js';
@@ -184,7 +185,7 @@ class Game {
     this.effects = new Effects(this.scene, this.quality);
     this.audio = new AudioSys();
     this.audio.setVolume(this.settings.volume);
-    this.profile = new Profile(this); this.clan = new Clan(this); this.challenges = new Challenges(this); this.music = new Music(this);
+    this.profile = new Profile(this); this.clan = new Clan(this); registerAll(this.profile.data); if (!MAPS[this.settings.map]) this.settings.map = 'dock'; this.challenges = new Challenges(this); this.music = new Music(this);
     this.pendingLevels = [];
     this.levelAtStart = 1;
     this.hud = new HUD(this);
@@ -571,7 +572,7 @@ class Game {
     const sp = homeSpawns[(Math.random() * homeSpawns.length) | 0] || this.map.spawnPoints[0];
     this.player.reset(sp);
     // teams are always even: you + (size - 1) teammates vs size enemies
-    const size = Math.max(1, Math.min(s.teamSize | 0, MAP_INFO[site || s.map].max));
+    const size = Math.max(1, Math.min(s.teamSize | 0, (MAP_INFO[site || s.map] || MAP_INFO.dock).max));
     this.ai.forceKey = (!this.online && MODES[this.modeId].botKey) || null;
     if (this.online) this.ai.setup(this.onlineCfg.bots, 0, this.onlineCfg.bd);
     else if (this.daily) this.ai.setup(5, 0, 'regular');
@@ -606,11 +607,20 @@ class Game {
 
   startTraining(kind = true) { this.special = null; this.training = kind; this.daily = false; this.launch(); }
   startDaily() { this.special = null; this.training = false; this.daily = true; this.launch(); }
+  // a match on a map somebody built, with the rest of your settings
+  startCustom(id) { if (!MAPS[id] || this.online) return; const s = this.settings; this.training = this.daily = false; this.special = { map: id, mode: s.mode === 'zombies' ? 'tdm' : s.mode, teamSize: Math.min(s.teamSize, MAP_INFO[id].max) }; this.launch(); }
+  // only builds a map and shows it from above, for the map maker
+  async showMap(id) {
+    if (this.state !== 'menu') return false; this.state = 'loading'; this.ui.hideAll(); const L = this.loading; L.show(id, 'Map maker'); await paint(); let ok = true;
+    try { for (const [k, text] of this.mapSteps(id)) { L.set(k, text); await paint(); } this.state = 'menu'; this.updateMenuCamera(0); this.render(); } catch (e) { console.error(e); this.mapKey = ''; this.loadMap('dock'); ok = false; }
+    this.state = 'menu'; L.hide(); return ok;
+  }
   startEvent() { if (!eventNow().live) return; this.training = this.daily = false; this.special = eventSetup(this); if (tooEasy(this.skill, this.settings.difficulty)) this.special.difficulty = SKILLS[this.skill.rank]; this.launch(); }
 
   // Begin a match inside the current online room.
   startOnline(cfg) {
     if (this.state === 'playing' || this.state === 'paused' || this.state === 'loading') return;
+    if (isCustom(cfg.map) && !MAPS[cfg.map]) { const h = this.net.host(); if (!h || unpack(h.presence.md) !== cfg.map) { this.net.refused(); return; } }
     this.training = this.daily = false; this.saved = { map: this.settings.map, limit: this.settings.scoreLimit };
     this.settings.map = cfg.map && this.maps_ok(cfg.map) ? cfg.map : 'dock';
     this.settings.scoreLimit = cfg.limit || 20;
@@ -688,7 +698,7 @@ class Game {
     this.controls.setTouchMode(false);
     this.controls.exitLock();
     if (this.settings.gfxPreset === 'auto') applyGraphics(this); // what Auto left for between matches
-    this.ui.showMenu();
+    this.ui.showMenu(); this.ui.maker.wake();
   }
 
   // The match is decided: first the last kill once more, then the results.

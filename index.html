@@ -289,6 +289,7 @@
 
         <section class="tabpane hidden" id="tab-daily"></section>
         <section class="tabpane hidden" id="tab-event"></section>
+        <section class="tabpane hidden" id="tab-maker"></section>
         <section class="tabpane hidden" id="tab-career"></section>
         <section class="tabpane hidden" id="tab-social">
           <div class="seg soc-seg" id="soc-seg"><button class="seg-btn selected" data-v="friends">Friends</button><button class="seg-btn" data-v="clan">Clan</button></div>
@@ -430,6 +431,14 @@
     </div>
 
     <!-- ================= GUNSMITH ================= -->
+    <div id="maker" class="screen hidden">
+      <div class="mk-bar"><button id="mk-back" class="ghost-btn">‹ Done</button><input id="mk-name" class="txt" maxlength="18" autocomplete="off" aria-label="Map name" /><select id="mk-size" aria-label="Size"></select><select id="mk-look" aria-label="Place"></select><button id="mk-look3" class="ghost-btn">See it</button><button id="mk-play" class="primary-btn">Play</button></div>
+      <div class="mk-stage"><canvas id="mk-canvas"></canvas></div>
+      <div class="mk-side"><button id="mk-undo" class="ghost-btn">Undo</button><button id="mk-mirror" class="ghost-btn">Mirror</button><button id="mk-zoom" class="ghost-btn">Zoom in</button><button id="mk-clear" class="ghost-btn">Clear</button><span id="mk-note"></span></div>
+      <div id="mk-tools" class="mk-tools"></div>
+    </div>
+    <button id="mk-return" class="primary-btn hidden">‹ Back to building</button>
+
     <div id="armory" class="screen hidden">
       <div class="arm-inner">
         <header class="arm-head">
