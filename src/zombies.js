@@ -5,6 +5,7 @@ import { GUNS } from './weapondata.js';
 import { Zombie } from './zm_body.js';
 import { Link } from './zm_link.js';
 import { THREE } from './zm_stage.js';
+import * as fair from './zm_fair.js';
 import { Shop, V, flat, rnd, pick, cl, SITE } from './zm_shop.js';
 import { BOSS, bossRound, bossesIn, kindFor, stageOf, hear as bossHear, tick as bossTick } from './zm_boss.js';
 import { START_POINTS, KILL, HEAD, KNIFE, BOARDS, BLEED, POWERUPS, ZPERKS, TONICS, COLORS, countFor, healthFor } from './zm_data.js';
@@ -51,12 +52,13 @@ export class Zombies extends Shop {
     else if (k === 'grab') { const i = this.drops.findIndex((d) => d.n === e.n); if (i < 0) return; const id = this.drops[i].id; this.cutDrop(i); this.tell('pow', { id, by: from ? from.peerId : this.link.me }); }
     else if (k === 'rav') { const q = this.quest; if (q.step === 1 && !(q.mask & (1 << e.i))) { const mask = q.mask | (1 << e.i); this.questTo(mask === 31 ? 2 : 1, mask, q.urn); } }
     else if (k === 'vort') this.tell('vort', { x: +e.x, z: +e.z, mk: e.mk | 0, by: from ? from.peerId : this.link.me });
+    else if (SITE.fair && (k === 'sing' || k === 'horse' || k === 'flame')) fair.asked(this, k, e);
     else if (k === 'rit') { if (this.quest.step === 3) { this.questTo(4, 31, [1, 1, 1]); this.bossSoon = 2.6; this.ritual = true; } }
   }
   // everyone hears these
   hear(k, e, from) {
     const g = this.game, p = g.player, P = e.x !== undefined ? V(e.x, 0, e.z) : null, far = P ? flat(P, p.pos) : 99;
-    if (bossHear(this, k, e, P, far)) return;
+    if (bossHear(this, k, e, P, far) || (SITE.fair && fair.hear(this, k, e))) return;
     if (k === 'claw') { g.audio.claw(P); p.takeDamage(e.d, P, 'Zombie'); p.addShake(0.35); }
     else if (k === 'cr') { const b = this.bodies[e.n]; if (b && b.paid !== e.g) this.onKill(b, { headshot: !!e.h, weapon: g.weapons.def.name }); }
     else if (k === 'pow') this.take(e, e.by === this.link.me); else if (k === 'back') this.points += +e.c || 0;
@@ -75,10 +77,10 @@ export class Zombies extends Shop {
   speak(id, weight = 1, wait = 0) { if (id) this.game.announcer.say(id, weight, wait); }
   questTo(step, mask, urn, quiet) {
     const q = this.quest, was = q.step, old = q.mask, g = this.game; q.step = step; q.mask = mask; q.urn = urn; if (quiet) { for (const r of this.ravens) if (mask & (1 << r.i)) { r.gone = 2; r.gr.visible = false; } return; } if (mask !== old) for (const r of this.ravens) if ((mask & ~old) & (1 << r.i)) { g.audio.caw(r.at); this.burstOf(r.at, 0xff5a3a, 18, 4); g.hud.notify('A RAVEN FALLS SILENT', `${[...mask.toString(2)].filter((c) => c === '1').length} of 5`, 2, ''); }
-    if (step === was) return; if (step === 2) g.hud.notify('THREE URNS WAKE UP', 'They hunger for souls. Fight close to them.', 4, 'streak'); if (step === 3) { g.audio.toll(); g.hud.notify(...SITE.watcher, 4, 'streak'); } if (step === 4) { this.speak(SITE.voice, 4, 1.2); g.audio.toll(); g.hud.notify(SITE.bossTitle, 'It remembers you', 4, 'bad'); }
+    if (SITE.fair) fair.told(this, was, old); if (step === was) return; if (step === 2 && !SITE.fair) g.hud.notify('THREE URNS WAKE UP', 'They hunger for souls. Fight close to them.', 4, 'streak'); if (step === 3) { g.audio.toll(); g.hud.notify(...SITE.watcher, 4, 'streak'); } if (step === 4) { this.speak(SITE.voice, 4, 1.2); g.audio.toll(); g.hud.notify(SITE.bossTitle, 'It remembers you', 4, 'bad'); }
   }
-  riddle() { const s = this.quest.step; if (s < 3) return { label: `${SITE.plaque}: ${RIDDLES[s]}` }; if (s === 3) return { label: SITE.touch, hold: 1.6, act: () => this.ask('rit', {}) }; return s === 5 ? { label: `${SITE.plaque}: "AT LAST, REST"` } : null; }
-  onBullet(from, dir, end) { if (this.quest.step !== 1) return; const reach = from.distanceTo(end) + 0.5; for (const r of this.ravens) { if (this.quest.mask & (1 << r.i)) continue; const d = this._a.subVectors(r.at, from), k = d.dot(dir); if (k > 0 && k < reach && d.lengthSq() - k * k < 0.05) { this.ask('rav', { i: r.i }); return; } } }
+  riddle() { if (SITE.fair) return fair.riddle(this); const s = this.quest.step; if (s < 3) return { label: `${SITE.plaque}: ${RIDDLES[s]}` }; if (s === 3) return { label: SITE.touch, hold: 1.6, act: () => this.ask('rit', {}) }; return s === 5 ? { label: `${SITE.plaque}: "AT LAST, REST"` } : null; }
+  onBullet(from, dir, end) { if (SITE.fair) { fair.bullet(this, from, dir, end); return; } if (this.quest.step !== 1) return; const reach = from.distanceTo(end) + 0.5; for (const r of this.ravens) { if (this.quest.mask & (1 << r.i)) continue; const d = this._a.subVectors(r.at, from), k = d.dot(dir); if (k > 0 && k < reach && d.lengthSq() - k * k < 0.05) { this.ask('rav', { i: r.i }); return; } } }
   reward() { const g = this.game; this.speak('zfree', 5, 1.6); this.questTo(5, 31, [1, 1, 1], false); this.blessed = true; for (const id of Object.keys(ZPERKS)) this.perks.add(id); g.weapons.retune(); this.earn(5000); this.fill(); g.awardXp(5000); const d = g.profile.data; d.zmSecret = (d.zmSecret || 0) + 1; g.audio.power(); g.audio.toll(); g.hud.notify(SITE.free, 'Every perk is yours to keep, and 5,000 points', 6, 'streak'); g.hud.medal(`${SITE.boss} Rests`, 5000); }
 
   // ------------------------------------------------------------ money, kills, drops
@@ -98,7 +100,7 @@ export class Zombies extends Shop {
   fell(b) {
     // the last burner always leaves ammo; the rest now and then leave something
     const last = this.left <= 0 && !this.bossDue && !this.bodies.some((z) => z.alive), here = b.inside || b.phase === 'chase', q = this.quest;
-    if (q.step === 2 && here !== false) { let u = null, bd = 6.5; for (const o of this.urns) if (q.urn[o.i] < 1) { const d = flat(o.pos, b.pos); if (d < bd) { bd = d; u = o; } } if (u) { this.tell('soul', { x: +b.pos.x.toFixed(1), z: +b.pos.z.toFixed(1), u: u.i }); const urn = q.urn.slice(); urn[u.i] = Math.min(1, urn[u.i] + 1 / (9 + this.crowd * 3)); if (urn[u.i] > 0.985) urn[u.i] = 1; this.questTo(urn.every((k) => k >= 1) ? 3 : 2, q.mask, urn); } }
+    if (q.step === 2 && !SITE.fair && here !== false) { let u = null, bd = 6.5; for (const o of this.urns) if (q.urn[o.i] < 1) { const d = flat(o.pos, b.pos); if (d < bd) { bd = d; u = o; } } if (u) { this.tell('soul', { x: +b.pos.x.toFixed(1), z: +b.pos.z.toFixed(1), u: u.i }); const urn = q.urn.slice(); urn[u.i] = Math.min(1, urn[u.i] + 1 / (9 + this.crowd * 3)); if (urn[u.i] > 0.985) urn[u.i] = 1; this.questTo(urn.every((k) => k >= 1) ? 3 : 2, q.mask, urn); } }
     if (b.isBoss) { this.drop(b.pos, BOSS[b.kind].prize); const [x, z] = this.beside(b.pos); this.drop({ x, z }, this.time - (this.sipAt ?? -99) > 60 ? 'sip' : 'ammo'); this.sipAt = this.time; this.tell('bossd', { b: b.kind }); if (q.step === 4 && b.kind === 'boss') this.tell('won', {}); return; }
     if (this.burners) { if (last) this.drop(here ? b.pos : V(SITE.start[0][0], 0, SITE.start[0][1]), 'ammo'); return; }
     if (this.dropsMade < 4 && here && this.drops.length < 4 && (Math.random() < 0.03 || (this.total || 0) * this.crowd > (this.nextDrop ||= 2200))) { if (this.total * this.crowd > this.nextDrop) this.nextDrop = this.total * this.crowd + 2400 + this.round * 350; this.dropsMade++; if (!this.bag || !this.bag.length) this.bag = Object.keys(POWERUPS).filter((k) => !POWERUPS[k].prize && (!POWERUPS[k].rare || (this.round > 4 && Math.random() < 0.4))).sort(() => Math.random() - 0.5); this.drop(b.pos, this.bag.pop()); }
@@ -200,7 +202,7 @@ export class Zombies extends Shop {
   job(b) { if (b.zombie || b.remote) return null; const d = this.jobFor(b); if (d) return { pos: d.pos, urgent: true, use: true, stop: 1.1 }; return { pos: this.game.player.pos, r: 6, hunt: false }; }
   marks(out) {
     const p = this.game.player; for (const b of this.game.ai.allies) if (!b.away && (b.remote ? b.down : !b.alive && b.downT > 0)) out.push({ x: b.pos.x, y: b.pos.y + 1.1, z: b.pos.z, icon: '✚', text: 'DOWN', color: '#ff5a4a', dist: true, ping: true });
-    for (const d of this.drops) out.push({ x: d.pos.x, y: 1.9, z: d.pos.z, icon: '★', color: '#8dffb0', text: '', size: 'small' }); if (this.forge.state === 'ready') out.push({ x: this.forge.pos.x, y: 2.4, z: this.forge.pos.z, icon: '⚒', color: '#ffb35a', text: 'READY', size: 'small' });
+    for (const d of this.drops) out.push({ x: d.pos.x, y: 1.9, z: d.pos.z, icon: '★', color: '#8dffb0', text: '', size: 'small' }); if (this.forge.state === 'ready') out.push({ x: this.forge.pos.x, y: 2.4, z: this.forge.pos.z, icon: '⚒', color: '#ffb35a', text: 'READY', size: 'small' }); if (SITE.fair) fair.marks(this, out);
     const left = this.bodies.filter((b) => b.alive); if (this.left <= 0 && left.length && left.length <= 2 && this.round > 1) for (const b of left) if (flat(b.pos, p.pos) > 12) out.push({ x: b.pos.x, y: b.pos.y + 2.1, z: b.pos.z, icon: '▾', color: '#ff7a5a', text: '', size: 'small' });
   }
   // joining late: only the rounds you were there for count for your record and XP

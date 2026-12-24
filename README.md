@@ -58,6 +58,7 @@ same network can open the "Network" URL. Production build: `npm run build && npm
 - **Daily challenge** (`src/daily.js`): the same map, gun and goal for everyone each day (UTC), with medals and a friends leaderboard.
 - **Last kill replay** (`src/killcam.js`): every match ends with the last kill in slow motion.
 - **Zombies bosses** (`src/zm_boss.js`): one of three every seventh round, each with its own attack, a moving core and a prize gun.
+- **Candlewick** (`src/maps_fair.js`, `src/zm_fair.js`): the third Zombies map, a fairground with a carousel trap, its own secret (the organ tune, the hungry carousel, five candles) and The Ringmaster.
 - **Large maps** (`src/maps_big.js`): Midtown (city blocks), Airbase (hangars, runway, tower), Foundry (factory hall, silos, rail yard).
 - **Accounts** (`src/account.js`): callsign, optional cloud save and friends list/invites. Cloud features use the artifact `db`, `user` and `room` capabilities and fall back to device-only saving.
 - More optics (reflex, micro dot, hybrid, 6x), more muzzles/grips/barrels/stocks/ammo, and 20 new camos.

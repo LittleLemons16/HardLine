@@ -5,6 +5,7 @@ import { ZPERKS, POWERUPS, MODS, MOD_IDS, TONICS, TONIC_BAG, TONIC_COST, WONDERS
 import { camoMat } from './gunmodel.js';
 import { ring, jewel } from './zm_relics.js';
 import { PRIZES } from './zm_boss.js';
+import { candle } from './zm_fair.js';
 
 const HARDER = [1, 2.3, 4.6];
 export class Shop extends Stage {
@@ -95,7 +96,7 @@ export class Shop extends Stage {
   grind() { const w = this.game.weapons, old = w.slots.find((s) => s.saw); if (old) w.takeOut(old, true); w.giveGun(defaultBuild('minigun' in GUNS ? 'minigun' : 'mg42'), { saw: true }, 9); this.saw = 30; this.game.audio.powerOn(); }
 
   // ------------------------------------------------------------ buying and using
-  things() { return (this._things ||= [...this.doors, ...this.buys, ...this.machines, ...this.pads, ...this.carts, this.box, this.forge, this.switch, this.trap, this.statue]); }
+  things() { return (this._things ||= [...this.doors, ...this.buys, ...this.machines, ...this.pads, ...this.carts, this.box, this.forge, this.switch, this.trap, this.statue, ...this.candles]); }
   // what you could do right here: { label, cost, hold, act }
   offer() {
     const g = this.game, p = g.player, gun = g.weapons.slot, D = (o, r = 2) => flat(o.pos, p.pos) < r;
@@ -112,11 +113,11 @@ export class Shop extends Stage {
     if (o.kind === 'blade') return this.blade ? null : { label: 'BONE SAW: STRONGER KNIFE', cost: o.cost, act: () => { this.blade = true; this.knifeDamage = 1100; g.hud.notify('BONE SAW', 'Your knife now hits far harder', 2.4, 'streak'); } };
     if (o.kind === 'perk') { if (this.has(o.id)) return null; if (!this.power && !o.P.free) return dark; if (o.id === 'wind' && this.winds === 0) return { label: 'SECOND WIND IS EMPTY' }; if (this.perks.size >= PERK_LIMIT && !this.blessed) return { label: `YOU CAN CARRY ${PERK_LIMIT} PERKS` }; return { label: `${o.P.name.toUpperCase()}: ${o.P.desc.toUpperCase()}`, cost: o.P.cost, act: () => this.perk(o.id) }; }
     if (o.kind === 'power') return this.power ? null : { label: 'TURN ON THE POWER', act: () => { this.ask('pw', {}); this.powerUp(); } };
-    if (o.kind === 'trap') { if (!this.power) return dark; if (o.on > 0 || o.cool > 0) return { label: o.on > 0 ? (SITE.trap.train ? 'THE TRAIN IS COMING' : 'TRAP IS RUNNING') : SITE.trap.train ? 'THE NEXT TRAIN IS FAR AWAY' : 'TRAP IS COOLING DOWN' }; return { label: SITE.trap.train ? 'CALL THE NIGHT TRAIN' : 'SHOCK TRAP', cost: TRAP_COST, act: () => { this.ask('trap', { c: TRAP_COST }); o.on = 25; g.audio.powerOn(); } }; }
+    if (o.kind === 'trap') { if (!this.power) return dark; if (o.on > 0 || o.cool > 0) return { label: SITE.trap.says ? SITE.trap.says[o.on > 0 ? 1 : 2] : o.on > 0 ? (SITE.trap.train ? 'THE TRAIN IS COMING' : 'TRAP IS RUNNING') : SITE.trap.train ? 'THE NEXT TRAIN IS FAR AWAY' : 'TRAP IS COOLING DOWN' }; return { label: SITE.trap.says ? SITE.trap.says[0] : SITE.trap.train ? 'CALL THE NIGHT TRAIN' : 'SHOCK TRAP', cost: TRAP_COST, act: () => { this.ask('trap', { c: TRAP_COST }); o.on = 25; g.audio.powerOn(); } }; }
     if (o.kind === 'pad') { if (!this.power) return dark; if (o.cool > 0) return { label: `RIFT IS CALMING DOWN: ${Math.ceil(o.cool)}` }; return { label: 'STEP THROUGH THE RIFT', cost: PAD_COST, hold: 0.5, act: () => this.jump(o) }; }
     if (o.kind === 'cart') { if (this.tonic) return { label: `YOU ALREADY CARRY ${TONICS[this.tonic].name.toUpperCase()}` }; return { label: 'A SURPRISE TONIC', cost: this.tonicPrice(), act: () => { this.drinks = (this.drinks || 0) + 1; const id = this.tonic = pick(TONIC_BAG); g.audio.power(); g.hud.notify(TONICS[id].name.toUpperCase(), `${TONICS[id].desc}${id === 'again' ? '' : g.isTouchUI() ? '. Tap the bottle to drink.' : '. Press 4 to drink.'}`, 3.6, 'streak'); } }; }
     if (o.kind === 'box') return this.boxDeal(o);
-    if (o.kind === 'statue') return this.riddle();
+    if (o.kind === 'statue') return this.riddle(); if (o.kind === 'candle') return candle(this, o);
     if (o.kind === 'forge') {
       if (!this.power) return dark; if (o.state === 'work') return { label: 'THE FORGE IS WORKING' }; if (o.state === 'ready') return { label: `TAKE ${o.slot.def.name.toUpperCase()}`, act: () => this.collect() }; if (!this.forgeable(gun)) return { label: 'HOLD A GUN OF YOUR OWN' };
       const mk = gun.mk || 0, name = gun.def.name.toUpperCase(); if (mk > 1 && gun.wonder) return { label: 'ALREADY PERFECT' }; return { label: mk > 1 ? `NEW EFFECT FOR ${name}` : mk ? `FORGE ${name} AGAIN` : `FORGE ${name}`, cost: FORGE_COST[mk], act: () => this.startForge(gun, Math.min(2, mk + 1), gun.wonder ? null : this.newMod(gun.mod)) };

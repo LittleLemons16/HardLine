@@ -60,5 +60,5 @@ export class Link {
   follow() { const z = this.z; z.lead = false; this.epoch = 0; this.heard = false; this.tick = ''; this.seenWorld = ''; for (const b of z.bodies) { b.leave(); b.to.copy(b.pos); b.toYaw = b.yaw; } for (const w of z.windows) { w.queue.length = 0; w.climber = null; } this.net.setPresence({ za: 0, zs: '', zw: '' }); this.sent = ''; }
   stop() { if (this.on && this.net.room) this.net.setPresence({ zi: 0, za: 0, zs: '', zw: '', dn: 0, hv: '', gh: 0 }); this.on = false; }
 }
-const HEAR = ['claw', 'cr', 'rev', 'pow', 'slam', 'wind', 'back', 'soul', 'won', 'bossd', 'crack', 'crash', 'brew', 'roar', 'ball', 'vort', 'rift', 'say'];
+const HEAR = ['claw', 'cr', 'rev', 'pow', 'slam', 'wind', 'back', 'soul', 'won', 'bossd', 'crack', 'crash', 'brew', 'roar', 'ball', 'vort', 'rift', 'say', 'tune', 'neigh', 'wick', 'poof'];
 export { BOARDS };

@@ -27,7 +27,7 @@ const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
 };
-const ZNOTES = { ravenmoor: 'Infirmary', frostholt: 'Railway station' };
+const ZNOTES = { ravenmoor: 'Infirmary', frostholt: 'Railway station', candlewick: 'Fairground' };
 const START_KEY = 'hardline-start'; // how this device first chose to play: 'guest' or 'login'
 // Only touches the page when something changed, so a button is never swapped out mid-click.
 function setHTML(el, html) {

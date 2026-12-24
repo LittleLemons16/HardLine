@@ -7,6 +7,7 @@ import { Kit, bx, cy, glyphTex } from './zm_models.js';
 import { ZPERKS, WONDERS, BOARDS, POWERUPS } from './zm_data.js';
 import { camoMat } from './gunmodel.js';
 import { gearMesh } from './gear.js';
+import * as fair from './zm_fair.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), pick = (l) => l[(Math.random() * l.length) | 0], cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (t) => { t = cl(t); return t * t * (3 - 2 * t); };
 
@@ -70,8 +71,8 @@ export class Stage {
   }
   makeTrap() {
     const s = SITE.trap, n = 7 * 9, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); this.sparks = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.9, 2.2, 3.4), transparent: true })); this.sparks.frustumCulled = false; this.sparks.visible = false; this.root.add(this.sparks); this.trapHalo = this.kit.sprite(0x7fd8ff, 4.4, this.root, s.x, 1.5, s.z, 0); this.trapPool = this.kit.pool(0x7fd8ff, 5, 4, this.root, s.x, s.z, 0); const coils = [];
-    if (!s.train) for (const q of [-1.2, 1.2]) for (let i = 0; i < 7; i++) coils.push(cy(0.075, 0.075, 0.05, s.x + q, 0.35 + i * 0.32, s.z, 12)); if (!s.train) this.mesh(coils, this.kit.m.brass); if (!s.train) this.mesh([-1.2, 1.2].map((q) => cy(0.035, 0.035, 2.5, s.x + q, 1.25, s.z, 10)), this.kit.m.dark);
-    const gr = new THREE.Group(); gr.position.set(s.sx, 1.35, s.sz); this.root.add(gr); this.mesh([bx(0.36, 0.52, 0.1), bx(0.4, 0.05, 0.14, 0, 0.27, 0)], this.kit.m.iron, gr); this.mesh([bx(0.05, 0.2, 0.05, 0, -0.08, 0.09)], this.kit.m.brass, gr); this.trapLamp = this.mesh([cy(0.045, 0.045, 0.05, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 0.14, 0.06)], new THREE.MeshBasicMaterial({ color: 0x441111 }), gr); this.trap = { kind: 'trap', pos: V(s.sx, 0, s.sz), on: 0, cool: 0 }; this.trapHalo.visible = this.trapPool.visible = !s.train;
+    const wired = !s.train && !s.spin; if (wired) for (const q of [-1.2, 1.2]) for (let i = 0; i < 7; i++) coils.push(cy(0.075, 0.075, 0.05, s.x + q, 0.35 + i * 0.32, s.z, 12)); if (wired) this.mesh(coils, this.kit.m.brass); if (wired) this.mesh([-1.2, 1.2].map((q) => cy(0.035, 0.035, 2.5, s.x + q, 1.25, s.z, 10)), this.kit.m.dark);
+    const gr = new THREE.Group(); gr.position.set(s.sx, 1.35, s.sz); this.root.add(gr); this.mesh([bx(0.36, 0.52, 0.1), bx(0.4, 0.05, 0.14, 0, 0.27, 0)], this.kit.m.iron, gr); this.mesh([bx(0.05, 0.2, 0.05, 0, -0.08, 0.09)], this.kit.m.brass, gr); this.trapLamp = this.mesh([cy(0.045, 0.045, 0.05, 0, 0, 0).rotateX(Math.PI / 2).translate(0, 0.14, 0.06)], new THREE.MeshBasicMaterial({ color: 0x441111 }), gr); this.trap = { kind: 'trap', pos: V(s.sx, 0, s.sz), on: 0, cool: 0 }; this.trapHalo.visible = this.trapPool.visible = wired;
   }
   makeStorm() { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 8 * 6), 3)); this.bolt = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.8, 2.4, 3.6), transparent: true })); this.bolt.frustumCulled = false; this.bolt.visible = false; this.root.add(this.bolt); this.boltT = 0; }
   zigzag(attr, at, a, b, n, amp) { const P = V().copy(a), Q = V(); for (let i = 1; i <= n; i++) { Q.lerpVectors(a, b, i / n); if (i < n) { Q.x += rnd(-amp, amp); Q.y += rnd(-amp, amp); Q.z += rnd(-amp, amp); } attr.setXYZ(at++, P.x, P.y, P.z); attr.setXYZ(at++, Q.x, Q.y, Q.z); P.copy(Q); } return at; }
@@ -80,7 +81,7 @@ export class Stage {
   // ravens that watch, urns that drink, and a statue that waits
   makeQuest() {
     this.quest = { step: 0, mask: 0, urn: [0, 0, 0] }; this.ravens = SITE.ravens.map((s, i) => ({ ...s, i, at: V(s.x, s.y + 0.16, s.z), gone: 0, ...this.stand(this.kit.raven(), s) })); this.urns = SITE.urns.map((s, i) => ({ ...s, i, pos: V(s.x, 0, s.z), k: 0, ...this.stand(this.kit.urn(), s) })); this.statue = { kind: 'statue', pos: V(SITE.statue.x, 0, SITE.statue.z) };
-    this.eyes = [-1, 1].map((s) => this.kit.sprite(0x9a5aff, 0.3, this.root, SITE.statue.x + s * 0.055, SITE.statue.y, SITE.statue.z + 0.16, 0)); this.souls = [];
+    this.eyes = [-1, 1].map((s) => this.kit.sprite(0x9a5aff, 0.3, this.root, SITE.statue.x + s * 0.055, SITE.statue.y, SITE.statue.z + 0.16, 0)); this.souls = []; this.candles = []; if (SITE.fair) fair.build(this);
   }
   // a kill's soul flying into an urn
   soul(from, to) { const s = this.kit.sprite(0x5affc0, 0.55, this.root, from.x, from.y + 1, from.z, 0.9); this.souls.push({ s, a: V(from.x, 1, from.z), b: V(to.x, 1.05, to.z), t: 0 }); }
@@ -100,7 +101,7 @@ export class Stage {
     for (let i = this.souls.length - 1; i >= 0; i--) { const s = this.souls[i]; s.t += dt * 1.15; s.s.position.lerpVectors(s.a, s.b, smooth(s.t)); s.s.position.y += Math.sin(cl(s.t) * Math.PI) * 1.3; if (s.t >= 1) { this.root.remove(s.s); s.s.material.dispose(); this.souls.splice(i, 1); } }
     // the building runs on its last bit of battery until someone finds the switch
     this.glowK = (this.glowK ?? 0.5) + ((this.power ? 1.08 : 0.5) - (this.glowK ?? 0.5)) * Math.min(1, dt * 2.2); this.lights.forEach((l, i) => { const dip = Math.sin(t * 1.7 + i * 5) + Math.sin(t * 4.3 + i * 9) > (this.power ? 1.985 : 1.72) ? 0.25 + Math.random() * 0.5 : 1; l.intensity = l.userData.full * this.glowK * dip; });
-    this.tickBox(dt); this.tickTrap(dt); if (this.spin) { this.spin.t -= dt; if (this.spin.t <= 0) this.spin = null; } for (const m of ['zforge', 'zforge3', 'zstorm', 'zsun', 'zgale']) { const c = camoMat(m); if (c.map) { c.map.offset.set(Math.sin(t * 0.13) * 0.2, t * 0.06); c.emissiveIntensity = (c.userData.glow || 1) * (0.8 + 0.25 * Math.sin(t * 2.6)); } }
+    if (SITE.fair) fair.tick(this, dt); this.tickBox(dt); this.tickTrap(dt); if (this.spin) { this.spin.t -= dt; if (this.spin.t <= 0) this.spin = null; } for (const m of ['zforge', 'zforge3', 'zstorm', 'zsun', 'zgale']) { const c = camoMat(m); if (c.map) { c.map.offset.set(Math.sin(t * 0.13) * 0.2, t * 0.06); c.emissiveIntensity = (c.userData.glow || 1) * (0.8 + 0.25 * Math.sin(t * 2.6)); } }
   }
   tickBox(dt) {
     const b = this.box, g = this.game; b.t += dt; this.crate.tick(dt, this.time, b.state === 'roll' || b.state === 'ready' || b.state === 'raven');
@@ -123,7 +124,7 @@ export class Stage {
     if (p.alive && !p.down && on(p.pos)) { const side = p.pos.z > s.z ? 1 : -1; p.vel.z = side * 9; p.vel.x += dir * 4; p.pos.z = s.z + side * 1.8; if (this.time > (t.bite || 0)) { t.bite = this.time + 0.8; p.takeDamage(60, V(p.pos.x - dir * 3, 1, s.z), 'The night train'); p.addShake(1.2); } }
   }
   tickTrap(dt) {
-    if (SITE.trap.train) { if (this.trap.cool > 0) this.trap.cool -= dt; this.tickTrain(dt); return; }
+    if (SITE.trap.train) { if (this.trap.cool > 0) this.trap.cool -= dt; this.tickTrain(dt); return; } if (SITE.trap.spin) { fair.spin(this, dt); return; }
     const t = this.trap, s = SITE.trap; if (t.cool > 0) t.cool -= dt; this.trapLamp.material.color.set(!this.power ? 0x331111 : t.on > 0 ? 0x66ddff : t.cool > 0 ? 0xaa3322 : 0x33ff66); const f = t.on > 0 ? rnd(0.4, 0.8) : 0; this.trapHalo.material.opacity = f; this.trapPool.material.opacity = f; if (t.on <= 0) { this.sparks.visible = false; return; }
     t.on -= dt; if (t.on <= 0) t.cool = 45; this.sparks.visible = true; const A = this.sparks.geometry.attributes.position; let i = 0; for (let j = 0; j < 7; j++) i = this.zigzag(A, i, this._a.set(s.x - 1.05, rnd(0.2, 2.4), s.z + rnd(-0.2, 0.2)).clone(), this._b.set(s.x + 1.05, rnd(0.2, 2.4), s.z + rnd(-0.2, 0.2)).clone(), 9, 0.14); A.needsUpdate = true; if (Math.random() < dt * 9) this.game.audio.zap(t.pos, 0.35);
     const inTrap = (q) => Math.abs(q.x - s.x) < 1.15 && Math.abs(q.z - s.z) < 0.55; if (this.lead) for (const b of this.bodies) if (b.alive && inTrap(b.pos)) { if (b.big) b.hp -= 1200 * dt; else b.hp = 0; if (b.hp <= 0) b.die(Math.random() < 0.4, null); } const p = this.game.player; if (p.alive && !p.down && inTrap(p.pos) && this.time > (t.bite || 0)) { t.bite = this.time + 0.5; p.takeDamage(30, V(s.x, 1, s.z), 'Shock Trap'); }

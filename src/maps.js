@@ -3,6 +3,7 @@
 import { dress } from './weather.js';
 import { RAVENMOOR } from './maps_zombies.js';
 import { FROSTHOLT } from './maps_station.js';
+import { CANDLEWICK } from './maps_fair.js';
 import * as THREE from 'three';
 import { buildTraining } from './training.js';
 import { buildRange } from './range.js';
@@ -580,7 +581,7 @@ MAPS.railyard = {
   build: buildRailyard
 };
 
-MAPS.ravenmoor = RAVENMOOR; MAPS.frostholt = FROSTHOLT;
+MAPS.ravenmoor = RAVENMOOR; MAPS.frostholt = FROSTHOLT; MAPS.candlewick = CANDLEWICK;
 
 export const MAP_ORDER = ['dock', 'outpost', 'killhouse', 'oldtown', 'city', 'whiteout', 'resort', 'foundry', 'railyard', 'airbase'];
 

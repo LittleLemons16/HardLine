@@ -1,6 +1,7 @@
 // The three bosses of Zombies: what they do, where their glowing core sits, and the guns they leave behind.
 import { THREE, V, flat, rnd, SITE } from './zm_stage.js';
 import { healthFor } from './zm_data.js';
+import { trick } from './zm_fair.js';
 
 export const EVERY = 7, BOSS_KINDS = ['boss', 'boss2', 'boss3'];
 export const BOSS = {
@@ -22,6 +23,7 @@ export function weigh(b, dmg, point, from) {
 // ------------------------------------------------------------ thinking (only where the horde is run). True while it is too busy to chase
 export function act(b, dt) {
   const z = b.z, low = b.hp < b.maxHp * 0.42, stage = stageOf(b); if (stage > b.stage) { b.stage = stage; b.wind = 0; b.charge = null; if (stage < 4) { b.stun = 2.6; b.specialCool = Math.max(b.specialCool, 3.4); z.tell('crack', { n: z.bodies.indexOf(b), x: b.pos.x, z: b.pos.z }); } }
+  if (SITE.fair && b.kind === 'boss' && !b.charge && b.stun <= 0 && !(b.wind > 0) && trick(b, dt, low)) return true;
   if (b.stun > 0) { b.swing = -1; b.vel.x *= 0.7; b.vel.z *= 0.7; return true; }
   if (b.charge) return charging(b, dt);
   if (b.wind > 0) { b.wind -= dt; b.vel.x *= 0.7; b.vel.z *= 0.7; if (b.aim) b.face(b.aim.x, b.aim.z, dt, 6); if (b.wind <= 0) strike(b, low); return true; }
