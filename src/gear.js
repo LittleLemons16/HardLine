@@ -245,12 +245,12 @@ export class Gear {
     const t = this.pick(3.3, 0.8), p = this.game.player; if (!t || t.dist < 1.2) return;
     const k = Math.min(9, (t.dist - 0.9) / 0.13) / t.dist; p.vel.x = (t.bot.pos.x - p.pos.x) * k; p.vel.z = (t.bot.pos.z - p.pos.z) * k;
   }
-  stab() {
-    const g = this.game, t = this.pick(2.5, 0.6);
+  stab({ range = 2.5, cone = 0.6, dmg: power = 0, name = 'Knife' } = {}) {
+    const g = this.game, t = this.pick(range, cone);
     if (t) {
-      const b = t.bot, at = b.chestPosition(this._a).clone(), dmg = g.modes.obj && g.modes.obj.knifeDamage || 200, killed = b.takeDamage(dmg, false, null, g.player.pos);
+      const b = t.bot, at = b.chestPosition(this._a).clone(), dmg = power || g.modes.obj && g.modes.obj.knifeDamage || 200, killed = b.takeDamage(dmg, false, null, g.player.pos);
       g.effects.blood(at, this._d); g.audio.stab(); g.hud.hit(killed, false); g.hud.damageNumber(at, dmg, false, killed); g.stats.knifeHits = (g.stats.knifeHits || 0) + 1;
-      if (killed) { g.audio.killConfirm(); g.onBotKilled(b, { headshot: false, weapon: 'Knife', distance: t.dist }); }
+      if (killed) { g.audio.killConfirm(); g.onBotKilled(b, { headshot: false, weapon: name, distance: t.dist }); }
       return;
     }
     g.camera.getWorldPosition(this._o); g.camera.getWorldDirection(this._d);

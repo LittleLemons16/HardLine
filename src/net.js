@@ -314,13 +314,13 @@ export class Net {
     if (!me) return;
     const ai = this.game.ai;
     const mySide = this.sideOf(me);
-    const ids = new Set();
+    const ids = new Set(), flip = this.game.modes.obj && this.game.modes.obj.flip ? this.game.modes.obj : null; // there people change sides in the middle of a match
     for (const p of this.peers) {
       if (p.isMe || !p.presence || !p.presence.n) continue;
       ids.add(p.peer);
       let b = this.remotes.get(p.peer);
       const team = this.zm || this.sideOf(p) === mySide ? 'blue' : 'red';
-      if (b && b.team !== team) { ai.removeRemote(b); this.remotes.delete(p.peer); b = null; }
+      if (b && b.team !== team && !(flip && flip.phase)) { ai.removeRemote(b); this.remotes.delete(p.peer); b = null; }
       if (!b) { b = ai.addRemote(p.peer, tagged(p.presence.n, p.presence.ct), team, p.presence.g || 'm4'); this.remotes.set(p.peer, b); }
       b.netUpdate(p.presence);
     }

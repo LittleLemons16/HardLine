@@ -55,7 +55,8 @@ export class Announcer {
 
   // what the score and the clock have to say
   watch() {
-    const g = this.game; if (!this.on || this.night || !g.limit || g.endTimer > 0) return;
+    const g = this.game; if (!this.on || this.night || !g.limit || g.endTimer > 0) return; const own = !!(g.modes.obj && g.modes.obj.ownEnd);
+    if (own) { const t = g.matchTime; if (g.modes.obj.phase === 1) { if (this.clock > 60 && t <= 60 && t > 55) this.say('min1', 3); if (this.clock > 30 && t <= 30 && t > 25) this.say('sec30', 3); } this.clock = t; return; }
     const us = g.teamScore, them = g.enemyScore, L = g.modeId === 'gungame' ? g.modes.limitFor('gungame', g.settings.scoreLimit) : g.limit, few = L < 10, close = g.modeId === 'hardpoint' ? 10 : 1;
     const line = g.modeId === 'line', side = line && Math.abs(us - them) < 16 ? this.side : Math.sign(us - them), round = !!(g.modes.obj && g.modes.obj.noRespawn);
     if (!line && L > 3 && us === L - close && !this.us1 || (close > 1 && us >= L - close && !this.us1)) { this.us1 = true; if (close === 1) this.say('usone', 4); }

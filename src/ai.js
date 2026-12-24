@@ -281,7 +281,7 @@ function nameTag(text) {
   return s;
 }
 // a soldier leaves the game for good
-function dropBot(game, b) { game.scene.remove(b.mesh); b.rig.dispose(); if (b.tag) { b.tag.material.map.dispose(); b.tag.material.dispose(); } }
+function dropBot(game, b) { game.scene.remove(b.mesh); b.rig.dispose(); if (b.beast) b.beast.dispose(); if (b.tag) { b.tag.material.map.dispose(); b.tag.material.dispose(); } }
 
 class Bot {
   constructor(mgr, name, weaponKey, team) {
@@ -394,7 +394,7 @@ class Bot {
     this.mesh.visible = true;
     this.mesh.rotation.set(0, this.yaw, 0);
     this.mesh.position.copy(this.pos);
-    this.rig.revive();
+    this.rig.revive(); if (this.beast) this.beast.reset();
     this.reloadTotalT = 0;
   }
 
@@ -666,7 +666,7 @@ class Bot {
     this.mesh.visible = true;
     this.mesh.rotation.set(0, this.yaw, 0);
     this.lastNetPos = null;
-    this.rig.revive();
+    this.rig.revive(); if (this.beast) this.beast.reset();
   }
 
   netDie() {
@@ -676,7 +676,7 @@ class Bot {
   }
 
   netShot() {
-    const game = this.game;
+    const game = this.game; if (this.beast) { this.swipeT = 0.5; this.look.hand = -this.look.hand; game.audio.undead(this.pos, 'attack', 1); return; }
     this.mesh.updateMatrixWorld(true);
     const car = this.ride && this.ride.seat === 0 ? this.ride.v : null, muzzle = car ? car.muzzle(this._v) : this.muzzle.getWorldPosition(this._v);
     const pitch = this.net.p || 0;
@@ -715,7 +715,7 @@ class Bot {
     if (this.remote) { this.updateRemote(dt); return; }
     const game = this.game;
     if (this.dying) { this.updateDeath(dt); return; }
-    if (!this.alive) return;
+    if (!this.alive) return; if (this.beast) { game.modes.obj?.drive?.(this, dt); return; }
     const diff = this.skill;
 
     this.stateTime += dt;
@@ -863,7 +863,9 @@ class Bot {
         speed = diff.strafe;
       }
       // outnumbered or hurt: fall back behind cover instead of trading to the death
-      if (this.coverCooldown <= 0 && this.stateTime > 1.2) {
+      const beast = game.modes.obj?.scary?.(tgt); // no point hiding from claws: keep away from them instead
+      if (beast) { if (dist < 11) { const nav = this.mgr.nav, ok = (x, z) => nav.segmentWalkable(this.pos.x, this.pos.z, this.pos.y, this.pos.x + x * 2, this.pos.z + z * 2), s = this.strafeDir || 1; if (ok(-fx, -fz)) desired.set(-fx, 0, -fz); else if (ok(rx * s, rz * s)) desired.set(rx * s, 0, rz * s); else desired.set(-rx * s, 0, -rz * s); speed = 4.3; this.path = null; } }
+      else if (this.coverCooldown <= 0 && this.stateTime > 1.2) {
         if (this.hp < 40 && Math.random() < dt * (0.3 + diff.coverChance)) this.enterCover();
         else if (this.visibleCount >= 3 && this.hp < 65 && Math.random() < dt * iq * 0.6) this.enterCover();
       }
@@ -1132,7 +1134,13 @@ class Bot {
     this.rig.shot();
   }
 
+  // turned into one of the infected
+  prowl(dt, hs) {
+    const s = this.look, r = this.beast, m = this.mesh; m.position.copy(this.pos); m.rotation.set(0, this.yaw, 0); s.speed = hs; s.climb = this.climbing ? 1 : 0; if (this.remote) s.reach = hs > 4 ? 0.7 : 0.25;
+    if (this.swipeT > 0) { this.swipeT -= dt; s.swipe = 1 - Math.max(0, this.swipeT) / 0.5; } else s.swipe = -1; r.update(dt, s); r.detail(this.game.camera); this.showTag(r.drop);
+  }
   animate(dt, hs) {
+    if (this.beast) { this.prowl(dt, hs); return; }
     const m = this.mesh, rig = this.rig, cam = this.game.killcam;
     m.position.copy(this.pos);
     m.rotation.set(0, this.yaw, 0);
@@ -1149,21 +1157,19 @@ class Bot {
     if (this.headK !== this.game.wild.head) rig.wear(this.headK = this.game.wild.head);
     if (this.ride) this.game.vehicles.pose(this, act);
     cam.note(this, act); if (!cam.on) rig.update(dt, act);
-    if (this.tag) {
-      const p = this.game.player.pos;
-      this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45;
-      this.tag.position.y = 2.2 - rig.drop;
-    }
+    this.showTag(rig.drop);
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
       if (this.flashTimer <= 0) this.flash.visible = false;
     }
   }
 
+  showTag(drop) { if (!this.tag) return; const p = this.game.player.pos; this.tag.visible = this.game.settings.showNames !== false && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45; this.tag.position.y = 2.2 - drop; }
+
   updateDeath(dt) {
     const t = this.game.time - this.deathTime;
     if (!this.game.killcam.on) {
-      this.rig.die(t, this.deathDir);
+      (this.beast || this.rig).die(t, this.deathDir);
       this.mesh.position.set(this.pos.x, this.pos.y - Math.max(0, t - 2.6) * 0.5, this.pos.z);
       if (this.tag) this.tag.visible = false;
       if (t > 3.6) this.mesh.visible = false;
@@ -1242,6 +1248,12 @@ export class AIManager {
     return bot;
   }
 
+  // somebody changes sides in the middle of a match
+  setTeam(b, team) {
+    if (b.team === team) return; b.team = team; for (const l of [this.allies, this.enemies]) { const i = l.indexOf(b); if (i >= 0) l.splice(i, 1); } (team === 'blue' ? this.allies : this.enemies).push(b); b.target = null; b.seeing = b.hasLastKnown = false;
+    if (team === 'blue') { if (!b.tag) { b.tag = nameTag(b.name); b.mesh.add(b.tag); } } else if (b.tag) { b.mesh.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose(); b.tag = null; } this.refreshTargets();
+  }
+
   removeRemote(bot) {
     dropBot(this.game, bot);
     for (const l of [this.bots, this.allies, this.enemies]) { const i = l.indexOf(bot); if (i >= 0) l.splice(i, 1); }
@@ -1257,7 +1269,7 @@ export class AIManager {
 
   respawnBot(bot, initial = false) {
     const sp = this.game.chooseSpawn(bot.team, bot, initial);
-    bot.spawn(sp);
+    bot.spawn(sp); this.game.modes.obj?.spawned?.(bot);
   }
 
   // Everything a team can shoot at.

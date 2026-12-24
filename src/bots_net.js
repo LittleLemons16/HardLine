@@ -24,7 +24,7 @@ export class BotLink {
 
   // ---------------- who is there (host)
   want() {
-    const c = this.cfg, o = this.game.modes.obj; if (o && o.squads) return o.squads(); if (c.bots > 0) return [0, c.bots];
+    const c = this.cfg, M = this.game.modes.def.obj; if (M && M.squads) return M.squads(this); if (c.bots > 0) return [0, c.bots];
     const n = [0, 0]; for (const p of this.net.roster()) if (p.isMe || p.presence.im || this.age < 30) n[this.net.sideOf(p) ? 1 : 0]++; return n.map((k) => Math.max(0, c.fill - k));
   }
   level(first) {
@@ -62,7 +62,7 @@ export class BotLink {
       this.who = bl; const seen = new Set(); this.raw = '';
       for (const s of bl ? bl.split('|') : []) {
         const [n, name, side, gun, kind] = s.split('~'), id = 'bot:' + (n | 0), team = (side | 0) === my ? 'blue' : 'red'; seen.add(id); let b = this.list.get(id);
-        if (b && (b.team !== team || (b.kind || '') !== (kind || ''))) { ai.removeRemote(b); this.list.delete(id); b = null; }
+        const live = this.game.modes.obj; if (b && live && live.flip) b.side = side | 0; else if (b && (b.team !== team || (b.kind || '') !== (kind || ''))) { ai.removeRemote(b); this.list.delete(id); b = null; }
         if (!b) { b = ai.addRemote(id, String(name).slice(0, 14), team, GUNS[gun] ? gun : 'm4'); b.netId = id; b.side = side | 0; b.kind = kind || ''; this.list.set(id, b); const o = this.game.modes.obj; if (o && o.welcome) o.welcome(b); }
       }
       for (const [id, b] of this.list) if (!seen.has(id)) { ai.removeRemote(b); this.list.delete(id); }

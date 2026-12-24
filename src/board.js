@@ -18,7 +18,7 @@ export class Board {
   update(dt) {
     const g = this.game, z = g.modeId === 'zombies' ? g.modes.obj : null, any = g.state === 'playing' && !g.finale && !g.daily && (!g.modes.def.alone || z), on = any && (this.held || (g.pad.on && !!g.pad.held.board)); if (!any) this.held = false;
     if (on !== this.open) { this.open = on; this.t = 0; this.el.classList.toggle('hidden', !on); document.body.classList.toggle('board-on', on); } if (!on || (this.t -= dt) > 0) return; this.t = 0.4;
-    const list = z ? null : g.scoreboard(), m = MODES[g.modeId], html = `<header><div><b>${m.name}</b><span>${esc((MAPS[g.nextMap()] || {}).name || '')}</span></div>${z ? `<p><b>${z.round}</b><span>Round</span></p>` : `<p><b class="us">${g.teamScore}</b><span>${g.modeId === 'gungame' ? '' : `to ${g.limit}`}</span><b class="them">${g.enemyScore}</b></p>`}</header><div class="bd-cols${z ? ' one' : ''}">${z ? zombieTable(z.team()) : teamTable(list, 'blue', 'Your team') + teamTable(list, 'red', 'Enemy')}</div>`;
+    const list = z ? null : g.scoreboard(), m = MODES[g.modeId], names = (g.modes.obj && g.modes.obj.sideNames) || ['Your team', 'Enemy'], html = `<header><div><b>${m.name}</b><span>${esc((MAPS[g.nextMap()] || {}).name || '')}</span></div>${z ? `<p><b>${z.round}</b><span>Round</span></p>` : `<p><b class="us">${g.teamScore}</b><span>${g.modeId === 'gungame' || (g.modes.obj && g.modes.obj.ownEnd) ? '' : `to ${g.limit}`}</span><b class="them">${g.enemyScore}</b></p>`}</header><div class="bd-cols${z ? ' one' : ''}">${z ? zombieTable(z.team()) : teamTable(list, 'blue', names[0]) + teamTable(list, 'red', names[1])}</div>`;
     if (html !== this.html) { this.html = html; this.el.innerHTML = html; }
   }
 }

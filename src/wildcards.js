@@ -14,7 +14,7 @@ export const WILD = {
   sharp: { name: 'Headshots Only', icon: 'headhunter', desc: 'Body shots barely hurt. Aim high.' }
 };
 export const WILD_IDS = Object.keys(WILD);
-const RELOADS = ['reload', 'reloadEmpty', 'reloadStart', 'reloadPer', 'reloadEnd'], NO = { gungame: ['grab'] }; // cards that would break a mode
+const RELOADS = ['reload', 'reloadEmpty', 'reloadStart', 'reloadPer', 'reloadEnd'], NO = { gungame: ['grab'], infect: ['grab', 'heads', 'boom'] }; // cards that would break a mode
 export const wildFits = (mode, id) => !(NO[mode] || []).includes(id);
 export const wildFor = (mode) => WILD_IDS.filter((id) => wildFits(mode, id));
 export const luckyCard = (mode) => { const l = wildFor(mode).filter((i) => i !== 'none'); return l[(Math.random() * l.length) | 0]; };

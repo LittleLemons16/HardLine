@@ -17,6 +17,8 @@ export class KillCam {
   reset() { this.final = null; this.last = this.clip = null; this.stop(); if (this.game.quickChat) this.game.quickChat.toggle(false); this.frames.length = 0; this.shots.length = this.bangs.length = 0; this.wait = 0; this.run = this.top = null; }
   // what a bot's body was just told to do, noted down for later
   note(bot, params) { bot.act = params; }
+  // modes where nothing is filmed: bodies there are not all soldiers
+  get off() { const g = this.game; return !!g.training || g.modeId === 'zombies' || g.modeId === 'infect'; }
   record() {
     const p = this.game.player, f = { t: this.now, bots: new Map(), me: null }; if (this.frames.length >= KEEP) { this.frames.shift(); if (this.i > 0) this.i--; }
     for (const b of this.game.ai.bots) if (!b.zombie && b.act) f.bots.set(b, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: b.yaw, on: b.alive, act: b.act });
@@ -37,7 +39,7 @@ export class KillCam {
   // skipping also gets you back into the match as soon as a normal death would
   skip() { if (this.final) { if (this.final.time > 0.4) this.final.over = true; return; } if (!this.on) return; this.stop(); const g = this.game; if (g.respawnTimer > 0) g.respawnTimer = Math.max(0.05, Math.min(g.respawnTimer, 3.5 - (this.now - this.at))); }
   update(dt) {
-    const g = this.game; if ((this.clock += dt) >= RATE) { this.clock = 0; if (g.modeId !== 'zombies' && !g.training) this.record(); } if (this.last && this.now > this.last.at + TAIL) this.keep(); if (this.run && !this.run.done && this.now > this.run.at + TAIL) this.film();
+    const g = this.game; if ((this.clock += dt) >= RATE) { this.clock = 0; if (!this.off) this.record(); } if (this.last && this.now > this.last.at + TAIL) this.keep(); if (this.run && !this.run.done && this.now > this.run.at + TAIL) this.film();
     if (g.player.alive) { if (this.on) this.stop(); this.wait = 0; return; }
     if (this.wait > 0 && (this.wait -= dt) <= 0) this.start();
     if (!this.on) return;
@@ -58,7 +60,7 @@ export class KillCam {
   // ------------------------------------------------------------ the last kill of the match, in slow motion
   // k and v: who did it and who it happened to; 'me' is you
   mark(k, v, gun = '', head = false, far = 0) {
-    if (this.game.endTimer > 0 || this.final) return; if (k === 'me') this.mine(v, gun, head, far); this.last = { k, v, gun, head, at: this.now, id: this.game.weapons.def.id || 'm4' };
+    if (this.game.endTimer > 0 || this.final || this.off) return; if (k === 'me') this.mine(v, gun, head, far); this.last = { k, v, gun, head, at: this.now, id: this.game.weapons.def.id || 'm4' };
   }
   keep() { const l = this.last; if (!l) return; this.last = null; const frames = this.frames.filter((f) => f.t >= l.at - LEAD - 0.1 && f.t <= l.at + TAIL); if (frames.length > 20 && frames[0].t < l.at - 0.6) this.clip = { ...l, frames, hits: [{ at: l.at, v: l.v, head: l.head }], shots: this.shots.filter((s) => s.t >= frames[0].t && s.t <= l.at + TAIL), bangs: this.bangs.filter((s) => s.t >= frames[0].t && s.t <= l.at + TAIL) }; }
   // your own kills, one after the other; the best run of the match is kept for the results screen

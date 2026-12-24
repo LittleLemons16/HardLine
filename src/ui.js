@@ -1073,7 +1073,7 @@ export class UI {
 
   showGameOver(win, reason) {
     const g = this.game, st = g.stats, r = g.lastResult, sk = g.skill, move = r && r.rankMove, lv = g.profile.info;
-    const zm = g.zmResult, draw = !zm && g.teamScore === g.enemyScore, mode = (MODES[g.modeId] || MODES.tdm).name;
+    const zm = g.zmResult, draw = !zm && g.tied, mode = (MODES[g.modeId] || MODES.tdm).name;
     $('go-title').textContent = zm ? 'Overrun' : draw ? 'Draw' : win ? 'Victory' : 'Defeat';
     $('go-title').className = draw ? '' : win ? 'win' : 'lose';
     $('go-reason').textContent = `${mode} on ${g.map.name}. ${reason}.`;
@@ -1102,7 +1102,7 @@ export class UI {
     if (r.practice) bits.push(`<p>These bots are below your rank ${this.skillTag(sk.rank)}. Pick ${skillLabel(sk.rank)} or harder to earn XP and gun kills.</p>`);
     $('go-xp').innerHTML = bits.join('');
 
-    $('go-board').innerHTML = zm ? zombieTable(zm.team) : teamTable(r.board, 'blue', 'Your team') + teamTable(r.board, 'red', 'Enemy'); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
+    $('go-board').innerHTML = zm ? zombieTable(zm.team) : teamTable(r.board, 'blue', (r.names || ['Your team'])[0]) + teamTable(r.board, 'red', (r.names || ['', 'Enemy'])[1]); if (day) { const p = dailyPlan(), next = p.marks[day.medal]; $('go-board').innerHTML = `<h2>Today's leaderboard</h2>${dailyRows(dailyBoard(g))}${next ? `<p class="hint">${MEDALS[day.medal + 1]} needs ${next.toLocaleString()} ${p.unit}.</p>` : ''}`; } $('go-board').classList.toggle('one', !!zm || !!day);
     $('btn-again').textContent = g.net.room ? 'Back to lobby' : 'Play again'; this.renderVote();
     this.over.classList.remove('hidden'); this.over.scrollTop = 0;
   }

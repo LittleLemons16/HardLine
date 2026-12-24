@@ -568,7 +568,7 @@ class Game {
     this.mortars.length = 0;
     this.pendingExplosions.length = 0;
     this.respawnTimer = 0;
-    this.endTimer = 0;
+    this.endTimer = 0; this.decided = false; // set by a mode that knows who won without looking at the score
     this.time = 0;
     this.highlights.drop(); this.effects.clear(); this.killcam.reset(); this.killcam.drop();
     this.hud.clearTransient();
@@ -596,6 +596,7 @@ class Game {
     if (this.online) { this.ai.setup(0, 0, this.onlineCfg.bd); this.net.bots.start(this.onlineCfg); }
     else if (this.daily) this.ai.setup(5, 0, 'regular');
     else if (this.training) this.ai.setup(this.modeId === 'range' ? 8 : 3, 0, 'recruit');
+    else if (MODES[this.modeId].one) this.ai.setup(0, size * 2 - 1, s.difficulty);
     else this.ai.setup(undead ? 0 : size, size - 1, s.difficulty, s.allies);
     this.ranked = !this.online && !!s.ranked; if (this.ranked) beginRanked();
     // bots below your skill rank are practice: no XP and no gun kills
@@ -619,7 +620,7 @@ class Game {
     else if (this.daily) this.hud.notify('DAILY CHALLENGE', lineOf(dailyPlan()), 5);
     else if (undead) this.hud.notify(this.map.name.toUpperCase(), this.online ? `Room ${this.net.code.toUpperCase()}. Stay together.` : 'Find the power. Hold the windows.', 2.6);
     else if (this.ranked) this.hud.notify(`RANKED: ${rankOf(rankRecord(this.profile.data).p).toUpperCase()}`, `${MODES[this.modeId].name} on ${this.map.name}. ${MODES[this.modeId].desc}`, 4);
-    else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${size} vs ${size}. ${MODES[this.modeId].desc}`, 3.4);
+    else this.hud.notify(this.online && this.modeId === 'tdm' ? 'ONLINE MATCH' : MODES[this.modeId].name.toUpperCase(), this.online ? `${this.map.name} · room ${this.net.code.toUpperCase()}. ${this.onlineCfg.bots ? 'Co-op vs ' + this.onlineCfg.bots + ' bots: team needs ' + this.limit + ' kills' : MODES[this.modeId].desc}` : `${this.map.name} · ${MODES[this.modeId].one ? `${size * 2} players` : `${size} vs ${size}`}. ${MODES[this.modeId].desc}`, 3.4);
     if (this.wild.on && !this.daily) this.hud.notify(`WILD CARD: ${this.wild.card.name.toUpperCase()}`, this.wild.card.desc, 3.4, 'streak');
     if (this.noXp) this.hud.notify('PRACTICE MATCH', `You are ranked ${skillLabel(this.skill.rank)}. ${DIFFICULTY[this.botLevel].label} bots give no XP or gun kills.`, 4.2);
     this.audio.radio(); this.announcer.start();
@@ -741,9 +742,9 @@ class Game {
   endMatch(win, reason) {
     if (this.state !== 'playing' && !(this.state === 'paused' && this.online)) return;
     if (this.state === 'paused') this.ui.hideAll();
-    this.state = 'gameover'; this.finale = null; this.killcam.stopFinal(); this.spectator.reset(); if (this.modeId !== 'zombies') this.announcer.end(this.teamScore === this.enemyScore ? 'draw' : win ? 'victory' : 'defeat');
+    this.state = 'gameover'; this.finale = null; this.killcam.stopFinal(); this.spectator.reset(); if (this.modeId !== 'zombies') this.announcer.end(this.tied ? 'draw' : win ? 'victory' : 'defeat');
     const voteOn = this.online && this.net.isHost, played = this.online && isZm(this.onlineCfg.gm) ? '' : this.settings.map;
-    const board = this.scoreboard(); this.vehicles.quiet();
+    const board = this.scoreboard(), names = this.modes.obj && this.modes.obj.sideNames; this.vehicles.quiet();
     this.modes.clear(); this.modes.id = 'tdm';
     if (this.online) { this.net.endMatchNet(); this.leaveOnline(); if (voteOn) this.net.vote.open(played); }
     this.controls.resetAll();
@@ -756,7 +757,7 @@ class Game {
     const st = this.stats;
     const zm = this.zmResult, day = this.dailyResult, bonus = day ? 400 + st.kills * 10 + day.xp : zm ? Math.min(12000, 200 + zm.own * 250) : (win ? 1500 : 600) + st.kills * 10;
     const practice = this.noXp;
-    this.awardXp(bonus); this.rankMove = this.ranked ? settleRanked(this, win, this.teamScore === this.enemyScore, st) : null;
+    this.awardXp(bonus); this.rankMove = this.ranked ? settleRanked(this, win, this.tied, st) : null;
     if (!practice && !zm && !day) this.profile.recordMatch(win, st.kills, st.headshots, st);
     this.challenges.note('match'); if (win && !zm && !day) this.challenges.note('win');
     const rankMove = this.botLevel ? addMatch(this.skill, this.botLevel, st, win) : '';
@@ -765,10 +766,12 @@ class Game {
     if (rankMove && !this.online && tooEasy(this.skill, this.settings.difficulty)) { this.settings.difficulty = SKILLS[this.skill.rank]; this.saveSettings(true); }
     this.account.saveNow(); if (this.clan.tag && !day) this.account.publishPlayer(); if (day) { this.account.publishPlayer(); this.account.loadProfiles(); }
     this.killcam.stop(); this.quickChat.toggle(false); this.audio.setRain(false); if (!zm) this.music.end(win);
-    this.lastResult = { board, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
+    this.lastResult = { board, names, xpBefore: this.xpAtStart, practice, rankMove, bonus: practice ? 0 : bonus, killXp: practice ? 0 : st.xp - bonus, levelBefore: this.levelAtStart, levelAfter: this.profile.level, gained: this.pendingLevels.slice() }; this.wild.set('none');
     this.highlights.take(); this.ui.showGameOver(win, reason); this.highlights.show();
-    if (!zm && !day && !practice) { const draw = this.teamScore === this.enemyScore; this.stage.start(board, draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose'); }
+    if (!zm && !day && !practice) { const draw = this.tied; this.stage.start(board, draw ? 'Draw' : win ? 'Victory' : 'Defeat', draw ? '' : win ? 'win' : 'lose'); }
   }
+
+  get tied() { return !this.decided && this.teamScore === this.enemyScore; }
 
   // Everyone in the match, best first.
   scoreboard() {
@@ -822,7 +825,7 @@ class Game {
     this.player.reset(sp);
     if (this.newLoadout && this.modeId !== 'gungame') this.weapons.setLoadout(...this.loadoutBuilds());
     this.newLoadout = false;
-    this.weapons.refill(); this.gear.refill();
+    this.weapons.refill(); this.gear.refill(); this.modes.obj?.respawned?.();
     this.hud.showDeath(false);
     this.hud.setScope(false);
     this.controls.touchAds = false;
@@ -851,7 +854,7 @@ class Game {
       if (got.length) this.hud.notify('WEAPON UNLOCK', `${GUNS[gunId].name}: ${got.join(', ')}`, 3, 'streak');
     }
     let pts = 100;
-    this.hud.medal(info.weapon === 'Mortar' ? 'Mortar Kill' : info.weapon === 'Frag' ? 'Grenade Kill' : info.weapon === 'Knife' ? 'Knife Kill' : info.weapon === 'Barrel' ? 'Explosive Kill' : 'Enemy Down', 100);
+    this.hud.medal(info.weapon === 'Mortar' ? 'Mortar Kill' : info.weapon === 'Frag' ? 'Grenade Kill' : info.weapon === 'Knife' ? 'Knife Kill' : info.weapon === 'Barrel' ? 'Explosive Kill' : info.weapon === 'Claws' ? 'Caught One' : 'Enemy Down', 100);
     if (info.headshot) { this.hud.medal('Headshot', 50); pts += 50; }
     if (info.distance > 40) { this.hud.medal('Longshot', 50); pts += 50; }
     if (this.time - this.lastKillTime < 4) {
@@ -933,8 +936,8 @@ class Game {
     if (killerBot && !killerBot.remote) facts.push(['their health', Math.max(1, Math.ceil(killerBot.hp)), 'hp']);
     facts.push(['kills', st.kills], ['deaths', st.deaths], ['score', st.score]);
     if (lost > 1) facts.push(['streak lost', lost]);
-    this.hud.showDeath(true, { how: 'Killed by', killer: fell ? 'a long fall' : attacker === 'Wreck' ? 'the wreck' : env ? `your own ${attacker.toLowerCase()}` : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
-    this.showDeathLoadouts();
+    this.hud.showDeath(true, { how: (this.modes.obj && this.modes.obj.how) || 'Killed by', killer: fell ? 'a long fall' : attacker === 'Wreck' ? 'the wreck' : env ? `your own ${attacker.toLowerCase()}` : attacker, gun: gun ? `${gun} · ${far} m` : '', facts, total });
+    if (this.weapons.hidden) document.getElementById('death-loads').innerHTML = ''; else this.showDeathLoadouts();
     this.hud.feed(env ? '' : attacker, this.myName(), fell ? 'Fall' : env ? 'Explosive' : byFrag || (killerBot ? killerBot.weapon.name : 'Rifle'), false, 'victim');
     this.hud.setScore(this.teamScore, this.enemyScore, this.limit);
     this.hud.setScope(false);
@@ -1087,7 +1090,7 @@ class Game {
   updatePlaying(dt) {
     this.time += dt;
     const c = this.controls;
-    c.poll(); if (this.finale) { this.vehicles.quiet(); this.updateFinale(dt, c); return; }
+    c.poll(); this.modes.obj?.input?.(dt, c); if (this.finale) { this.vehicles.quiet(); this.updateFinale(dt, c); return; }
     this.vehicles.update(dt, c);
     this.player.update(dt, c);
     this.gear.update(dt, c);
@@ -1108,7 +1111,7 @@ class Game {
     if (this.endTimer > 0) {
       this.endTimer -= dt;
       if (this.endTimer <= 0) {
-        const win = this.teamScore >= this.enemyScore;
+        const win = this.decided ? !!obj.won : this.teamScore >= this.enemyScore;
         this.finish(win, obj && obj.verdict ? obj.verdict(win) : win ? 'Your team reached the score limit' : 'Enemy team reached the score limit');
         c.consume();
         return;

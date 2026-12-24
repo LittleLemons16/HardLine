@@ -237,7 +237,7 @@ export class Player {
     // ----- movement -----
     this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const mobility = weapons.def.mobility;
+    const mobility = (game.modes.obj && game.modes.obj.mobility) || weapons.def.mobility;
     let speed;
     if (this.tacSprint) speed = 8.3;
     else if (this.sprinting) speed = 6.9;

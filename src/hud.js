@@ -294,7 +294,7 @@ export class HUD {
   setScore(you, enemy, limit) {
     this.scoreYou.textContent = you;
     this.scoreEnemy.textContent = enemy;
-    this.scoreLimit.textContent = limit;
+    this.scoreLimit.textContent = limit; const own = !!(this.game && this.game.modes && this.game.modes.obj && this.game.modes.obj.ownEnd); if (own !== this.noLimit) { this.noLimit = own; this.scoreLimit.parentNode.classList.toggle('hidden', own); }
     this.barYou.style.width = Math.min(100, (you / limit) * 100) + '%';
     this.barEnemy.style.width = Math.min(100, (enemy / limit) * 100) + '%';
   }

@@ -46,7 +46,7 @@ class Camera {
 export class Highlights {
   constructor(game) { this.game = game; this.play_ = this.clip = this.saved = null; this.on = false; }
   // called once the match is over, before anything is cleared away
-  take() { const k = this.game.killcam; this.drop(); this.saved = null; this.clip = this.game.modeId === 'zombies' || this.game.training ? null : k.best(); return this.clip; }
+  take() { const k = this.game.killcam; this.drop(); this.saved = null; this.clip = k.off ? null : k.best(); return this.clip; }
   drop() { if (this.on) this.end(false); this.clip = null; }
   get gun() { return this.clip.gun; }
   sub() { const c = this.clip, far = Math.round(c.hits[c.hits.length - 1].far); return `${this.game.myName()}  ·  ${c.gun}${far > 3 ? `  ·  ${far} m` : ''}`; }

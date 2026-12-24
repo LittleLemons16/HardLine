@@ -820,7 +820,7 @@ export class WeaponManager {
       pos.x -= f.x * w; pos.y -= f.y * w; g.position.copy(pos);
     }
     g.scale.setScalar((this.game.settings.viewScale || 0.85) * (1 - ads) + ads);
-    g.visible = !this.scoped;
+    g.visible = !this.scoped && !this.hidden;
     // the stock sits under the cheek when aiming; keep it out of the sight picture
     if (m.stock) { m.stock.visible = ads < 0.55; if (m.skinOpen) m.skinOpen.x = m.stock.visible ? 0 : 1; }
 

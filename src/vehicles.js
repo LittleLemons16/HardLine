@@ -48,7 +48,7 @@ export class Vehicles {
 
   // ---------------- match ----------------
   reset() {
-    this.clear(); const g = this.game, spots = g.map.garage || []; if (!spots.length || (g.modes.obj && g.modes.obj.zombies)) return;
+    this.clear(); const g = this.game, spots = g.map.garage || []; if (!spots.length || (g.modes.obj && (g.modes.obj.zombies || g.modes.obj.noVehicles))) return;
     this.list = spots.map((o, i) => new Vehicle(i, o, g)); this.routes = this.plan(); this.recruitT = 6;
   }
   clear() { this.quiet(); for (const v of this.list) this.game.scene.remove(v.group); this.list = []; this.offer = null; if (this.game.player) this.game.player.ride = null; for (const b of this.game.ai ? this.game.ai.bots : []) b.ride = b.boarding = null; if (this.me) this.me.group.visible = false; document.body.classList.remove('riding', 'driving'); }
