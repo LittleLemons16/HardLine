@@ -860,10 +860,10 @@ function makeWeather(kind, quality, dry = []) {
       cam: { value: new THREE.Vector3() },
       box: { value: B },
       vel: { value: snow ? new THREE.Vector3(0.55, -1.7, 0.3) : new THREE.Vector3(3.2, -0.18, 1.0) },
-      size: { value: snow ? 0.12 : 0.055 },
+      size: { value: snow ? 0.08 : 0.055 },
       scale: { value: 600 },
       color: { value: new THREE.Color(snow ? 0xf4f8ff : 0xffe0b0) },
-      alpha: { value: snow ? 0.9 : 0.3 },
+      alpha: { value: snow ? 0.55 : 0.3 },
       dry: { value: Array.from({ length: 4 }, (_, i) => new THREE.Vector4(...(dry[i] || [1, 1, 0, 0]))) }
     },
     vertexShader: `uniform float time; uniform vec3 cam; uniform float box; uniform vec3 vel; uniform float size; uniform float scale; uniform vec4 dry[4];

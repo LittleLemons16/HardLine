@@ -126,7 +126,7 @@ export function weathered(m, th, o = {}) {
   if (m.userData.weathered || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return m;
   m.userData.weathered = true;
   const snow = !!th.snowCaps, sand = th.floorTex === 'sand';
-  const U = { wNoise: { value: driftTex() }, wDirt: { value: new THREE.Color(snow ? 0xe4ecf5 : sand ? 0xc7a472 : th.dirtColor ?? 0x4b4238) }, wTop: { value: new THREE.Color(snow ? 0xf2f6fb : sand ? 0xd9bb88 : 0x8a8272) }, wK: { value: new THREE.Vector4(o.dirt ?? (sand ? 0.5 : 0.62), o.drift ?? 0.3, snow ? 1 : sand ? 0.34 : o.top ?? 0.12, 0) } };
+  const U = { wNoise: { value: driftTex() }, wDirt: { value: new THREE.Color(snow ? 0xb9c5d4 : sand ? 0xc7a472 : th.dirtColor ?? 0x4b4238) }, wTop: { value: new THREE.Color(snow ? 0xbcc8d8 : sand ? 0xd9bb88 : 0x8a8272) }, wK: { value: new THREE.Vector4(o.dirt ?? (sand ? 0.5 : 0.62), o.drift ?? 0.3, snow ? 1 : sand ? 0.34 : o.top ?? 0.12, 0) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wPos, wNor;')

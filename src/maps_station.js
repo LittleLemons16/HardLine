@@ -206,7 +206,7 @@ export const FROSTHOLT = {
     skyTop: 0x0a1226, skyMid: 0x1b2c4c, horizon: 0x43597c, skyBottom: 0x1a2438, sunDir: [0.4, 0.6, 0.5], sunSky: 0xdfeaff, sunGlow: 0.35, sunColor: 0xb8ceff, sunInt: 2.2,
     cloud: 0.5, cloudLit: 0x5a6c92, cloudShadow: 0x141d30, cloudOpacity: 0.8, cloudScale: 0.8, stars: 0.6,
     fog: 0x24334d, fogNear: 12, fogFar: 80, haze: 0.5, hemiSky: 0xa8bfe8, hemiGround: 0x6a6660, hemiInt: 2.1, exposure: 1.3, envInt: 0.75, wallTex: 'concrete', wallColor: 0xb4b8bc, trimColor: 0x6d727a, dirtColor: 0x3a3632,
-    floorTex: 'snow', floorTile: 12, floorColor: 0xcfdcf2, floorRough: 0.9, floorEnv: 0.4, floorNormal: 0.85, farColor: 0x2a3a55, skylineColor: 0x2a3a55, foliageColor: 0x2c4638, crateColor: 0xb59a74, weather: 'snow', dry: [[-21, -6, 21, 18.2], [-31, 0, -21, 12], [21, 0, 31, 12]],
+    floorTex: 'snow', floorTile: 12, floorColor: 0xb2c0d8, floorRough: 0.9, floorEnv: 0.4, floorNormal: 0.85, farColor: 0x2a3a55, skylineColor: 0x2a3a55, foliageColor: 0x2c4638, crateColor: 0xb59a74, weather: 'snow', dry: [[-21, -6, 21, 18.2], [-31, 0, -21, 12], [21, 0, 31, 12]],
     cloth: [0x6a2a24, 0x2a4a6a, 0x7d7040, 0x9d9a8c], moteColor: 0xb8cbe8, bloom: 0.45, bloomThreshold: 0.95, ao: 0.6, aoScale: 1, aoRadius: 0.55, vignette: 0.42, saturation: 0.98, contrast: 1.08, shadowTint: 0xc4d6ff, highlightTint: 0xffe4c0, lift: 0.01
   },
   build(k) { k.mat('gravelBed', new THREE.MeshStandardMaterial({ color: 0x2e2c2a, roughness: 1 })); buildFrostholt(k); SITE.trap.train.cars = nightTrain(k); }

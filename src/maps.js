@@ -468,12 +468,12 @@ export const MAPS = {
     id: 'whiteout', name: 'Whiteout', desc: 'Large · snowed-in mountain village and station', halfW: 44, halfD: 56, large: true,
     theme: {
       // crisp winter daylight with low sun and drifting snow
-      skyTop: 0x3f74ad, skyMid: 0x9dbfe0, horizon: 0xf6ead8, skyBottom: 0xd5e0eb,
-      sunDir: [-0.36, 0.44, -0.64], sunSky: 0xffe8c8, sunGlow: 0.32, sunColor: 0xfff0da, sunInt: 2.6,
-      cloud: 0.55, cloudLit: 0xffffff, cloudShadow: 0x8fa5c0, cloudOpacity: 0.88, cloudScale: 0.8,
-      fog: 0xc9d8e8, fogNear: 46, fogFar: 215, haze: 0.22, hemiSky: 0xe6f0fb, hemiGround: 0xaab7c4, hemiInt: 1.2,
-      exposure: 1.03, envInt: 0.85, wallTex: 'concrete', wallColor: 0xe2eaf3, trimColor: 0x99a6b5,
-      floorTex: 'snow', floorTile: 12, floorColor: 0xffffff, floorRough: 0.9, floorEnv: 0.5, floorNormal: 0.85,
+      skyTop: 0x3f74ad, skyMid: 0x9dbfe0, horizon: 0xdcd6cc, skyBottom: 0xd5e0eb,
+      sunDir: [-0.36, 0.44, -0.64], sunSky: 0xffe8c8, sunGlow: 0.32, sunColor: 0xfff0da, sunInt: 2.2,
+      cloud: 0.55, cloudLit: 0xe4ebf2, cloudShadow: 0x8fa5c0, cloudOpacity: 0.88, cloudScale: 0.8,
+      fog: 0xaebfd2, fogNear: 46, fogFar: 215, haze: 0.22, hemiSky: 0xe6f0fb, hemiGround: 0xaab7c4, hemiInt: 1.05,
+      exposure: 0.95, envInt: 0.75, wallTex: 'concrete', wallColor: 0xe2eaf3, trimColor: 0x99a6b5,
+      floorTex: 'snow', floorTile: 12, floorColor: 0xaebccf, floorRough: 0.9, floorEnv: 0.5, floorNormal: 0.85,
       metalColor: 0xa9bdd2, farColor: 0xb9c9dc, skylineColor: 0xa9bdd4, foliageColor: 0x34573f, crateColor: 0xf0ece6,
       cloth: [0xa43a2a, 0x2c5f96, 0xc89e30, 0x3a7a5a], weather: 'snow', snowCaps: true, moteColor: 0xeaf4ff,
       bloom: 0.22, bloomThreshold: 1.02, ao: 0.5, aoScale: 1.0, aoRadius: 0.5, vignette: 0.32, saturation: 1.06, contrast: 1.04,
