@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0d0f0e" />
+  <title>HARDLINE — Tactical Arena</title>
+  <meta name="claude:search" content="A first-person shooter played in the browser: you and AI teammates against AI enemy bots in a three-lane shipping-container arena. Pick an assault rifle, SMG or sniper rifle, then sprint, slide, aim down sights and earn UAV and mortar killstreaks. Works with mouse and keyboard or on-screen touch controls. A military-style tactical arena FPS." />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0d0f0e" />
+  <script type="module" crossorigin src="./assets/index-CAgxHcNs.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-StQVOJbw.css">
+</head>
+<body>
+  <div id="app">
+    <!-- ================= HUD ================= -->
+    <div id="hud" class="hidden">
+      <div id="vignette"></div>
+      <div id="lowhp"></div>
+      <div id="scope" class="scope hidden">
+        <div class="scope-lens"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#050607" fill="none"><path d="M-99 0H-1.6M1.6 0H99M0 -99V-1.6M0 1.6V99" stroke-width=".28"/><path d="M-99 0H-64M64 0H99M0 64V99" stroke-width="2"/><path d="M4 -0.9L4 0.9" stroke-width="0.22"/><path d="M-4 -0.9L-4 0.9" stroke-width="0.22"/><path d="M8 -0.9L8 0.9" stroke-width="0.22"/><path d="M-8 -0.9L-8 0.9" stroke-width="0.22"/><path d="M12 -0.9L12 0.9" stroke-width="0.22"/><path d="M-12 -0.9L-12 0.9" stroke-width="0.22"/><path d="M16 -0.9L16 0.9" stroke-width="0.22"/><path d="M-16 -0.9L-16 0.9" stroke-width="0.22"/><path d="M20 -1.6L20 1.6" stroke-width="0.22"/><path d="M-20 -1.6L-20 1.6" stroke-width="0.22"/><path d="M24 -0.9L24 0.9" stroke-width="0.22"/><path d="M-24 -0.9L-24 0.9" stroke-width="0.22"/><path d="M28 -0.9L28 0.9" stroke-width="0.22"/><path d="M-28 -0.9L-28 0.9" stroke-width="0.22"/><path d="M32 -0.9L32 0.9" stroke-width="0.22"/><path d="M-32 -0.9L-32 0.9" stroke-width="0.22"/><path d="M36 -0.9L36 0.9" stroke-width="0.22"/><path d="M-36 -0.9L-36 0.9" stroke-width="0.22"/><path d="M40 -1.6L40 1.6" stroke-width="0.22"/><path d="M-40 -1.6L-40 1.6" stroke-width="0.22"/><path d="M44 -0.9L44 0.9" stroke-width="0.22"/><path d="M-44 -0.9L-44 0.9" stroke-width="0.22"/><path d="M48 -0.9L48 0.9" stroke-width="0.22"/><path d="M-48 -0.9L-48 0.9" stroke-width="0.22"/><path d="M52 -0.9L52 0.9" stroke-width="0.22"/><path d="M-52 -0.9L-52 0.9" stroke-width="0.22"/><path d="M56 -0.9L56 0.9" stroke-width="0.22"/><path d="M-56 -0.9L-56 0.9" stroke-width="0.22"/><path d="M60 -1.6L60 1.6" stroke-width="0.22"/><path d="M-60 -1.6L-60 1.6" stroke-width="0.22"/><path d="M-0.9 4L0.9 4" stroke-width="0.22"/><path d="M-0.9 -4L0.9 -4" stroke-width="0.22"/><path d="M-0.9 8L0.9 8" stroke-width="0.22"/><path d="M-0.9 -8L0.9 -8" stroke-width="0.22"/><path d="M-0.9 12L0.9 12" stroke-width="0.22"/><path d="M-0.9 -12L0.9 -12" stroke-width="0.22"/><path d="M-0.9 16L0.9 16" stroke-width="0.22"/><path d="M-0.9 -16L0.9 -16" stroke-width="0.22"/><path d="M-1.6 20L1.6 20" stroke-width="0.22"/><path d="M-1.6 -20L1.6 -20" stroke-width="0.22"/><path d="M-0.9 24L0.9 24" stroke-width="0.22"/><path d="M-0.9 -24L0.9 -24" stroke-width="0.22"/><path d="M-0.9 28L0.9 28" stroke-width="0.22"/><path d="M-0.9 -28L0.9 -28" stroke-width="0.22"/><path d="M-0.9 32L0.9 32" stroke-width="0.22"/><path d="M-0.9 -32L0.9 -32" stroke-width="0.22"/><path d="M-0.9 36L0.9 36" stroke-width="0.22"/><path d="M-0.9 -36L0.9 -36" stroke-width="0.22"/><path d="M-1.6 40L1.6 40" stroke-width="0.22"/><path d="M-1.6 -40L1.6 -40" stroke-width="0.22"/><path d="M-0.9 44L0.9 44" stroke-width="0.22"/><path d="M-0.9 -44L0.9 -44" stroke-width="0.22"/><path d="M-0.9 48L0.9 48" stroke-width="0.22"/><path d="M-0.9 -48L0.9 -48" stroke-width="0.22"/><path d="M-0.9 52L0.9 52" stroke-width="0.22"/><path d="M-0.9 -52L0.9 -52" stroke-width="0.22"/><path d="M-0.9 56L0.9 56" stroke-width="0.22"/><path d="M-0.9 -56L0.9 -56" stroke-width="0.22"/><path d="M-1.6 60L1.6 60" stroke-width="0.22"/><path d="M-1.6 -60L1.6 -60" stroke-width="0.22"/></g><g class="scope-num" fill="#050607"><text x="2.6" y="20.9">5</text><text x="2.6" y="40.9">10</text><text x="2.6" y="60.9">15</text></g><circle r=".55" fill="#ff2a1f"/></svg>
+        <div id="breath" class="hidden"><span>HOLD BREATH</span><div class="breath-bar"><i></i></div></div>
+      </div>
+      <div id="scope-acog" class="scope hidden">
+        <div class="scope-lens"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#0a0b0c" fill="none"><path d="M0 9V58" stroke-width=".7"/><path d="M-7 15L7 15" stroke-width="0.7"/><path d="M-5.2 25L5.2 25" stroke-width="0.7"/><path d="M-3.8 36L3.8 36" stroke-width="0.7"/><path d="M-2.6 48L2.6 48" stroke-width="0.7"/></g><path class="lit" d="M0 0L6.4 9.6H3.5L0 4.4L-3.5 9.6H-6.4Z"/></svg>
+      </div>
+      <div id="scope-tac" class="scope hidden">
+        <div class="scope-lens"></div>
+        <svg class="scope-ret" viewBox="-100 -100 200 200"><g stroke="#08090a" fill="none"><path d="M-54 0H-13M13 0H54M0 13V54" stroke-width=".45"/><path d="M-99 0H-54M54 0H99M0 54V99" stroke-width="1.9"/><path d="M18 -1.4L18 1.4" stroke-width="0.4"/><path d="M-18 -1.4L-18 1.4" stroke-width="0.4"/><path d="M24 -1.4L24 1.4" stroke-width="0.4"/><path d="M-24 -1.4L-24 1.4" stroke-width="0.4"/><path d="M30 -1.4L30 1.4" stroke-width="0.4"/><path d="M-30 -1.4L-30 1.4" stroke-width="0.4"/><path d="M36 -1.4L36 1.4" stroke-width="0.4"/><path d="M-36 -1.4L-36 1.4" stroke-width="0.4"/><path d="M42 -1.4L42 1.4" stroke-width="0.4"/><path d="M-42 -1.4L-42 1.4" stroke-width="0.4"/><path d="M48 -1.4L48 1.4" stroke-width="0.4"/><path d="M-48 -1.4L-48 1.4" stroke-width="0.4"/><path d="M-1.6 18L1.6 18" stroke-width="0.4"/><path d="M-1.6 24L1.6 24" stroke-width="0.4"/><path d="M-1.6 30L1.6 30" stroke-width="0.4"/><path d="M-1.6 36L1.6 36" stroke-width="0.4"/><path d="M-1.6 42L1.6 42" stroke-width="0.4"/><path d="M-1.6 48L1.6 48" stroke-width="0.4"/></g><g class="lit-line"><path d="M-6.4 -7.7A10 10 0 0 0 -6.4 7.7M6.4 -7.7A10 10 0 0 1 6.4 7.7"/></g><circle class="lit" r=".95"/></svg>
+      </div>
+
+      <div id="feral"></div>
+      <div id="smoke-veil"></div>
+      <div id="flash-white"></div>
+      <div id="markers"></div>
+      <div id="crosshair">
+        <i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch-dot"></i>
+      </div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="dmg-indicators"></div>
+      <div id="dmg-numbers"></div>
+
+      <canvas id="minimap" width="170" height="170"></canvas>
+      <div id="streaks">
+        <div class="ks" id="ks-uav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M7.5 16.5a6.4 6.4 0 0 1 0-9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 19.4a10.5 10.5 0 0 1 0-14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg><span class="ks-pips"></span><span class="ks-now">UAV on</span></div>
+        <div class="ks" id="ks-mortar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg><span class="ks-pips"></span><span class="ks-now">Mortar ready</span></div>
+      </div>
+
+      <div id="zm" class="hidden"><div class="zr"></div><div class="zp"><b>500</b><div class="zf"></div></div><div class="zk"></div><div class="zu"></div><div class="zo"></div></div>
+      <div id="zboss" class="gone"><span id="zboss-name">The Warden</span><div><i></i></div></div>
+      <div id="scorebar">
+        <div class="you"><b id="score-you">0</b><div class="sbar"><i id="bar-you"></i></div></div>
+        <div class="mid"><div id="match-timer">10:00</div><div class="limit">to <span id="score-limit">30</span></div></div>
+        <div class="enemy"><b id="score-enemy">0</b><div class="sbar"><i id="bar-enemy"></i></div></div>
+      </div>
+
+      <div id="zone-bar"></div>
+      <div id="ms-panel"></div>
+      <div id="wild-tag" class="hidden"></div>
+      <div id="killfeed"></div>
+
+      <div id="banner" class="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+      <div id="medals"></div>
+      <div id="prompt" class="hidden"></div>
+      <div id="use-bar" class="hidden"><span></span><div><i></i></div></div>
+      <div id="fps" class="hidden"></div>
+
+      <div id="bottomleft">
+        <span id="health-text">100</span>
+        <div id="health"><div id="health-fill"></div></div>
+        <div id="tac-bar" class="hidden"><div id="tac-fill"></div></div>
+      </div>
+
+      <div id="ammo">
+        <i id="gun-pic" class="gun-shape"></i>
+        <div class="ammo-row"><b id="ammo-mag">30</b><span id="ammo-reserve">150</span></div>
+        <div class="gun-row"><span id="fire-mode">AUTO</span><span id="weapon-name">M4A1</span></div>
+        <div class="gear-row"><span id="gear-frag"><b>2</b> Frag</span><span id="gear-tac"><b>2</b> Smoke</span></div>
+      </div>
+
+      <div id="ride"><div class="rd-top"><b id="ride-name">Buggy</b><span><em id="ride-kmh">0</em> km/h</span></div><div class="rd-bar"><i id="ride-hp"></i></div><div class="rd-heat"><small>Gun</small><div><i id="ride-heat"></i></div></div><p id="ride-tip"></p></div>
+      <div id="quick-chat" class="hidden"></div>
+      <div id="chat-lines"></div>
+      <div id="death-screen" class="hidden">
+        <div id="replay-tag"></div>
+        <div id="spec-bar" class="hidden"><div class="sp-line"><button id="spec-prev" aria-label="Previous teammate">‹</button><div><small>Watching</small><b id="spec-name"></b></div><button id="spec-next" aria-label="Next teammate">›</button></div><span id="spec-note"></span><button id="spec-back" class="go">Come back</button><em id="spec-keys"></em></div>
+        <div class="death-card">
+          <div class="dc-ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle id="death-arc" cx="24" cy="24" r="21"/></svg><b id="death-timer">3</b></div>
+          <div class="dc-who"><i id="death-badge"></i><span id="death-how">Killed by</span><b id="death-killer"></b><small id="death-gun"></small></div>
+          <div class="dc-facts" id="death-facts"></div>
+          <div class="dc-loads" id="death-loads"></div>
+          <button id="spec-open" class="hidden">Watch your team<kbd>F</kbd></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TOUCH CONTROLS ================= -->
+    <div id="touch-ui" class="hidden">
+      <div id="joy-zone"></div>
+      <div id="look-zone"></div>
+      <div id="joy-base"><div class="joy-sprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 11 6-6 6 6M6 18l6-6 6 6"/></svg></div><div id="joy-knob"></div></div>
+      <button class="tbtn" id="t-fire" data-action="fire" aria-label="Fire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.500v4M12 17.500v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg></button>
+      <button class="tbtn" id="t-fire2" data-action="fire2" aria-label="Fire (left)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.500v4M12 17.500v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg></button>
+      <button class="tbtn" id="t-ads" data-action="ads" aria-label="Aim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v3.500M12 13.500V17M7 12h3.500M13.5 12H17"/></svg></button>
+      <button class="tbtn" id="t-jump" data-action="jump" aria-label="Jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V6M6 11.5 12 5l6 6.5"/><path d="M6 21h12" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-crouch" data-action="crouch" aria-label="Crouch or slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v13M6 11.5 12 18l6-6.5"/><path d="M6 21.500h12" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-prone" data-action="prone" aria-label="Lie down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="11.5" r="2.2" fill="currentColor" stroke="none"/><path d="M9 14.500h11M10 14.500l-2.500 3"/><path d="M3 20.500h18" opacity=".5"/></svg></button>
+      <button class="tbtn" id="t-reload" data-action="reload" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.700M20 3v4.500h-4.5"/></svg></button>
+      <button class="tbtn" id="t-swap" data-action="swap" aria-label="Swap weapon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14.5 4 18.5 8l-4 4M20 16H6M9.5 12l-4 4 4 4"/></svg></button>
+      <button class="tbtn" id="t-leanl" data-action="leanl" aria-label="Lean left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21V11l-6-6M9 10V5h5"/></svg></button>
+      <button class="tbtn" id="t-leanr" data-action="leanr" aria-label="Lean right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21V11l6-6M15 10V5h-5"/></svg></button>
+      <button class="tbtn" id="t-sprint" data-action="sprint" aria-label="Fast sprint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 6 6 6-6 6M13 6l6 6-6 6"/></svg></button>
+      <button class="tbtn" id="t-streak" data-action="streak" aria-label="Call killstreak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M5 20c2-3 4.5-3 7 0 2.5-3 5-3 7 0"/></svg></button>
+      <button class="tbtn" id="t-frag" data-action="frag" aria-label="Throw a frag grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="14.500" r="6.200"/><path d="M8.500 8.200V5.500h5v2.700M13.500 6h3.200l1.800 3.500"/></svg></button>
+      <button class="tbtn" id="t-tac" data-action="tac" aria-label="Throw a smoke or flash grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.500" y="8" width="7.500" height="13" rx="1.500"/><path d="M9.200 8V5h4M13.500 5.500h2.700l1.300 3.500M7.500 12h7.500"/></svg></button>
+      <button class="tbtn" id="t-knife" data-action="knife" aria-label="Knife"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-5M8 12.500 11.500 16M9.500 14 18.500 4c1.500 3.500.500 6.500-7 12"/></svg></button>
+      <button class="tbtn" id="t-use" data-action="use" aria-label="Use"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V5a1.500 1.500 0 0 1 3 0v6M14 11V6.500a1.500 1.500 0 0 1 3 0V15c0 3.500-2 6-5 6-2.500 0-3.800-1-5-3l-2.300-4a1.400 1.400 0 0 1 2.300-1.500L8 14"/></svg></button>
+      <button class="tbtn" id="t-chat" data-action="chat" aria-label="Quick chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500h16v11H11l-4.500 4v-4H4z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.600"/></svg></button>
+      <button class="tbtn" id="t-pause" data-action="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></svg></button>
+    </div>
+    <button id="zt" class="gone" aria-label="Drink your tonic"></button>
+
+    <!-- ================= HUD EDITOR ================= -->
+    <div id="hud-editor" class="hidden">
+      <div class="he-box screen-part" id="he-box">
+        <div class="he-top"><b id="he-title">Move your buttons</b><select id="he-base" aria-label="Start from"></select></div>
+        <div class="he-line"><span id="he-part">Tap a button, then drag it</span></div>
+        <div class="he-line"><span>Size</span><input id="he-size" type="range" min="0.5" max="2" step="0.05" value="1" disabled /><button id="he-hide" disabled>Hide</button></div>
+        <div class="he-line"><button id="he-reset">Undo all</button><button id="he-cancel">Cancel</button><button id="he-done" class="go">Save</button></div>
+      </div>
+    </div>
+
+    <!-- ================= TITLE ================= -->
+    <div id="zpage" class="gone" role="status"></div>
+    <div id="finale" class="hidden"><i></i><div><small>Last kill</small><b></b><span></span><em></em></div></div>
+    <div id="train" class="hidden"></div>
+    <div id="range-panel" class="hidden"></div>
+    <div id="range-info" class="hidden"></div>
+    <div id="board" class="hidden"></div>
+    <div id="loading" class="hidden" role="progressbar" aria-label="Loading the map" aria-valuemin="0" aria-valuemax="100"><div class="ld-in"><span id="ld-mode"></span><b id="ld-map"></b><div class="ld-bar"><i></i></div><span id="ld-step"></span><p id="ld-tip"></p></div></div>
+    <div id="title-screen" class="screen hidden">
+      <header class="ts-head"><div class="ts-logo">HARDLINE</div><div class="ts-me"><button id="ts-card" class="me ts-card" aria-label="Your account"></button><button id="ts-season" class="ss-btn" aria-label="Season rewards"></button></div></header>
+      <nav class="ts-nav">
+        <button id="ts-single" class="ts-btn">Single Player</button>
+        <button id="ts-multi" class="ts-btn">Multiplayer</button>
+        <button id="ts-loadout" class="ts-btn">Loadout</button>
+        <button id="ts-friends" class="ts-btn">Friends<i id="ts-badge" class="badge hidden"></i></button>
+        <button id="ts-settings" class="ts-btn">Settings</button>
+        <button id="ts-exit" class="ts-btn dim">Exit</button>
+      </nav>
+      <div class="ts-tiles">
+        <button id="ts-ranked" class="tile"><span class="tile-ic"></span><b>Ranked</b><small></small></button>
+        <button id="ts-zombies" class="tile"><span class="tile-ic"></span><b>Zombies</b><small></small></button>
+        <button id="ts-missions" class="tile"><span class="tile-ic"></span><b>Missions</b><small></small></button>
+        <button id="ts-event" class="tile gone"><span class="tile-ic"></span><b>Weekend event</b><small></small></button>
+        <button id="ts-daily" class="tile"><span class="tile-ic"></span><b>Daily challenge</b><small></small></button>
+        <button id="ts-train" class="tile"><span class="tile-ic"></span><b>Training</b><small>Learn the controls</small><i id="ts-new" class="badge hidden">Start here</i></button>
+        <button id="ts-range" class="tile"><span class="tile-ic"></span><b>Shooting range</b><small>Try any gun</small></button>
+      </div>
+    </div>
+
+    <div id="exit-screen" class="screen hidden">
+      <div class="modal center">
+        <h1>Thanks for playing</h1>
+        <p class="hint">You can close this tab now.</p>
+        <button id="exit-back" class="primary-btn">Back to menu</button>
+      </div>
+    </div>
+
+    <!-- ================= MAIN MENU ================= -->
+    <div id="menu" class="screen hidden">
+      <header class="bar">
+        <button id="btn-back-title" class="bar-logo" title="Main menu"><i>‹</i> HARDLINE</button>
+        <nav class="mtabs" id="mtabs">
+          <button class="mtab" data-tab="play">Play</button>
+          <button class="mtab" data-tab="lobby">Multiplayer<i id="nav-room" class="room-pill hidden"></i></button>
+          <button class="mtab" data-tab="loadout">Loadout</button>
+          <button class="mtab" data-tab="career">Career</button>
+          <button class="mtab" data-tab="social">Friends<i id="nav-badge" class="badge hidden"></i></button>
+          <button class="mtab" data-tab="settings">Settings</button>
+        </nav>
+        <button id="rank-card" class="me" aria-label="Your account"></button>
+      </header>
+      <main class="mbody">
+        <section class="tabpane" id="tab-play">
+          <div class="play-top"><button id="play-season" class="play-daily"></button><button id="play-ranked" class="play-daily"></button><button id="play-daily" class="play-daily"></button><button id="play-event" class="play-daily"></button></div>
+          <div class="cols wide-left">
+            <div class="panel">
+              <h2>Map</h2>
+              <div id="opt-map" class="map-cards"></div>
+              <div id="ms-info" class="ms-info gone"></div>
+              <div id="zm-info" class="zm-info gone">
+                <div id="zm-map" class="map-cards"></div>
+                <button id="zm-story" class="play-daily"><b>Story and upgrades</b><span>Read the pages you found and spend your grave coins</span><i>›</i></button>
+                <ul>
+                  <li><b>Windows</b> Zombies pull the boards off. Hold use to nail them back and earn points.</li>
+                  <li><b>Points</b> Every hit and kill pays. Spend them on doors, wall guns and the mystery crate.</li>
+                  <li><b>Power</b> Find the switch. It wakes the perks, the trap, the rift and the Forge.</li>
+                  <li><b>The Forge</b> Turns any gun into something stronger, with a new name and a special effect. Twice.</li>
+                  <li><b>Perks</b> Ten machines, and you can carry four. Second Wind gets you up when you play alone.</li>
+                  <li><b>Tonics</b> A surprise drink from the cart. Keep it for the right moment, then press 4.</li>
+                  <li><b>Bosses</b> One comes every few rounds. Shoot the glowing core, and take its weapon. And every map hides a secret.</li>
+                  <li><b>Friends</b> Host a room in Multiplayer and pick Zombies to play together online.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="panel">
+              <h2>Game mode</h2>
+              <div class="modes" id="opt-mode"></div>
+              <p id="mode-desc" class="hint"></p>
+              <h3>Bot difficulty</h3>
+              <div class="seg" id="opt-difficulty"></div>
+              <div id="diff-note" class="diff-note"></div>
+              <h3>Team size <span id="team-size-label" class="note"></span></h3>
+              <div class="seg" id="opt-team"></div>
+              <details id="opt-more" class="more">
+                <summary>More options <span id="more-sum" class="note"></span></summary>
+                <h3>Score to win</h3>
+                <div class="seg" id="opt-score"></div>
+                <h3>Wild card</h3>
+                <div class="chips" id="opt-wild"></div>
+                <p id="wild-note" class="hint"></p>
+                <h3>Time of day</h3>
+                <div class="chips" id="opt-time"></div>
+                <h3>Weather</h3>
+                <div class="chips" id="opt-sky"></div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-lobby">
+          <div id="online-status" class="on-status"></div>
+          <div id="on-find" class="panel finder"></div>
+          <div id="online-connect" class="cols">
+            <div class="panel">
+              <h2>Create a room</h2>
+              <p class="hint">You get a code and a link to send to your friends.</p>
+              <div id="on-name-box"><h3>Your name</h3><input id="on-name" class="txt" maxlength="14" placeholder="Name" autocomplete="off" /></div>
+              <button id="on-host" class="primary-btn">Create room</button>
+            </div>
+            <div class="panel">
+              <h2>Join a friend</h2>
+              <p class="hint">Type the room code your friend sent you.</p>
+              <div class="field"><input id="on-code" class="txt code" maxlength="8" placeholder="CODE" autocomplete="off" /><button id="on-join" class="primary-btn">Join</button></div>
+            </div>
+          </div>
+          <div id="online-lobby" class="hidden">
+            <div id="on-head" class="panel room-head">
+              <div class="room-code"><span>Room code</span><b id="on-room"></b></div>
+              <button id="on-copy" class="primary-btn">Copy invite link</button>
+              <div class="field"><input id="on-code2" class="txt code" maxlength="8" placeholder="Other code" autocomplete="off" /><button id="on-join2" class="ghost-btn">Join</button></div>
+              <button id="on-leave" class="ghost-btn danger">Leave</button>
+            </div>
+            <div class="squad"><canvas id="on-stage"></canvas><button id="on-em" class="em-btn">Emotes</button><div id="on-emotes" class="em-bar gone"></div></div>
+            <section id="on-vote" class="panel vote gone"></section>
+            <section id="on-wild" class="panel vote gone"></section>
+            <div class="cols">
+              <div class="panel">
+                <h2>Players <span id="on-count" class="note"></span><button id="on-team" class="ghost-btn small right">Switch team</button></h2>
+                <div id="on-roster" class="on-roster"></div>
+                <h3>Invite friends</h3>
+                <div id="on-friends" class="on-friends"></div>
+                <h3>Chat</h3>
+                <div id="on-chat" class="on-chat"></div>
+                <div id="on-quick" class="chips gone"></div>
+                <div id="on-say" class="field"><input id="on-chat-in" class="txt" maxlength="120" placeholder="Say something…" autocomplete="off" /><button id="on-chat-send" class="ghost-btn">Send</button></div>
+              </div>
+              <div class="panel">
+                <h2>Match <span id="on-cfg-who" class="note"></span></h2>
+                <div id="on-cfg" class="on-cfg">
+                  <div id="on-mode" class="on-modes"></div>
+                  <div id="on-zm" class="on-zm gone"><div id="on-zmap" class="map-cards"></div><p><b>Everyone against the horde.</b> Pick each other up, and see how many rounds you last. Friends can join while you play.</p></div>
+                  <div id="on-ms" class="gone"><div id="on-mission" class="ms-cards"></div></div>
+                  <div id="on-vs"><div id="on-gm-box"><div id="on-gm" class="modes"></div><p id="on-gm-desc" class="hint"></p></div><div id="on-map" class="map-cards small"></div>
+                  <div id="on-limit-box"><h3>First team to</h3><div id="on-limit" class="seg"></div></div>
+                  <h3>Time of day</h3><div id="on-time" class="chips"></div>
+                  <h3>Weather</h3><div id="on-sky" class="chips"></div>
+                  <div id="on-bots-box"><h3>Enemy bots</h3><div id="on-bots" class="seg"></div></div>
+                  <div id="on-fill-box"><h3>Fill the teams with bots</h3><div id="on-fill" class="seg"></div></div>
+                  <div id="on-bdiff-box"><h3>Bot difficulty</h3><div id="on-bdiff" class="seg"></div><div id="on-diff-note" class="diff-note"></div></div></div>
+                </div>
+                <div id="on-cfg-view" class="cfg-view"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-loadout">
+          <div class="lo-bar"><div id="lo-tabs" class="seg"></div><button id="lo-rename" class="ghost-btn small">Rename</button><button id="lo-range" class="ghost-btn small">Test in range</button></div>
+          <div class="cols">
+            <div class="panel">
+              <h2>Weapons <span class="note">tap a gun to change or customize it</span></h2>
+              <button id="loadout-primary" class="lcard"></button>
+              <button id="loadout-secondary" class="lcard"></button>
+              <button id="btn-progress" class="ghost-btn">See everything you can unlock</button>
+            </div>
+            <div class="panel">
+              <h2>Perks <span id="perk-note" class="note"></span></h2>
+              <div id="perk-panel"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-daily"></section>
+        <section class="tabpane hidden" id="tab-ranked"></section>
+        <section class="tabpane hidden" id="tab-season"></section>
+        <section class="tabpane hidden" id="tab-story"></section>
+        <section class="tabpane hidden" id="tab-event"></section>
+        <section class="tabpane hidden" id="tab-maker"></section>
+        <section class="tabpane hidden" id="tab-career"></section>
+        <section class="tabpane hidden" id="tab-social">
+          <div class="seg soc-seg" id="soc-seg"><button class="seg-btn selected" data-v="friends">Friends</button><button class="seg-btn" data-v="clan">Clan</button></div>
+          <div id="soc-clan" class="gone"></div>
+          <div class="cols" id="soc-friends">
+            <div class="panel">
+              <h2>Your friends</h2>
+              <div id="fr-requests"></div>
+              <div id="fr-list"></div>
+            </div>
+            <div class="panel">
+              <h2>Add a friend</h2>
+              <div class="field"><input id="fr-search" class="txt" maxlength="14" placeholder="Search by name" autocomplete="off" /><button id="fr-go" class="primary-btn">Search</button></div>
+              <div id="fr-results"></div>
+              <h2 class="gap">Leaderboard</h2>
+              <div id="fr-board"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-account">
+          <div class="cols">
+            <div class="panel">
+              <h2>Your player</h2>
+              <div id="acc-card" class="acc-card"></div>
+              <h3>Name</h3>
+              <div class="field"><input id="acc-name" class="txt" maxlength="14" placeholder="Choose a name" autocomplete="off" /><button id="acc-save" class="primary-btn">Save</button></div>
+              <div id="acc-msg" class="acc-msg"></div>
+              <div id="acc-rank" class="rank-box"></div>
+              <div id="acc-status" class="hint"></div>
+            </div>
+            <div class="panel hidden" id="acc-email-box">
+              <h2>Login</h2>
+              <p id="acc-email-state" class="hint"></p>
+              <div id="acc-email-form">
+                <input id="em-email" class="txt" type="email" placeholder="Email" autocomplete="email" />
+                <input id="em-pass" class="txt" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" />
+                <div class="row-btns"><button id="em-in" class="primary-btn">Log in</button><button id="em-save" class="ghost-btn">Create account</button></div>
+                <button id="em-forgot" class="link-btn">Forgot password?</button>
+              </div>
+              <button id="em-out" class="ghost-btn danger hidden">Log out</button>
+              <div id="em-msg" class="acc-msg"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tabpane hidden" id="tab-settings">
+          <div class="panel"><div id="menu-settings" class="settings"></div></div>
+        </section>
+      </main>
+      <footer class="mfoot" data-for="play">
+        <div id="play-sum" class="foot-sum"></div>
+        <button id="btn-deploy" class="primary-btn go">Play</button>
+      </footer>
+      <footer class="mfoot" data-for="lobby" id="lobby-foot">
+        <div id="on-hint" class="foot-sum"></div>
+        <button id="on-ready" class="ghost-btn go">Ready</button>
+        <button id="on-start" class="primary-btn go">Start match</button>
+      </footer>
+    </div>
+
+    <div id="keys-help" class="hidden">
+            <div id="controls-pc">
+              <div class="kv"><kbd>W A S D</kbd><span>Move</span></div>
+              <div class="kv"><kbd>Mouse</kbd><span>Look</span></div>
+              <div class="kv"><kbd>LMB</kbd><span>Fire</span></div>
+              <div class="kv"><kbd>RMB</kbd><span>Aim down sights</span></div>
+              <div class="kv"><kbd>Shift</kbd><span>Sprint (double-tap: Tactical Sprint) · hold while scoped: steady aim</span></div>
+              <div class="kv"><kbd>C / Ctrl</kbd><span>Crouch · while sprinting: Slide · hold: Lie down</span></div>
+              <div class="kv"><kbd>Z</kbd><span>Lie down / get up</span></div>
+              <div class="kv"><kbd>Space</kbd><span>Jump (slide-cancel) · at a window, low wall or crate: Climb</span></div>
+              <div class="kv"><kbd>R</kbd><span>Reload</span></div>
+              <div class="kv"><kbd>I</kbd><span>Look at your gun, or press R with a full magazine</span></div>
+              <div class="kv"><kbd>1 / 2 / X / Wheel</kbd><span>Switch weapon</span></div>
+              <div class="kv"><kbd>Q / E</kbd><span>Lean left / right (peek round corners)</span></div>
+              <div class="kv"><kbd>G</kbd><span>Frag grenade</span></div>
+              <div class="kv"><kbd>T</kbd><span>Smoke or flash</span></div>
+              <div class="kv"><kbd>V</kbd><span>Knife</span></div>
+              <div class="kv"><kbd>F</kbd><span>Use: buy, open, repair, revive, plant, defuse</span></div>
+              <div class="kv"><kbd>4</kbd><span>Call Mortar Strike (5-kill streak)</span></div>
+              <div class="kv"><kbd>B</kbd><span>Quick chat (online)</span></div>
+              <div class="kv"><kbd>Esc / P</kbd><span>Pause</span></div>
+            </div>
+            <div id="controls-pad" class="hidden">
+              <div class="kv"><kbd>Left stick</kbd><span>Move. Press it in to sprint, press again to sprint fastest, hold while scoped to steady your aim</span></div>
+              <div class="kv"><kbd>Right stick</kbd><span>Look. Press it in to use your knife</span></div>
+              <div class="kv"><kbd>RT / R2</kbd><span>Fire</span></div>
+              <div class="kv"><kbd>LT / L2</kbd><span>Aim down sights</span></div>
+              <div class="kv"><kbd>A / ✕</kbd><span>Jump and climb</span></div>
+              <div class="kv"><kbd>B / ○</kbd><span>Crouch. While sprinting: slide. Hold: lie down</span></div>
+              <div class="kv"><kbd>X / □</kbd><span>Tap to reload. Hold to use: buy, open, repair, revive, plant, defuse</span></div>
+              <div class="kv"><kbd>Y / △</kbd><span>Switch weapon</span></div>
+              <div class="kv"><kbd>RB / R1</kbd><span>Frag grenade</span></div>
+              <div class="kv"><kbd>LB / L1</kbd><span>Smoke or flash</span></div>
+              <div class="kv"><kbd>D-pad</kbd><span>Left and right: lean. Up: Mortar Strike or tonic. Down: quick chat</span></div>
+              <div class="kv"><kbd>View / Create</kbd><span>Hold: scoreboard. On the shooting range: change gun</span></div>
+              <div class="kv"><kbd>Start / Options</kbd><span>Pause</span></div>
+              <div class="kv"><kbd>Menus</kbd><span>D-pad or left stick to move, A / ✕ to choose, B / ○ to go back, shoulder buttons to change tab</span></div>
+            </div>
+            <div id="controls-mobile" class="hidden">
+              <div class="kv"><kbd>Left thumb</kbd><span>Move. Push past the ring to sprint, twice quickly to sprint fastest</span></div>
+              <div class="kv"><kbd>Right thumb</kbd><span>Drag anywhere to look, also while holding fire or aim</span></div>
+              <div class="kv"><kbd>Aim</kbd><span>Tap the aim button. Turn on Tap to aim in Settings, Touch to aim by tapping the screen</span></div>
+              <div class="kv"><kbd>Crouch</kbd><span>Tap. While sprinting it slides. Hold it to lie down</span></div>
+              <div class="kv"><kbd>Jump</kbd><span>At a window, low wall or crate it lights up: tap to climb</span></div>
+              <div class="kv"><kbd>Lean</kbd><span>Hold to peek round corners</span></div>
+              <div class="kv"><kbd>Reload</kbd><span>Tap it with a full magazine to look at your gun and its camo</span></div>
+              <div class="kv"><kbd>Buttons</kbd><span>Frag, smoke and knife sit next to Fire. A Use button appears at doors, guns, boards and bombs</span></div>
+              <div class="kv"><kbd>Layouts</kbd><span>You start with the extra simple one. Pick one with more buttons in Settings, Touch, or make your own</span></div>
+            </div>
+            <p class="hint">Teammates wear olive with blue goggles and blue name tags (no friendly fire); enemies wear black with red goggles. Killstreaks: 3 kills → UAV sweep · 5 kills → Mortar Strike. Shoot red barrels for explosions. Clicking or tapping the game goes fullscreen.</p>
+            <p class="hint">Zombies: earn points by hitting zombies, then spend them on doors, wall guns, perks and the mystery crate. Turn on the power, keep the windows boarded and revive teammates. It ends when everyone is down.</p>
+    </div>
+
+    <!-- ================= FIRST PLAY: LOG IN OR GUEST ================= -->
+    <div id="welcome" class="screen hidden">
+      <div class="modal center">
+        <div class="ts-logo small">HARDLINE</div>
+        <div data-step="choose">
+          <p class="lead">How do you want to play?</p>
+          <button id="w-login" class="primary-btn">Log in or create account</button>
+          <button id="w-guest" class="ghost-btn">Play as guest</button>
+          <p class="hint">Logging in saves your progress so you can play on any device. As a guest it stays on this device, and you can add a login later.</p>
+        </div>
+        <div data-step="login" class="hidden">
+          <p class="lead">Log in</p>
+          <input id="w-email" class="txt" type="email" placeholder="Email" autocomplete="email" />
+          <input id="w-pass" class="txt" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password" />
+          <div class="row-btns"><button id="w-in" class="primary-btn">Log in</button><button id="w-new" class="ghost-btn">Create account</button></div>
+          <div id="w-msg" class="acc-msg"></div>
+          <div class="row-btns"><button id="w-back" class="link-btn">‹ Back</button><button id="w-forgot" class="link-btn">Forgot password?</button></div>
+        </div>
+        <div data-step="name" class="hidden">
+          <p class="lead">Pick your player name</p>
+          <p class="hint">Friends use it to find you.</p>
+          <input id="cs-name" class="txt" maxlength="14" placeholder="3–14 letters, numbers, _" autocomplete="off" />
+          <div id="cs-msg" class="acc-msg"></div>
+          <button id="cs-save" class="primary-btn">Let's go</button>
+          <button id="cs-skip" class="link-btn">Skip for now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= GUNSMITH ================= -->
+    <div id="maker" class="screen hidden">
+      <div class="mk-bar"><button id="mk-back" class="ghost-btn">‹ Done</button><input id="mk-name" class="txt" maxlength="18" autocomplete="off" aria-label="Map name" /><select id="mk-size" aria-label="Size"></select><select id="mk-look" aria-label="Place"></select><button id="mk-look3" class="ghost-btn">See it</button><button id="mk-play" class="primary-btn">Play</button></div>
+      <div class="mk-stage"><canvas id="mk-canvas"></canvas></div>
+      <div class="mk-side"><button id="mk-undo" class="ghost-btn">Undo</button><button id="mk-mirror" class="ghost-btn">Mirror</button><button id="mk-zoom" class="ghost-btn">Zoom in</button><button id="mk-clear" class="ghost-btn">Clear</button><span id="mk-note"></span></div>
+      <div id="mk-tools" class="mk-tools"></div>
+    </div>
+    <button id="mk-return" class="primary-btn hidden">‹ Back to building</button>
+
+    <div id="armory" class="screen hidden">
+      <div class="arm-inner">
+        <header class="arm-head">
+          <div id="arm-loadout-tabs" class="seg">
+            <button class="seg-btn" data-slot="0">Primary</button>
+            <button class="seg-btn" data-slot="1">Secondary</button>
+          </div>
+          <div class="arm-title"><span id="arm-type"></span><b id="arm-name"></b><span id="arm-count"></span></div>
+          <div class="arm-actions">
+            <button id="arm-reset" class="ghost-btn small">Reset</button>
+            <button id="arm-done" class="primary-btn small">Done</button>
+          </div>
+        </header>
+        <div class="arm-body">
+          <aside class="arm-list">
+            <div id="arm-cats" class="arm-cats"></div>
+            <div id="arm-guns" class="arm-guns"></div>
+          </aside>
+          <main class="arm-center">
+            <div class="arm-preview"><canvas id="arm-canvas"></canvas><div class="arm-hint">Drag to rotate</div></div>
+            <div id="arm-stats" class="arm-stats"></div>
+          </main>
+          <aside class="arm-attach">
+            <div id="arm-slots" class="arm-slots"></div>
+            <div id="arm-options" class="arm-options"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= PAUSE ================= -->
+    <div id="pause" class="screen hidden">
+      <div class="pause-box">
+        <aside>
+          <h1>Paused</h1>
+          <button id="btn-resume" class="primary-btn">Resume</button>
+          <div class="lo-pause"><h3>Loadout</h3><div id="lo-pause" class="seg"></div><p id="lo-note" class="hint"></p></div>
+          <button id="btn-guns" class="ghost-btn gone">Change guns</button>
+          <button id="btn-hud-toggle" class="ghost-btn">Switch to Mobile HUD</button>
+          <button id="btn-quit" class="ghost-btn danger">Quit match</button>
+        </aside>
+        <div id="pause-settings" class="settings"></div>
+      </div>
+    </div>
+
+    <!-- ================= GAME OVER ================= -->
+    <div id="gameover" class="screen hidden">
+      <div class="go-box">
+        <header class="go-top">
+          <div><h1 id="go-title">Victory</h1><p id="go-reason"></p></div>
+          <div id="go-score"></div>
+        </header>
+        <div class="go-cols">
+          <section class="go-you"><div id="go-level"></div><div id="go-rank"></div><div id="go-season"></div><div id="go-reel" class="gone"></div><div id="go-stats"></div><div id="go-xp"></div></section>
+          <section id="go-board"></section>
+        </div>
+        <section id="go-vote" class="vote gone"></section>
+        <footer class="go-foot"><button id="btn-menu" class="ghost-btn">Main menu</button><button id="btn-again" class="primary-btn">Play again</button></footer>
+      </div>
+    </div>
+
+    <!-- ================= TOP THREE ================= -->
+    <div id="podium" class="screen hidden">
+      <header><h1 id="pd-title"></h1><p id="pd-note"></p></header>
+      <div id="pd-names"></div>
+      <footer><div id="pd-emotes" class="em-bar"></div><button id="pd-go" class="primary-btn">Continue</button></footer>
+    </div>
+
+    <div id="progress" class="screen hidden">
+      <div class="modal wide">
+        <h1>Unlocks</h1>
+        <div id="progress-sub"></div>
+        <div id="progress-list"></div>
+        <button id="progress-close" class="primary-btn">Close</button>
+      </div>
+    </div>
+
+    <button id="update-banner" class="hidden">New update available — click to restart</button>
+    <div id="invite-toast" class="hidden"><div id="invite-text"></div><div class="row-btns"><button id="invite-join" class="primary-btn small">Join</button><button id="invite-dismiss" class="ghost-btn small">Dismiss</button></div></div>
+
+    <div id="fatal" class="hidden"></div>
+    <div id="rotate-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.500h2"/></svg>Turn your phone sideways to play</div>
+  </div>
+</body>
+</html>
