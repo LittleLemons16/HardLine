@@ -797,7 +797,7 @@ export const RECIPES = {
     k.mount(0.0165, -0.1, 0.05, false, -0.02); k.irons(0.031, { z: -0.488, y: 0.011, style: 'bead', onBarrel: true }, { z: 0.06, y: 0.0165, style: 'notch' });
     shells(k, -0.06, -0.034); k.trigger(0.034, -0.04, { mat: D });
     k.back = 0.104; k.stock(-0.012, (z) => { k.P([[z - 0.004, 0.012, 0.006], [z + 0.03, 0.004, 0.02], [z + 0.24, -0.02, 0.006], [z + 0.25, -0.135, 0.01], [z + 0.22, -0.134, 0.012], [z + 0.07, -0.06, 0.03], [z + 0.03, -0.058, 0.02], [z - 0.004, -0.028, 0.006]], 0.038, f, { b: 0.014, s: 4 }); k.pad(z + 0.242, -0.018, z + 0.252, -0.137, 0.016, 0.038); });
-    k.out.rightGrip = [0.004, -0.052, 0.1]; if (k.att.stock !== 'std') k.grip('moe', 0.082, -0.03, f);
+    k.out.rightGrip = [0.004, -0.07, 0.1]; if (k.att.stock !== 'std') k.grip('moe', 0.082, -0.03, f);
     k.under(-0.048, -0.31, 0.02, [-0.004, -0.046, -0.26]); k.finish({ eject: [0.03, 0.004, -0.05], reload: 'shell', travel: 0.07 });
   },
 
@@ -883,7 +883,7 @@ export const RECIPES = {
     shells(k, 0.012, 0.012, 2); k.trigger(0.03, -0.034, { twin: true, rear: 0.036 });
     k.back = 0.066; k.stock(-0.01, (z) => { // cut-down bird's head grip
       k.P([[z - 0.012, 0.01, 0.006], [z + 0.026, -0.002, 0.02], [z + 0.07, -0.05, 0.02], [z + 0.09, -0.094, 0.014], [z + 0.062, -0.108, 0.014], [z + 0.03, -0.074, 0.02], [z + 0.004, -0.032, 0.02], [z - 0.012, -0.024, 0.004]], 0.036, f, { b: 0.013, s: 4 }); });
-    k.out.rightGrip = [0.004, -0.058, 0.1]; k.out.stockFixed = true;
+    k.out.rightGrip = [0.004, -0.078, 0.1]; k.out.stockFixed = true;
     k.under(-0.036, -0.12, 0.024, [-0.004, -0.036, -0.1]); k.finish({ eject: [0.03, 0.02, 0.0], reload: 'break', hip: [0, 0.01, 0] });
   },
 
@@ -916,7 +916,7 @@ export const RECIPES = {
     k.mount(0.016, -0.115, -0.05, false, -0.02); if (k.optic) { k.B(0.012, 0.012, 0.02, D, 0, 0.014, -0.09); k.topY = 0.026; }
     k.irons(0.0415, { z: -0.548, y: 0.008, style: 'hood', onBarrel: true }, { z: -0.13, y: 0.019, style: 'leaf' });
     if (k.optic) k.mag({ z: -0.022, y: -0.03, len: 0.05, w: 0.024, d: 0.076, style: 'steel', mat: MAT.blued }); else { fixedBox(k, [[-0.065, -0.03], [0.02, -0.03], [0.02, -0.044, 0.003], [-0.062, -0.046, 0.003]], 0.024); clip(k, -0.006, 0.012, 5); } k.pins(0.0202, [[-0.075, -0.018, 0.004]]);
-    k.trigger(0.036, -0.032, { depth: 0.03 }); k.under(-0.032, -0.35, 0.022, [-0.004, -0.032, -0.25]); k.out.rightGrip = [0.004, -0.044, 0.1];
+    k.trigger(0.036, -0.032, { depth: 0.03 }); k.under(-0.032, -0.35, 0.022, [-0.004, -0.032, -0.25]); k.out.rightGrip = [0.004, -0.064, 0.1];
     k.finish({ eject: [0.022, 0.016, 0.0], reload: k.optic ? 'boltmag' : 'clip', travel: 0.085 });
   },
 
