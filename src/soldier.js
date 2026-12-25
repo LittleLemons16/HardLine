@@ -23,9 +23,28 @@ const STYLE = {
   heavy: () => { const b = teamMats('red').slice(), kit = camoTex('#3a1f1a', ['#2a1512', '#4d2a22', '#1b1211'], 91); b[KIT] = new THREE.MeshStandardMaterial({ map: kit, vertexColors: true, roughness: 0.55, metalness: 0.35, normalMap: normalFrom('stipple', 0.25), envMapIntensity: 0.8 }); b[HELM] = b[KIT]; b[LENS] = new THREE.MeshStandardMaterial({ color: 0x3a0c06, emissive: 0xff3010, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.1 }); return b; },
   vip: () => { const b = teamMats('blue').slice(); b[TOP] = plainMat(0x9fb4c4, 0.95); b[PANTS] = plainMat(0x6e6252, 0.95); b[KIT] = plainMat(0xd8742a, 0.85); b[HELM] = plainMat(0xe9e6dc, 0.55); return b; }
 };
+// Seeing people far away: past about 10 metres a soldier slowly gets lighter, with an edge in the colour of their side, and
+// fades less into clear-weather haze. It is part of the surface, so walls and smoke still hide them.
+const SIGHT = { amount: { value: 1 }, blue: { value: new THREE.Color() }, red: { value: new THREE.Color() } };
+export function setSight(amount, blue, red) { SIGHT.amount.value = amount; SIGHT.blue.value.set(blue); SIGHT.red.value.set(red); }
+setSight(1, '#4fc3ff', '#ff5a4a');
+function farSight(m, side) {
+  if (m.userData.sight) return m; m.userData.sight = side;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSee = SIGHT.amount; sh.uniforms.uSide = SIGHT[side];
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSee; uniform vec3 uSide;')
+      .replace('#include <opaque_fragment>', `float seeK = uSee * smoothstep(8.0, 36.0, length(vViewPosition)), seeE = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6);
+        outgoingLight = mix(outgoingLight, outgoingLight * 0.6 + uSide * 0.75, min(0.85, seeK * (0.26 + 0.5 * seeE)));
+        #include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+        float seeFog = smoothstep(fogNear, fogFar, vFogDepth) * (1.0 - min(0.8, 0.55 * uSee) * smoothstep(60.0, 200.0, fogFar)); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, seeFog);
+        #endif`);
+  };
+  m.customProgramCacheKey = () => 'far-sight'; return m;
+}
 function teamMats(team) {
   if (TEAM[team]) return TEAM[team];
-  if (STYLE[team]) return (TEAM[team] = STYLE[team]()); const ally = team === 'blue';
+  if (STYLE[team]) return (TEAM[team] = STYLE[team]().map((m) => farSight(m, team === 'vip' ? 'blue' : 'red'))); const ally = team === 'blue';
   const weave = normalFrom('weave', 0.55).clone(); weave.repeat.set(26, 26); weave.needsUpdate = true;
   const cloth = (map, roughness) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness, normalMap: weave, envMapIntensity: 0.45 });
   const kit = ally ? camoTex('#6d6147', ['#5d523b', '#7b6e52', '#4c4331'], 53) : camoTex('#262823', ['#1d1f1b', '#30332d', '#3a3730'], 59);
@@ -37,7 +56,7 @@ function teamMats(team) {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, normalMap: normalFrom('leather', 0.35), envMapIntensity: 0.6 }),
     new THREE.MeshStandardMaterial({ color: ally ? 0x10202c : 0x2a120c, emissive: ally ? 0x0c3a5c : 0x5c1808, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.08, envMapIntensity: 1.7 }),
     new THREE.MeshStandardMaterial({ color: ally ? 0x2a7fd8 : 0xb0261c, emissive: ally ? 0x0a3a80 : 0x7a0c08, emissiveIntensity: 0.55, roughness: 0.7 })
-  ];
+  ].map((m) => farSight(m, ally ? 'blue' : 'red'));
   return TEAM[team];
 }
 

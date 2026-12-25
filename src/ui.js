@@ -79,6 +79,7 @@ const SETTINGS_SCHEMA = [
   { group: 'Display', key: 'fov', label: 'Field of view', type: 'range', min: 65, max: 105, step: 1, fmt: (v) => Math.round(v) + '°' },
   { group: 'Display', key: 'brightness', label: 'Brightness', type: 'range', min: 0.7, max: 1.4, step: 0.05, fmt: pct },
   { group: 'Display', key: 'autoFullscreen', label: 'Go fullscreen on click or tap', type: 'toggle' },
+  { group: 'Display', key: 'seeFar', label: 'Highlight far soldiers', type: 'seg', options: [['off', 'Off'], ['normal', 'Normal'], ['strong', 'Strong']], note: 'Soldiers far away get lighter, with an edge in their team color.' },
   { group: 'Display', key: 'colorblind', label: 'Colorblind team colors', type: 'select', options: [['off', 'Off'], ['deut', 'Red-green (blue / orange)'], ['trit', 'Blue-yellow (teal / pink)']] },
   { group: 'Display', key: 'screenShake', label: 'Screen shake', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },
   { group: 'Display', key: 'headBob', label: 'Camera bob when moving', type: 'range', min: 0, max: 1.5, step: 0.05, fmt: pct },

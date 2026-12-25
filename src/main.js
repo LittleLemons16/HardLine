@@ -1,6 +1,6 @@
 // HARDLINE — entry point: renderer, scene, lighting, game loop,
 // match state (menu / playing / paused / game over), scoring, killstreaks.
-import { soldierDetail, trimGuns } from './soldier.js';
+import { setSight, soldierDetail, trimGuns } from './soldier.js';
 import { Net } from './net.js';
 import { Mutes } from './players.js';
 import { Stage } from './stage.js';
@@ -123,6 +123,7 @@ export const DEFAULT_SETTINGS = {
   showNames: true,
   brightness: 1,
   colorblind: 'off',
+  seeFar: 'normal',
   screenShake: 1,
   headBob: 1,
   fovKick: 1,
@@ -419,7 +420,7 @@ class Game {
     root.style.setProperty('--ch-size', s.crosshairSize);
     root.style.setProperty('--ch-opacity', s.crosshairOpacity);
     const cb = { off: ['#4fc3ff', '#ff5a4a'], deut: ['#3aa0ff', '#ffb000'], trit: ['#00d0a8', '#ff4d6d'] }[s.colorblind] || null;
-    if (cb) { root.style.setProperty('--friend', cb[0]); root.style.setProperty('--enemy', cb[1]); }
+    if (cb) { root.style.setProperty('--friend', cb[0]); root.style.setProperty('--enemy', cb[1]); setSight({ off: 0, normal: 0.75, strong: 1.35 }[s.seeFar] ?? 0.75, ...cb); }
     const b = document.body.classList;
     for (const c of ['cross', 'dot', 'circle', 'tee']) b.toggle('ch-' + c, s.crosshairStyle === c);
     b.toggle('ch-centerdot', !!s.crosshairDot);
